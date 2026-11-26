@@ -12,15 +12,17 @@ import gleam/dynamic/decode.{type Decoder, at, field, optional, string, success}
 import gleam/option.{type Option}
 import gleam/result.{map, map_error, replace}
 
-/// The tables that the functions of this module read and write, and the
-/// fingerprint of their schema when dream_model generated the module. Give
-/// it to `client.check_schema` when the application starts, to stop with a
-/// clear message when the schema changed after the generation.
+/// The tables that the functions of this module read and write, the
+/// types that they use, and the fingerprint of their schema when dream_model
+/// generated the module. Give it to `client.check_schema` when the
+/// application starts, to stop with a clear message when the schema changed
+/// after the generation.
 pub const schema_fingerprint =
   SchemaFingerprint(
     module: "models/tag",
     tables: ["public.tags", "public.task_tags"],
-    hash: "7ec012c78e592e6512adf7ce0bed6ec96020800d60c1d5ace12bfa0f36d97dc4",
+    types: ["public.tags"],
+    hash: "a9f7fe5988aa7f1f7bebeef5c4bd3a2bfe2f600483283ed3edfb790183c8ab25",
   )
 
 /// A row of for_task.sql, get_or_create.sql and list.sql.

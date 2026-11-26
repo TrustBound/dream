@@ -13,14 +13,16 @@ import gleam/dynamic/decode.{type Decoder, field, optional, string, success}
 import gleam/option.{type Option}
 import gleam/result.{map, map_error}
 
-/// The tables that the functions of this module read and write, and the
-/// fingerprint of their schema when dream_model generated the module. Give
-/// it to `client.check_schema` when the application starts, to stop with a
-/// clear message when the schema changed after the generation.
+/// The tables that the functions of this module read and write, the
+/// types that they use, and the fingerprint of their schema when dream_model
+/// generated the module. Give it to `client.check_schema` when the
+/// application starts, to stop with a clear message when the schema changed
+/// after the generation.
 pub const schema_fingerprint =
   SchemaFingerprint(
     module: "models/product",
     tables: ["public.products"],
+    types: [],
     hash: "9dc9362c88c91da07571dd2a1154e67c6be7d7e1b39792268b4e86f3ce73eb37",
   )
 

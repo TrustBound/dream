@@ -82,8 +82,8 @@ In `examples/database` they are these lines of `gleam.toml`:
 
 ```toml
 dream_errors = ">= 1.0.0 and < 2.0.0"
-dream_postgres = ">= 2.1.0 and < 3.0.0"
-dream_postgres_client = ">= 1.0.0 and < 2.0.0"
+dream_postgres = ">= 3.0.0 and < 4.0.0"
+dream_postgres_client = ">= 2.0.0 and < 3.0.0"
 cigogne = ">= 5.0.0 and < 6.0.0"
 ```
 
@@ -577,7 +577,7 @@ Services solves this with type safety. The compiler verifies every controller ge
   cause has only `Query`.
 - `schema_fingerprint`, the value that `check_schema` uses.
 
-#### The cause types of the user model <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L32-L43"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The cause types of the user model <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L34-L45"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The unique constraints that the `-- unique:` hints of this model name.
@@ -1656,7 +1656,7 @@ ORDER BY users.id
 
 dream_model generates this record in `src/models/post.gleam`, and the function `counts_by_user(db)`, which returns `Result(List(PostCount), Error(QueryError))`:
 
-### The generated PostCount record <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/post.gleam#L27-L37"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The generated PostCount record <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/post.gleam#L29-L39"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// A row of counts_by_user.sql.

@@ -565,8 +565,8 @@ pub type Message(custom) {
 
 ```toml
 dream_errors = ">= 1.0.0 and < 2.0.0"
-dream_postgres = ">= 2.1.0 and < 3.0.0"
-dream_postgres_client = ">= 1.0.0 and < 2.0.0"
+dream_postgres = ">= 3.0.0 and < 4.0.0"
+dream_postgres_client = ">= 2.0.0 and < 3.0.0"
 ```
 
 ### The dev dependency of the database example <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/gleam.toml#L20-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>

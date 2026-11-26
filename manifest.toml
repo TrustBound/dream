@@ -10,6 +10,7 @@ packages = [
   { name = "backoff", version = "1.1.6", build_tools = ["rebar3"], requirements = [], otp_app = "backoff", source = "hex", outer_checksum = "CF0CFFF8995FB20562F822E5CC47D8CCF664C5ECDC26A684CBE85C225F9D7C39" },
   { name = "cowlib", version = "2.22.0", build_tools = ["make", "rebar3"], requirements = [], otp_app = "cowlib", source = "hex", outer_checksum = "B1EA5995D8F1AB5086AE7AFE710C2075C7872C7E1ACAF45DD0DB7595E900C0FC" },
   { name = "dream_config", version = "2.0.0", build_tools = ["gleam"], requirements = ["envoy", "gleam_stdlib"], source = "git", repo = "https://github.com/TrustBound/dream_config.git", commit = "0930ab712e5687f98bdb3d9a297acace3b684bec" },
+  { name = "dream_errors", version = "1.0.0", build_tools = ["gleam"], requirements = ["gleam_stdlib"], otp_app = "dream_errors", source = "hex", outer_checksum = "0000000000000000000000000000000000000000000000000000000000000000" },
   { name = "dream_http_client", version = "6.0.0", build_tools = ["gleam"], requirements = ["gleam_crypto", "gleam_erlang", "gleam_http", "gleam_json", "gleam_otp", "gleam_stdlib", "gleam_yielder", "gun", "simplifile"], source = "git", repo = "https://github.com/TrustBound/dream_http_client.git", commit = "af661517f46417b72b67e84545ba6dcfc04fc59d" },
   { name = "dream_http_server", version = "2.1.0", build_tools = ["gleam"], requirements = ["dream_socket_server", "exception", "gleam_erlang", "gleam_http", "gleam_otp", "gleam_stdlib", "gramps", "hpack_erl", "logging"], otp_app = "dream_http_server", source = "hex", outer_checksum = "7A097F8550EDC9B78E556EFC89638694D88A2ADBD86314E6860911036E98E551" },
   { name = "dream_json", version = "2.0.0", build_tools = ["gleam"], requirements = ["gleam_json", "gleam_stdlib", "gleam_time"], source = "git", repo = "https://github.com/TrustBound/dream_json.git", commit = "d375862f3107194c6011879fb6492cd2ced8c533" },
@@ -45,6 +46,7 @@ packages = [
 
 [requirements]
 dream_config = { git = "https://github.com/TrustBound/dream_config.git", ref = "0930ab712e5687f98bdb3d9a297acace3b684bec" }
+dream_errors = { version = ">= 1.0.0 and < 2.0.0" }
 dream_http_client = { git = "https://github.com/TrustBound/dream_http_client.git", ref = "af661517f46417b72b67e84545ba6dcfc04fc59d" }
 dream_http_server = { version = ">= 2.1.0 and < 3.0.0" }
 dream_json = { git = "https://github.com/TrustBound/dream_json.git", ref = "d375862f3107194c6011879fb6492cd2ced8c533" }
