@@ -268,6 +268,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tests in about 90 seconds; `make test-docker` takes about 29 seconds, and
   checks that the app stops on `SIGTERM` with exit status 0.
 
+### Documentation
+
+- The README says that Dream runs on the Erlang target only, and that a
+  future release adds JavaScript support.
+
 ## [2.4.1] - 2026-03-11
 
 ### Fixed

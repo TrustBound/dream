@@ -247,6 +247,10 @@ Upgrading from Dream 2? [Upgrade from Dream 2 to 3](https://hexdocs.pm/dream/3.0
 - 🚀 [Build your first Dream server](https://hexdocs.pm/dream/3.0.0/guides/getting-started.html) - Get a server running
 - 💡 [Examples](https://github.com/TrustBound/dream/tree/3.0.0/examples) - Working code you can run
 
+## Supported targets
+
+Dream runs on the Erlang target only. It does not support the JavaScript target of Gleam yet. A future release adds JavaScript support.
+
 ## Why Gleam? Why the BEAM?
 
 **Gleam** is a type-safe functional language. You get compile-time error checking, no nulls, and a modern syntax. Learn it in a weekend.
