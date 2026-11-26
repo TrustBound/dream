@@ -635,9 +635,9 @@ With dream_model, the query has hints. `returns: one User` makes the function re
 SELECT id, name, email, created_at FROM users WHERE id = $1
 ```
 
-dream_model generates `user.get(db, id) -> Result(User, dream_errors.Error(client.QueryError))`. The error is data, the shared error of the Dream ecosystem, with no HTTP status and no text for the client. The helpers are gone. The operation calls the generated function, and `user_error` maps its error to a Dream error with the text, `NotFound("User not found")` for no row:
+dream_model generates `user.get(db, id) -> Result(User, dream_errors.Error(user.UserCause))`. The error is data, the shared error of the Dream ecosystem, with no HTTP status and no text for the client. The helpers are gone. The operation calls the generated function, and `user_error` maps its error to a Dream error with the text, `NotFound("User not found")` for no row:
 
-### The call of the generated function <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/operations/user_operations.gleam#L16-L20"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The call of the generated function <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/operations/user_operations.gleam#L17-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Get a user by ID
@@ -647,7 +647,31 @@ pub fn get_user(db: Connection, id: Int) -> Result(User, error.Error) {
 }
 ```
 
-A unique violation now has a hint too. `-- unique: users_email_key` in `create.sql` gives a `dream_errors.Conflict` with the database error as its cause. `user_error` reads the constraint with `client.violated_constraint` and maps it to `Conflict("Email already taken")`, and the client gets a 409 answer. Squirrel gave a database error, which the example answered with 500. Every other model error goes through `error.from_shared`: 503 for no connection, 504 for a timeout and 500 for the rest, each with a generic text.
+A unique violation now has a hint too. `-- unique: users_email_key` in `create.sql` gives a `dream_errors.Conflict` with the cause `Violated(UsersEmailKey, error)`. `UsersEmailKey` is a constructor of the generated type `UserConstraint`, which has one constructor for each hinted constraint. `user_error` matches each constructor, with no `_` case, and maps `UsersEmailKey` to `Conflict("Email already taken")`, so the client gets a 409 answer. A new hint does not compile until `user_error` gives its constraint a text. Squirrel gave a database error, which the example answered with 500. Every other model error goes through `error.from_shared`: 503 for no connection, 504 for a timeout and 500 for the rest, each with a generic text.
+
+### The texts of the user errors <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/operations/user_operations.gleam#L56-L74"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// The Dream error of a model error. A missing row and a taken email keep
+/// their own texts. The match names each constraint of `UserConstraint`,
+/// so a new `-- unique:` hint does not compile until it has a text. Every
+/// other error goes through `error.from_shared`, which never shows the
+/// developer message of the model error.
+fn user_error(model_error: dream_errors.Error(UserCause)) -> error.Error {
+  case model_error {
+    dream_errors.NotFound(..) -> error.NotFound("User not found")
+    dream_errors.Conflict(cause: Violated(constraint:, ..), ..) ->
+      case constraint {
+        UsersEmailKey -> error.Conflict("Email already taken")
+      }
+    dream_errors.Conflict(cause: Query(..), ..)
+    | dream_errors.Invalid(..)
+    | dream_errors.Unavailable(..)
+    | dream_errors.Timeout(..)
+    | dream_errors.Failed(..) -> from_shared(model_error)
+  }
+}
+```
 
 [Build a database-backed JSON API](https://hexdocs.pm/dream/3.0.0/guides/database-api.html) shows the full setup.
 

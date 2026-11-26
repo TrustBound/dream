@@ -7,11 +7,12 @@
 
 import dream/http/error.{from_shared}
 import dream_errors
-import dream_postgres/client.{
-  type Connection, type QueryError, violated_constraint,
-}
+import dream_postgres/client.{type Connection}
 import gleam/result.{map_error}
-import models/user.{type User, create, delete, get, list, update}
+import models/user.{
+  type User, type UserCause, Query, UsersEmailKey, Violated, create, delete, get,
+  list, update,
+}
 
 /// Get a user by ID
 pub fn get_user(db: Connection, id: Int) -> Result(User, error.Error) {
@@ -53,16 +54,21 @@ pub fn delete_user(db: Connection, id: Int) -> Result(Nil, error.Error) {
 }
 
 /// The Dream error of a model error. A missing row and a taken email keep
-/// their own texts. Every other error goes through `error.from_shared`,
-/// which never shows the developer message of the model error.
-fn user_error(model_error: dream_errors.Error(QueryError)) -> error.Error {
+/// their own texts. The match names each constraint of `UserConstraint`,
+/// so a new `-- unique:` hint does not compile until it has a text. Every
+/// other error goes through `error.from_shared`, which never shows the
+/// developer message of the model error.
+fn user_error(model_error: dream_errors.Error(UserCause)) -> error.Error {
   case model_error {
     dream_errors.NotFound(..) -> error.NotFound("User not found")
-    dream_errors.Conflict(cause:, ..) ->
-      case violated_constraint(cause) {
-        Ok("users_email_key") -> error.Conflict("Email already taken")
-        _ -> from_shared(model_error)
+    dream_errors.Conflict(cause: Violated(constraint:, ..), ..) ->
+      case constraint {
+        UsersEmailKey -> error.Conflict("Email already taken")
       }
-    _ -> from_shared(model_error)
+    dream_errors.Conflict(cause: Query(..), ..)
+    | dream_errors.Invalid(..)
+    | dream_errors.Unavailable(..)
+    | dream_errors.Timeout(..)
+    | dream_errors.Failed(..) -> from_shared(model_error)
   }
 }

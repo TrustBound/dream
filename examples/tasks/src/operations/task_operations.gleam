@@ -7,14 +7,14 @@
 
 import dream/http/error.{from_shared}
 import dream_errors
-import dream_postgres/client.{type Connection, type QueryError}
+import dream_postgres/client.{type Connection}
 import gleam/option.{type Option, None, Some, map, then}
 import gleam/result.{map_error, replace, try}
 import gleam/time/calendar.{type Date, Date, January}
-import models/tag.{type Tag, for_task}
+import models/tag.{type Tag, type TagCause, for_task}
 import models/task.{
-  type Task, create, delete, get, list, list_by_project, toggle_completed,
-  update,
+  type Task, type TaskCause, create, delete, get, list, list_by_project,
+  toggle_completed, update,
 }
 import types/task.{type TaskData, TaskData} as _task_data
 import utilities/dates.{date_to_string, parse_date}
@@ -196,19 +196,27 @@ fn non_empty(value: String) -> Option(String) {
 /// The Dream error of a model error. A missing row keeps its own text.
 /// Every other error goes through `error.from_shared`, which never shows
 /// the developer message of the model error.
-fn tag_error(model_error: dream_errors.Error(QueryError)) -> error.Error {
+fn tag_error(model_error: dream_errors.Error(TagCause)) -> error.Error {
   case model_error {
     dream_errors.NotFound(..) -> error.NotFound("Tag not found")
-    _ -> from_shared(model_error)
+    dream_errors.Conflict(..)
+    | dream_errors.Invalid(..)
+    | dream_errors.Unavailable(..)
+    | dream_errors.Timeout(..)
+    | dream_errors.Failed(..) -> from_shared(model_error)
   }
 }
 
 /// The Dream error of a model error. A missing row keeps its own text.
 /// Every other error goes through `error.from_shared`, which never shows
 /// the developer message of the model error.
-fn task_error(model_error: dream_errors.Error(QueryError)) -> error.Error {
+fn task_error(model_error: dream_errors.Error(TaskCause)) -> error.Error {
   case model_error {
     dream_errors.NotFound(..) -> error.NotFound("Task not found")
-    _ -> from_shared(model_error)
+    dream_errors.Conflict(..)
+    | dream_errors.Invalid(..)
+    | dream_errors.Unavailable(..)
+    | dream_errors.Timeout(..)
+    | dream_errors.Failed(..) -> from_shared(model_error)
   }
 }

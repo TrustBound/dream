@@ -7,13 +7,14 @@
 
 import dream/http/error.{from_shared}
 import dream_errors
-import dream_postgres/client.{type Connection, type QueryError}
+import dream_postgres/client.{type Connection}
 import gleam/option.{None, Some}
 import gleam/result.{map_error, replace, try}
 import models/tag.{
-  type Tag, add_to_task, for_task, get_or_create, list, remove_from_task,
+  type Tag, type TagCause, add_to_task, for_task, get_or_create, list,
+  remove_from_task,
 }
-import models/task.{type Task, get}
+import models/task.{type Task, type TaskCause, get}
 import types/tag.{TagData} as _tag_data
 
 /// Create a new tag and attach it to a task
@@ -90,31 +91,41 @@ pub fn get_task_with_tags(
 /// The Dream error of a model error. A missing row keeps its own text.
 /// Every other error goes through `error.from_shared`, which never shows
 /// the developer message of the model error.
-fn tag_error(model_error: dream_errors.Error(QueryError)) -> error.Error {
+fn tag_error(model_error: dream_errors.Error(TagCause)) -> error.Error {
   case model_error {
     dream_errors.NotFound(..) -> error.NotFound("Tag not found")
-    _ -> from_shared(model_error)
+    dream_errors.Conflict(..)
+    | dream_errors.Invalid(..)
+    | dream_errors.Unavailable(..)
+    | dream_errors.Timeout(..)
+    | dream_errors.Failed(..) -> from_shared(model_error)
   }
 }
 
 /// The Dream error of a model error. A missing row keeps its own text.
 /// Every other error goes through `error.from_shared`, which never shows
 /// the developer message of the model error.
-fn tag_on_task_error(
-  model_error: dream_errors.Error(QueryError),
-) -> error.Error {
+fn tag_on_task_error(model_error: dream_errors.Error(TagCause)) -> error.Error {
   case model_error {
     dream_errors.NotFound(..) -> error.NotFound("Tag not found on task")
-    _ -> from_shared(model_error)
+    dream_errors.Conflict(..)
+    | dream_errors.Invalid(..)
+    | dream_errors.Unavailable(..)
+    | dream_errors.Timeout(..)
+    | dream_errors.Failed(..) -> from_shared(model_error)
   }
 }
 
 /// The Dream error of a model error. A missing row keeps its own text.
 /// Every other error goes through `error.from_shared`, which never shows
 /// the developer message of the model error.
-fn task_error(model_error: dream_errors.Error(QueryError)) -> error.Error {
+fn task_error(model_error: dream_errors.Error(TaskCause)) -> error.Error {
   case model_error {
     dream_errors.NotFound(..) -> error.NotFound("Task not found")
-    _ -> from_shared(model_error)
+    dream_errors.Conflict(..)
+    | dream_errors.Invalid(..)
+    | dream_errors.Unavailable(..)
+    | dream_errors.Timeout(..)
+    | dream_errors.Failed(..) -> from_shared(model_error)
   }
 }

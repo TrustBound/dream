@@ -97,7 +97,7 @@ dream_model = ">= 1.0.0 and < 2.0.0"
 - [`dream_postgres_client`](https://hex.pm/packages/dream_postgres_client) - The PostgreSQL client for Gleam, with its connection pool. It is a fork of `pog`, maintained for Dream.
 - [`dream_postgres`](https://hex.pm/packages/dream_postgres) - The `dream_postgres/client` module that the generated models use, and `check_schema`.
 - [`dream_errors`](https://hex.pm/packages/dream_errors) - The shared error type that the generated models return.
-- [`dream_model`](https://github.com/TrustBound/dream_model) - Generates typed model modules from SQL files. Each function returns `dream_errors.Error(client.QueryError)`, a data error with no HTTP in it. Your app maps it to HTTP with `error.from_shared`. It runs only when you develop, so it is a dev dependency.
+- [`dream_model`](https://github.com/TrustBound/dream_model) - Generates typed model modules from SQL files. Each function returns `dream_errors.Error(<Model>Cause)`, a data error with no HTTP in it. Your app maps it to HTTP with `error.from_shared`. It runs only when you develop, so it is a dev dependency.
 - [`dream_postgres_driver`](https://hex.pm/packages/dream_postgres_driver) - The Erlang driver under `dream_postgres_client`. It is a fork of `pgo`, maintained for Dream. `dream_postgres_client` depends on it, so you do not add it yourself.
 - `cigogne` - Database migrations
 
@@ -312,8 +312,10 @@ The hints say what each function returns and which errors it gives:
   returns `dream_errors.NotFound`.
 - `-- returns: many User` returns a `List(User)`.
 - `-- unique: users_email_key` turns a violation of that unique
-  constraint into `dream_errors.Conflict`, with the database error as
-  its cause.
+  constraint into `dream_errors.Conflict`, with the cause
+  `Violated(UsersEmailKey, error)`. `UsersEmailKey` is a constructor of
+  the generated type `UserConstraint`, and `error` is the database
+  error.
 - A timeout gives `dream_errors.Timeout`, no free connection gives
   `dream_errors.Unavailable`, and every other database error gives
   `dream_errors.Failed`. Each one has a message for developers and the
@@ -564,11 +566,33 @@ Services solves this with type safety. The compiler verifies every controller ge
   `Option(client.Timestamp)`.
 - One function for each `.sql` file. Each one takes the connection
   first, then the parameters of the query, and returns
-  `Result(_, dream_errors.Error(client.QueryError))`, the shared error
-  of the Dream ecosystem. For example
-  `get(db, id) -> Result(User, dream_errors.Error(client.QueryError))`
-  and `create(db, name, email)` with the same error type.
+  `Result(_, dream_errors.Error(UserCause))`, with the shared error of
+  the Dream ecosystem. For example
+  `get(db, id) -> Result(User, dream_errors.Error(UserCause))` and
+  `create(db, name, email)` with the same error type.
+- `UserConstraint`, with one constructor for each constraint of a
+  `-- unique:` hint, and `UserCause`. A hinted violation has the cause
+  `Violated(constraint, error)`, and each other cause is
+  `Query(error)`. A model with no hint has no constraint type, and its
+  cause has only `Query`.
 - `schema_fingerprint`, the value that `check_schema` uses.
+
+#### The cause types of the user model <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L32-L43"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// The unique constraints that the `-- unique:` hints of this model name.
+pub type UserConstraint {
+  UsersEmailKey
+}
+
+/// The cause of each error of the functions of this module. A violation
+/// of a hinted constraint gives `dream_errors.Conflict` with `Violated`, and
+/// each other error of the database has the cause `Query`.
+pub type UserCause {
+  Violated(constraint: UserConstraint, error: QueryError)
+  Query(error: QueryError)
+}
+```
 
 The functions already turn the database answers into data errors: no
 row gives `NotFound`, a taken email gives `Conflict`, a timeout gives
@@ -584,16 +608,17 @@ calls `src/operations/user_operations.gleam`. In this app, each
 operation calls the generated model and maps its error to a Dream
 error:
 
-### User operations <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/operations/user_operations.gleam#L8-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### User operations <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/operations/user_operations.gleam#L8-L37"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/http/error.{from_shared}
 import dream_errors
-import dream_postgres/client.{
-  type Connection, type QueryError, violated_constraint,
-}
+import dream_postgres/client.{type Connection}
 import gleam/result.{map_error}
-import models/user.{type User, create, delete, get, list, update}
+import models/user.{
+  type User, type UserCause, Query, UsersEmailKey, Violated, create, delete, get,
+  list, update,
+}
 
 /// Get a user by ID
 pub fn get_user(db: Connection, id: Int) -> Result(User, error.Error) {
@@ -622,28 +647,35 @@ The file also has `update_user` and `delete_user`. `user_error` gives
 the texts for the client: the text of a missing user and the text of a
 taken email:
 
-### The texts of the user errors <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/operations/user_operations.gleam#L55-L68"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The texts of the user errors <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/operations/user_operations.gleam#L56-L74"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The Dream error of a model error. A missing row and a taken email keep
-/// their own texts. Every other error goes through `error.from_shared`,
-/// which never shows the developer message of the model error.
-fn user_error(model_error: dream_errors.Error(QueryError)) -> error.Error {
+/// their own texts. The match names each constraint of `UserConstraint`,
+/// so a new `-- unique:` hint does not compile until it has a text. Every
+/// other error goes through `error.from_shared`, which never shows the
+/// developer message of the model error.
+fn user_error(model_error: dream_errors.Error(UserCause)) -> error.Error {
   case model_error {
     dream_errors.NotFound(..) -> error.NotFound("User not found")
-    dream_errors.Conflict(cause:, ..) ->
-      case violated_constraint(cause) {
-        Ok("users_email_key") -> error.Conflict("Email already taken")
-        _ -> from_shared(model_error)
+    dream_errors.Conflict(cause: Violated(constraint:, ..), ..) ->
+      case constraint {
+        UsersEmailKey -> error.Conflict("Email already taken")
       }
-    _ -> from_shared(model_error)
+    dream_errors.Conflict(cause: Query(..), ..)
+    | dream_errors.Invalid(..)
+    | dream_errors.Unavailable(..)
+    | dream_errors.Timeout(..)
+    | dream_errors.Failed(..) -> from_shared(model_error)
   }
 }
 ```
 
 A missing user and a taken email keep their own texts. The cause of a
-`Conflict` is the database error, and `client.violated_constraint`
-gives the name of its constraint. Every other error goes through
+hinted `Conflict` is `Violated`, and the `case` names each constructor
+of `UserConstraint`, with no `_` case. Thus a new `-- unique:` hint does
+not compile until `user_error` gives its constraint a text. Every other
+error goes through
 `error.from_shared`: a timeout gives `GatewayTimeout` (504), no free
 connection gives `ServiceUnavailable` (503), and a failed query gives
 `InternalServerError` (500). `from_shared` gives a fixed, generic text
@@ -1240,7 +1272,7 @@ pub fn show(
 
 The tag workflow lives in `src/operations/tag_operations.gleam`:
 
-#### Create and attach a tag <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/operations/tag_operations.gleam#L19-L37"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Create and attach a tag <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/operations/tag_operations.gleam#L20-L38"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Create a new tag and attach it to a task
@@ -1535,7 +1567,7 @@ are `Option(String)`. The input rules stay in hand-written code: the
 operation gives an empty text to a missing field, then calls the
 generated function:
 
-#### The create operation <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/operations/project_operations.gleam#L15-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The create operation <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/operations/project_operations.gleam#L17-L30"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Create a new project. A missing description or color is stored as an

@@ -7,10 +7,10 @@
 
 import dream/http/error.{from_shared}
 import dream_errors
-import dream_postgres/client.{type Connection, type QueryError}
+import dream_postgres/client.{type Connection}
 import gleam/option.{Some}
 import gleam/result.{map_error}
-import models/post.{type Post, create, get, list}
+import models/post.{type Post, type PostCause, create, get, list}
 
 /// Get a post by ID
 pub fn get_post(db: Connection, id: Int) -> Result(Post, error.Error) {
@@ -41,9 +41,13 @@ pub fn create_post(
 /// The Dream error of a model error. A missing row keeps its own text.
 /// Every other error goes through `error.from_shared`, which never shows
 /// the developer message of the model error.
-fn post_error(model_error: dream_errors.Error(QueryError)) -> error.Error {
+fn post_error(model_error: dream_errors.Error(PostCause)) -> error.Error {
   case model_error {
     dream_errors.NotFound(..) -> error.NotFound("Post not found")
-    _ -> from_shared(model_error)
+    dream_errors.Conflict(..)
+    | dream_errors.Invalid(..)
+    | dream_errors.Unavailable(..)
+    | dream_errors.Timeout(..)
+    | dream_errors.Failed(..) -> from_shared(model_error)
   }
 }

@@ -2,10 +2,10 @@
 
 import dream/http/error.{from_shared}
 import dream_errors
-import dream_postgres/client.{type Connection, type QueryError}
+import dream_postgres/client.{type Connection}
 import gleam/list.{reverse}
 import gleam/result.{map_error, try}
-import models/task.{type Task, update_position}
+import models/task.{type Task, type TaskCause, update_position}
 
 /// Reorder a task by moving it to a new position
 /// This operation could be extended to handle complex reordering logic,
@@ -48,9 +48,13 @@ fn batch_reorder_recursive(
 /// The Dream error of a model error. A missing row keeps its own text.
 /// Every other error goes through `error.from_shared`, which never shows
 /// the developer message of the model error.
-fn task_error(model_error: dream_errors.Error(QueryError)) -> error.Error {
+fn task_error(model_error: dream_errors.Error(TaskCause)) -> error.Error {
   case model_error {
     dream_errors.NotFound(..) -> error.NotFound("Task not found")
-    _ -> from_shared(model_error)
+    dream_errors.Conflict(..)
+    | dream_errors.Invalid(..)
+    | dream_errors.Unavailable(..)
+    | dream_errors.Timeout(..)
+    | dream_errors.Failed(..) -> from_shared(model_error)
   }
 }
