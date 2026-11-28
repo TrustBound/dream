@@ -105,6 +105,25 @@ pub fn header_value(header: Header) -> String
 
 ---
 
+#### `{noun}_{property}`
+**Purpose:** Gets any other property of a single item, when the property is not its name or its value.
+
+**Use when:** Extracting one field from a single record/type instance, such as a path, a line, a state or a count. The noun is the thing the property belongs to; the property is what is read.
+
+**Examples:**
+```gleam
+pub fn constraint_name(error: Error(PostgresError)) -> Option(String)
+pub fn sql_state(error: Error(PostgresError)) -> Option(SqlState)
+pub fn migration_path(error: Error(MigrateError)) -> Option(String)
+pub fn line_number(error: Error(MigrateError)) -> Option(Int)
+```
+
+**Do NOT use when:**
+- Searching for an item in a collection (use `get_{noun}` instead).
+- The noun would repeat the module name (`error.error_path`); name the thing the property belongs to instead.
+
+---
+
 ### 3. Modification (Immutable)
 
 #### `set_{noun}`
