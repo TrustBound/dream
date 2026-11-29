@@ -16,6 +16,7 @@
 ## Contributing
 
 - [Naming Conventions](naming-conventions.md) - Code style
+- [Public API](public-api.md) - What a package makes public, and how
 
 
 
