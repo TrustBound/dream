@@ -5,10 +5,11 @@ import dream/http/header.{Header}
 import dream/http/request.{type Request, Get, Post, Put, Request}
 import dream/http/response.{type Response, Bytes, Stream, Text}
 import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/servers/mist/server.{server, stop}
 import dream/servers/mist/sse
 import dream_test/assertions/should.{equal, or_fail_with, should}
 import dream_test/unit.{type UnitTest, describe, it}
+import fixtures/local_server.{start_local_server}
 import fixtures/request as test_request
 import gleam/bit_array
 import gleam/option.{Some}
@@ -299,7 +300,7 @@ fn signatures_tests() -> UnitTest {
     }),
     it("max_body_size sets the limit", fn() {
       // Act
-      let app = streaming_api_signatures.max_body_size(server.new(), 5000)
+      let app = streaming_api_signatures.max_body_size(server(), 5000)
 
       // Assert
       dream.get_max_body_size(app)
@@ -701,11 +702,7 @@ fn echo_request_stream(request: Request, _context, _services) -> Response {
 /// Starts a server, sends GET /events, and returns the response body once it
 /// holds two complete events.
 fn request_events(app_router, port: Int) -> Result(String, String) {
-  let started =
-    server.new()
-    |> server.router(app_router)
-    |> server.bind("127.0.0.1")
-    |> server.listen_with_handle(port)
+  let started = start_local_server(app_router, port)
   case started {
     Ok(handle) -> {
       let body =
@@ -715,7 +712,7 @@ fn request_events(app_router, port: Int) -> Result(String, String) {
           2,
           2000,
         )
-      server.stop(handle)
+      stop(handle)
       body
     }
     Error(_start_error) -> Error("server did not start")

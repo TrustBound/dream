@@ -7,7 +7,7 @@ import dream/http.{type Request, ok, text_response}
 import dream/http/cookie.{type Cookie}
 import dream/http/header.{type Header}
 import dream/http/request.{Get}
-import dream/router
+import dream/router.{route, router}
 
 pub fn set_cache_and_theme(request: Request) -> #(List(Header), List(Cookie)) {
   let headers = header.set_header(request.headers, "Cache-Control", "no-store")
@@ -20,8 +20,8 @@ pub fn add_link_and_route(request: Request) {
   let headers =
     header.add_header(request.headers, "Link", "</app.css>; rel=preload")
   let app_router =
-    router.router()
-    |> router.route(method: Get, path: "/", controller: index, middleware: [])
+    router()
+    |> route(method: Get, path: "/", controller: index, middleware: [])
   #(headers, app_router)
 }
 

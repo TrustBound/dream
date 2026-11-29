@@ -3,11 +3,11 @@
 //// `start_{noun}` and `stop_{noun}` run and halt a service. `init_{noun}`
 //// prepares a resource, and `shutdown_{noun}` closes it cleanly.
 
-import dream/http.{ok, text_response}
-import dream/http/request.{Get}
-import dream/router
-import dream/servers/mist/server
+import dream/servers/mist/server.{
+  type ServerHandle, listen_with_handle, router, server, stop,
+}
 import gleam/result
+import snippets/naming_lifecycle/routes.{app_router}
 
 pub type DatabaseConfig {
   DatabaseConfig(url: String, pool_size: Int)
@@ -22,13 +22,13 @@ pub type Services {
 }
 
 pub fn start_server(port: Int) {
-  server.new()
-  |> server.router(app_router())
-  |> server.listen_with_handle(port)
+  server()
+  |> router(app_router())
+  |> listen_with_handle(port)
 }
 
-pub fn stop_server(handle: server.ServerHandle) -> Nil {
-  server.stop(handle)
+pub fn stop_server(handle: ServerHandle) -> Nil {
+  stop(handle)
 }
 
 pub fn init_database(config: DatabaseConfig) -> Result(Database, String) {
@@ -49,13 +49,4 @@ pub fn shutdown_database(database: Database) -> Database {
 
 pub fn shutdown_services(services: Services) -> Services {
   Services(database: shutdown_database(services.database))
-}
-
-fn app_router() {
-  router.router()
-  |> router.route(method: Get, path: "/", controller: index, middleware: [])
-}
-
-fn index(_request, _context, _services) {
-  text_response(ok, "Home")
 }

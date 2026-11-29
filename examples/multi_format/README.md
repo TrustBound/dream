@@ -99,7 +99,7 @@ examples/multi_format/
 ├── docker-compose.yml            # Database setup
 ├── src/
 │   ├── main.gleam                # Entry point
-│   ├── router.gleam              # Routes
+│   ├── routes.gleam              # Routes
 │   ├── context.gleam             # App context
 │   ├── services.gleam             # Database service
 │   ├── database.gleam            # Database initialization

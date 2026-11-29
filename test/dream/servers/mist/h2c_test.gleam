@@ -5,15 +5,15 @@
 //// the complete pipeline: router dispatch, controller execution, response
 //// conversion, and mist HTTP/2 frame handling.
 
-import dream/http/request.{type Request, Get, Post}
-import dream/http/response.{type Response, json_response, text_response}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/servers/mist/server.{
+  type ServerHandle, listen_with_handle, router, server, stop,
+}
 import dream_http_client/client.{Http2Only, ResponseError}
 import dream_test/types.{
   type AssertionResult, AssertionFailed, AssertionFailure, AssertionOk,
 }
 import dream_test/unit.{type UnitTest, describe, it}
+import fixtures/h2c_routes.{h2c_router}
 import gleam/erlang/process
 import gleam/http
 import gleam/list
@@ -34,7 +34,7 @@ pub fn tests() -> UnitTest {
         h2c_request("/h2c/hello", port)
         |> client.send()
 
-      server.stop(handle)
+      stop(handle)
 
       case result {
         Ok(resp) -> {
@@ -63,7 +63,7 @@ pub fn tests() -> UnitTest {
         h2c_request("/h2c/echo/test-value", port)
         |> client.send()
 
-      server.stop(handle)
+      stop(handle)
 
       case result {
         Ok(resp) -> {
@@ -95,7 +95,7 @@ pub fn tests() -> UnitTest {
         h2c_request("/h2c/json", port)
         |> client.send()
 
-      server.stop(handle)
+      stop(handle)
 
       case result {
         Ok(resp) -> {
@@ -136,7 +136,7 @@ pub fn tests() -> UnitTest {
         h2c_request("/h2c/nonexistent", port)
         |> client.send()
 
-      server.stop(handle)
+      stop(handle)
 
       case result {
         Error(ResponseError(response: client.HttpResponse(status: 404, ..))) ->
@@ -170,7 +170,7 @@ pub fn tests() -> UnitTest {
         |> client.body(payload)
         |> client.send()
 
-      server.stop(handle)
+      stop(handle)
 
       case result {
         Ok(resp) -> {
@@ -232,7 +232,7 @@ pub fn tests() -> UnitTest {
       let r2 = process.receive(subject2, 10_000)
       let r3 = process.receive(subject3, 10_000)
 
-      server.stop(handle)
+      stop(handle)
 
       case r1, r2, r3 {
         Ok(Ok(resp1)), Ok(Ok(resp2)), Ok(Ok(resp3)) -> {
@@ -278,64 +278,14 @@ fn h2c_request(path: String, port: Int) -> client.ClientRequest {
   |> client.protocols(Http2Only)
 }
 
-fn h2c_router() {
-  router()
-  |> route(
-    method: Get,
-    path: "/h2c/hello",
-    controller: hello_controller,
-    middleware: [],
-  )
-  |> route(
-    method: Get,
-    path: "/h2c/echo/:value",
-    controller: echo_controller,
-    middleware: [],
-  )
-  |> route(
-    method: Get,
-    path: "/h2c/json",
-    controller: json_controller,
-    middleware: [],
-  )
-  |> route(
-    method: Post,
-    path: "/h2c/echo-body",
-    controller: echo_body_controller,
-    middleware: [],
-  )
-}
-
-fn hello_controller(_request: Request, _context, _services) -> Response {
-  text_response(200, "hello from dream over h2c")
-}
-
-fn echo_controller(request: Request, _context, _services) -> Response {
-  case request.get_param(request, "value") {
-    Ok(param) -> text_response(200, param.value)
-    Error(msg) -> text_response(400, msg)
-  }
-}
-
-fn json_controller(_request: Request, _context, _services) -> Response {
-  json_response(200, "{\"greeting\":\"hello from dream over h2c\"}")
-}
-
-fn echo_body_controller(request: Request, _context, _services) -> Response {
-  case request.body_as_string(request) {
-    Ok(body) -> text_response(200, body)
-    Error(Nil) -> text_response(400, "Request body is not text")
-  }
-}
-
 fn with_h2c_server(
   port: Int,
-  test_fn: fn(server.ServerHandle) -> AssertionResult,
+  test_fn: fn(ServerHandle) -> AssertionResult,
 ) -> AssertionResult {
   let result =
-    server.new()
-    |> server.router(h2c_router())
-    |> server.listen_with_handle(port)
+    server()
+    |> router(h2c_router())
+    |> listen_with_handle(port)
 
   case result {
     Ok(handle) -> {

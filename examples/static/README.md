@@ -94,7 +94,7 @@ examples/static/
     data.json                      # JSON data file
   src/
     main.gleam                     # Application entry point
-    router.gleam                   # Route definitions
+    routes.gleam                   # Route definitions
     services.gleam                 # Empty services
 ```
 
@@ -132,7 +132,7 @@ pub fn serve_public(
 
 Then send a wildcard route to the controller:
 
-### Simple Setup: route <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/static/src/router.gleam#L6-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Simple Setup: route <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/static/src/routes.gleam#L6-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_router() -> Router(EmptyContext, EmptyServices) {
@@ -188,7 +188,7 @@ pub fn serve_with_custom_404(
 
 Use router patterns instead of controller logic. These routes match only image files:
 
-#### Image routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/static/src/router.gleam#L43-L56"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Image routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/static/src/routes.gleam#L43-L56"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   // Brace expansion extension: *.{ext1,ext2}

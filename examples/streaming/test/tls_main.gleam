@@ -6,12 +6,12 @@
 //// This example demonstrates how to use the Dream HTTP client
 //// for both streaming and non-streaming requests.
 
-import dream/servers/mist/server.{bind, listen, router, tls} as dream
+import dream/servers/mist/server.{bind, listen, router, server, tls}
 import dream_mock_server/server as mock_server
 import gleam/erlang/process
 import gleam/io
 import gleam/string
-import router.{create_router}
+import routes.{create_router}
 
 pub fn main() {
   // Start mock server for HTTP client examples
@@ -29,7 +29,7 @@ pub fn main() {
   }
 
   // Start main example server
-  dream.new()
+  server()
   |> router(create_router())
   |> bind("localhost")
   |> tls(certfile: "build/test_tls/cert.pem", keyfile: "build/test_tls/key.pem")

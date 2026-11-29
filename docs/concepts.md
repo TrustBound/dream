@@ -66,7 +66,7 @@ Use controllers for simple CRUD operations, single-model operations, or any dire
 
 The router matches incoming requests to your controller actions based on HTTP method and path pattern. You define routes like this:
 
-### A router <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/custom_context/src/router.gleam#L9-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A router <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/custom_context/src/routes.gleam#L9-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_router() -> Router(AuthContext, Services) {
@@ -100,7 +100,7 @@ The router is generic over your Context and Services types. This means the compi
 
 **Router Performance:** Dream uses a radix trie for O(path depth) route matching. Benchmarks show consistent ~1.3-1.5μs lookup times whether you have 100 or 1000 routes. The router is fast enough that it won't be your bottleneck.
 
-**See:** [examples/custom_context/src/router.gleam](../examples/custom_context/src/router.gleam)
+**See:** [examples/custom_context/src/routes.gleam](../examples/custom_context/src/routes.gleam)
 
 ---
 
@@ -131,12 +131,12 @@ pub fn initialize_services() -> Services {
 
 Then give it to the server in `main`:
 
-### Passing services to the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/main.gleam#L15-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Passing services to the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/main.gleam#L17-L24"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn main() {
-  dream.new()
-  |> context(db_context.context)
+  server()
+  |> context(context.context)
   |> services(initialize_services())
   |> router(create_router())
   |> bind("localhost")
@@ -175,7 +175,7 @@ pub type EmptyContext {
 }
 ```
 
-This is the default when you call `server.new()`. For apps that need request tracking, Dream also provides `AppContext`:
+This is the default when you call `server()`. For apps that need request tracking, Dream also provides `AppContext`:
 
 ### AppContext <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/context.gleam#L146-L148"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 

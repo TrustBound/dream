@@ -8,6 +8,11 @@
 //// version in `gleam.toml`, for example
 //// `https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/name.gleam#L8-L10`.
 //// The block is that whole file, or exactly that line range, byte for byte.
+//// The one exception is an import of an app module. A docs line
+//// `import <app>/routes` matches a snippet line
+//// `import snippets/<app>/routes`, because an app's snippet modules live in
+//// `test/snippets/<app>/` and the docs show the import path that a real app
+//// uses (see `lines_match`).
 //// The tests compile and run the file, so the code in the docs is code
 //// that works.
 ////
@@ -1632,10 +1637,29 @@ fn first_difference(
 ) -> Option(Int) {
   case actual, expected {
     [], [] -> None
-    [first_actual, ..rest_actual], [first_expected, ..rest_expected]
-      if first_actual == first_expected
-    -> first_difference(rest_actual, rest_expected, index + 1)
+    [first_actual, ..rest_actual], [first_expected, ..rest_expected] ->
+      case lines_match(first_actual, first_expected) {
+        True -> first_difference(rest_actual, rest_expected, index + 1)
+        False -> Some(index)
+      }
     _, _ -> Some(index)
+  }
+}
+
+/// A docs line matches a snippet line when the two are the same. The one
+/// exception is an import of an app module: the docs line
+/// `import <app>/...` matches the snippet line `import snippets/<app>/...`.
+/// An app's snippet modules live in `test/snippets/<app>/`, so the tests
+/// import them with the `snippets/` prefix. The docs show the import path
+/// that a real app uses, which has no such prefix.
+fn lines_match(docs_line: String, snippet_line: String) -> Bool {
+  docs_line == snippet_line || docs_line == app_import(snippet_line)
+}
+
+fn app_import(snippet_line: String) -> String {
+  case snippet_line {
+    "import snippets/" <> app_path -> "import " <> app_path
+    _ -> snippet_line
   }
 }
 

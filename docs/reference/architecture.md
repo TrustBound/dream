@@ -60,7 +60,7 @@ Dream provides a Mist HTTP server adapter. Mist is the underlying BEAM web serve
 
 `Dream(server, context, services, router)` is an opaque type. You build it with the functions in `dream/servers/mist/server`. The `router` parameter is `NoRouter` until you call `router()`, and then it is the `Router(context, services)` you gave. With no context or services, the type of an app with a router is `Dream(Builder(Connection, ResponseData), EmptyContext, EmptyServices, Router(EmptyContext, EmptyServices))`:
 
-#### Server with no context or services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L49-L58"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Server with no context or services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_simple_server.gleam#L10-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_simple_server() -> Dream(
@@ -69,15 +69,15 @@ pub fn create_simple_server() -> Dream(
   EmptyServices,
   Router(EmptyContext, EmptyServices),
 ) {
-  server.new()
-  |> server.router(create_router())
-  |> server.bind("localhost")
+  server()
+  |> router(create_router())
+  |> bind("localhost")
 }
 ```
 
 **Builder pattern:** call `context()` and `services()` before `router()`, then `listen()`. The compiler enforces this order. A router's type includes the context and services types, so `context()` and `services()` accept only an app that has no router yet. `listen()` accepts only an app that has a router.
 
-#### Server with context and services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L71-L82"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Server with context and services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L15-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_custom_server() -> Dream(
@@ -86,11 +86,11 @@ pub fn create_custom_server() -> Dream(
   Services,
   Router(MyContext, Services),
 ) {
-  server.new()
-  |> server.context(MyContext(request_id: "", user: None))
-  |> server.services(initialize_services())
-  |> server.router(create_router())
-  |> server.bind("localhost")
+  server()
+  |> context(MyContext(request_id: "", user: None))
+  |> services(initialize_services())
+  |> router(create_router())
+  |> bind("localhost")
 }
 ```
 
@@ -153,7 +153,7 @@ Context holds per-request data that middleware can modify.
 
 Dream uses `EmptyContext` until you set a context. Dream also provides `AppContext(request_id: String)` in `dream/context`:
 
-#### Use AppContext <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L60-L69"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Use AppContext <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_app_context_server.gleam#L10-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_app_context_server() -> Dream(
@@ -162,9 +162,9 @@ pub fn create_app_context_server() -> Dream(
   EmptyServices,
   Router(AppContext, EmptyServices),
 ) {
-  server.new()
-  |> server.context(AppContext(request_id: ""))
-  |> server.router(create_router())
+  server()
+  |> context(AppContext(request_id: ""))
+  |> router(create_router())
 }
 ```
 
@@ -190,7 +190,7 @@ Services are application-level dependencies injected at startup.
 
 **Pattern:**
 
-#### Services built once <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L23-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Services built once <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server/services.gleam#L5-L16"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Database {
@@ -209,7 +209,7 @@ pub fn initialize_services() -> Services {
 
 Injected once in `main()`, used everywhere:
 
-#### Inject services at startup <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L71-L87"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Inject services at startup <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L15-L31"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_custom_server() -> Dream(
@@ -218,16 +218,16 @@ pub fn create_custom_server() -> Dream(
   Services,
   Router(MyContext, Services),
 ) {
-  server.new()
-  |> server.context(MyContext(request_id: "", user: None))
-  |> server.services(initialize_services())
-  |> server.router(create_router())
-  |> server.bind("localhost")
+  server()
+  |> context(MyContext(request_id: "", user: None))
+  |> services(initialize_services())
+  |> router(create_router())
+  |> bind("localhost")
 }
 
 pub fn main() {
   create_custom_server()
-  |> server.listen(3000)
+  |> listen(3000)
 }
 ```
 
@@ -262,7 +262,7 @@ The compiler catches most errors before runtime.
 
 Every configurable component uses the builder pattern:
 
-### Server, router and HTTP client builders <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_builders.gleam#L35-L62"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Server and HTTP client builders <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_builders.gleam#L17-L37"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 // Server
@@ -272,16 +272,9 @@ pub fn create_server() -> Dream(
   EmptyServices,
   Router(EmptyContext, EmptyServices),
 ) {
-  server.new()
-  |> server.router(create_router())
-  |> server.bind("localhost")
-}
-
-// Router
-pub fn create_router() -> Router(EmptyContext, EmptyServices) {
-  router()
-  |> route(method: Get, path: "/", controller: show_home, middleware: [])
-  |> route(method: Get, path: "/about", controller: show_about, middleware: [])
+  server()
+  |> router(create_router())
+  |> bind("localhost")
 }
 
 // HTTP client
@@ -292,6 +285,17 @@ pub fn create_users_request() -> ClientRequest {
   |> client.host("api.example.com")
   |> client.path("/users")
   |> client.timeout(5000)
+}
+```
+
+### Router builder <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_builders/routes.gleam#L25-L30"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+// Router
+pub fn create_router() -> Router(EmptyContext, EmptyServices) {
+  router()
+  |> route(method: Get, path: "/", controller: show_home, middleware: [])
+  |> route(method: Get, path: "/about", controller: show_about, middleware: [])
 }
 ```
 
@@ -689,7 +693,7 @@ pub fn index_log_entry(
 - HTTPS support, configurable timeouts, builder pattern
 - Built on Erlang's battle-tested `httpc`
 
-#### Build and send a request <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_builders.gleam#L54-L67"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Build and send a request <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_builders.gleam#L29-L42"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 // HTTP client

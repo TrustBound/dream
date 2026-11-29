@@ -41,7 +41,7 @@ examples/simple/
 ├── Makefile            # Build and run commands
 └── src/
     ├── main.gleam     # Application entry point
-    ├── router.gleam   # Route definitions
+    ├── routes.gleam   # Route definitions
     ├── services.gleam # Empty services (no database needed)
     └── controllers/
         └── posts_controller.gleam  # Request handlers

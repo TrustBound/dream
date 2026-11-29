@@ -138,6 +138,8 @@ Use the full GitHub URL, not a relative path. HexDocs and Hex show the README wi
 
 A code block can be a whole snippet file, or a range of lines from one. For an excerpt, the badge link ends in a GitHub line range, for example `https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_create.gleam#L8-L10`. The block shows those lines byte for byte, with the same indent. The snippet file around the excerpt still compiles and has a test.
 
+An example app with more than one module keeps its modules in `test/snippets/<app>/`, with its entry point in `test/snippets/<app>.gleam`. Each doc page uses its own app name. The route module is named `routes`, never `router`, so it never shares a name with Dream's `dream/router` module. The tests import these modules as `snippets/<app>/routes`, but a real app imports `<app>/routes`. The docs show the path that a real app uses. So the check has one exception to "byte for byte": a doc line `import <app>/...` matches the snippet line `import snippets/<app>/...`. The exception is only for import lines, and only for the leading `snippets/`.
+
 An example of what not to do is real Dream code too. It compiles and runs in a tested snippet. Don't show a function that doesn't exist, and don't put Gleam code in a `text` block or in prose to get past the check. The text next to the block says why the code is bad.
 
 Examples in doc comments (`///`) are code blocks too. HexDocs shows them to every reader, so each one comes from a tested snippet in the same way, with a heading and the badge inside the comment, directly above the example.

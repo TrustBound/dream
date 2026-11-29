@@ -10,7 +10,7 @@ import dream/http/header.{Header}
 import dream/http/request.{type Request, Get, Post, Request}
 import dream/http/response.{type Response}
 import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/servers/mist/server.{listen_with_handle, stop}
 import dream_test/assertions/should.{equal, or_fail_with, should}
 import dream_test/unit.{type UnitTest, describe, it}
 import fixtures/request as test_request
@@ -25,6 +25,8 @@ import matchers/extract_response_status.{extract_response_status}
 import snippets/authentication_guide_app
 import snippets/authentication_guide_context.{User, default_context}
 import snippets/deployment_guide_app
+import snippets/deployment_guide_app/routes.{create_router}
+import snippets/deployment_guide_app/services.{type Services, Services}
 import snippets/deployment_guide_logging
 import snippets/deployment_guide_request_log
 import snippets/multiple_formats_guide_task_view
@@ -221,19 +223,17 @@ fn authentication_tests() -> UnitTest {
 // Deployment
 // ---------------------------------------------------------------------------
 
-fn healthy_services() -> deployment_guide_app.Services {
-  deployment_guide_app.Services(check_database: fn() { Ok(Nil) })
+fn healthy_services() -> Services {
+  Services(check_database: fn() { Ok(Nil) })
 }
 
-fn unhealthy_services() -> deployment_guide_app.Services {
-  deployment_guide_app.Services(check_database: fn() {
-    Error("connection refused")
-  })
+fn unhealthy_services() -> Services {
+  Services(check_database: fn() { Error("connection refused") })
 }
 
-fn route_health_request(services: deployment_guide_app.Services) -> Response {
+fn route_health_request(services: Services) -> Response {
   dream.route_request(
-    deployment_guide_app.create_router(),
+    create_router(),
     test_request.create_request(Get, "/health"),
     EmptyContext,
     services,
@@ -369,7 +369,7 @@ fn deployment_tests() -> UnitTest {
 fn request_health_over_tcp(port: Int) -> Result(String, String) {
   let started =
     deployment_guide_app.create_server(healthy_services())
-    |> server.listen_with_handle(port)
+    |> listen_with_handle(port)
   case started {
     Ok(handle) -> {
       let reply =
@@ -380,7 +380,7 @@ fn request_health_over_tcp(port: Int) -> Result(String, String) {
           >>,
           2000,
         )
-      server.stop(handle)
+      stop(handle)
       extract_http_body(reply)
     }
     Error(_start_error) -> Error("server did not start")

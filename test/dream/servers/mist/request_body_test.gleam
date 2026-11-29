@@ -5,18 +5,17 @@
 //// tag for the body shape, then the exact body bytes, so a test can see
 //// both the shape and the bytes in one value.
 
-import dream/http/request.{type Request, Bytes, Post, Stream, Text}
-import dream/http/response.{type Response, binary_response}
-import dream/router.{route, router, stream_route}
-import dream/servers/mist/server
+import dream/servers/mist/server.{
+  type ServerHandle, listen_with_handle, router, server, stop,
+}
 import dream_test/assertions/should.{be_ok, equal, or_fail_with, should}
 import dream_test/unit.{type UnitTest, describe, it}
+import fixtures/body_echo_routes.{echo_router}
 import gleam/bit_array
 import gleam/erlang/process
 import gleam/int
 import gleam/result
 import gleam/string
-import gleam/yielder
 
 const socket_timeout_ms = 2000
 
@@ -89,34 +88,6 @@ pub fn tests() -> UnitTest {
 // Controller and router
 // ============================================================================
 
-fn echo_body_controller(request: Request, _context, _services) -> Response {
-  binary_response(200, describe_body(request), "application/octet-stream")
-}
-
-fn describe_body(request: Request) -> BitArray {
-  case request.body {
-    Text(text) -> <<"Text:":utf8, text:utf8>>
-    Bytes(bytes) -> <<"Bytes:":utf8, bytes:bits>>
-    Stream(chunks) -> yielder.fold(chunks, <<"Stream:":utf8>>, bit_array.append)
-  }
-}
-
-fn echo_router() {
-  router()
-  |> route(
-    method: Post,
-    path: "/buffered",
-    controller: echo_body_controller,
-    middleware: [],
-  )
-  |> stream_route(
-    method: Post,
-    path: "/streaming",
-    controller: echo_body_controller,
-    middleware: [],
-  )
-}
-
 // ============================================================================
 // Helpers
 // ============================================================================
@@ -130,15 +101,15 @@ fn post_and_read_body(
   let port = free_port()
   use handle <- result.try(start_server(port))
   let received = send_post(port, path, body)
-  server.stop(handle)
+  stop(handle)
   received
 }
 
-fn start_server(port: Int) -> Result(server.ServerHandle, String) {
+fn start_server(port: Int) -> Result(ServerHandle, String) {
   let started =
-    server.new()
-    |> server.router(echo_router())
-    |> server.listen_with_handle(port)
+    server()
+    |> router(echo_router())
+    |> listen_with_handle(port)
 
   case started {
     Ok(handle) -> {

@@ -348,31 +348,19 @@ fn create_image_response(result: Result(Nil, UploadError)) -> Response {
 }
 ```
 
-## Server Configuration <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_server.gleam#L6-L37"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+## Server Configuration
+
+### The route module <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/large_bodies/routes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/context.{type EmptyContext}
 import dream/http/request.{type Request, Get}
 import dream/http/response.{type Response, text_response}
 import dream/http/status
-import dream/router.{type EmptyServices, type Router, route}
-import dream/servers/mist/server.{bind, listen, max_body_size}
+import dream/router.{type EmptyServices, type Router, route, router}
 
-pub fn main() {
-  create_server()
-  |> listen(3000)
-}
-
-pub fn create_server() {
-  server.new()
-  |> server.router(create_router())
-  // 100MB for buffered routes (default is 10MB)
-  |> max_body_size(100_000_000)
-  |> bind("localhost")
-}
-
-fn create_router() -> Router(EmptyContext, EmptyServices) {
-  router.router()
+pub fn create_router() -> Router(EmptyContext, EmptyServices) {
+  router()
   |> route(method: Get, path: "/", controller: index, middleware: [])
 }
 
@@ -382,6 +370,26 @@ fn index(
   _services: EmptyServices,
 ) -> Response {
   text_response(status.ok, "Hello")
+}
+```
+
+### The server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/large_bodies.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream/servers/mist/server.{bind, listen, max_body_size, router, server}
+import large_bodies/routes.{create_router}
+
+pub fn main() {
+  create_server()
+  |> listen(3000)
+}
+
+pub fn create_server() {
+  server()
+  |> router(create_router())
+  // 100MB for buffered routes (default is 10MB)
+  |> max_body_size(100_000_000)
+  |> bind("localhost")
 }
 ```
 

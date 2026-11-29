@@ -6,7 +6,7 @@ This quickstart is for people who are **new to Dream** and maybe also
 new to Gleam. We will:
 
 - Create a minimal project.
-- Write one small server file.
+- Write two small files: one for the routes, one to start the server.
 - Explain what each piece does in plain language.
 
 You do **not** need to know Erlang/OTP or BEAM internals.
@@ -26,16 +26,15 @@ gleam add dream
 
 ## Write Your Server
 
-Replace `src/hello_dream.gleam`:
+Create `src/hello_dream/routes.gleam` for the routes:
 
-### The server file <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/quickstart_hello_server.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### src/hello_dream/routes.gleam <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/hello_dream/routes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/context.{type EmptyContext}
 import dream/http.{type Request, type Response, ok, text_response}
 import dream/http/request.{Get}
 import dream/router.{type EmptyServices, type Router, route, router}
-import dream/servers/mist/server
 
 fn index(
   _request: Request,
@@ -49,12 +48,21 @@ pub fn create_app_router() -> Router(EmptyContext, EmptyServices) {
   router()
   |> route(method: Get, path: "/", controller: index, middleware: [])
 }
+```
+
+Then replace `src/hello_dream.gleam`, which starts the server:
+
+### src/hello_dream.gleam <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/hello_dream.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream/servers/mist/server.{bind, listen, router, server}
+import hello_dream/routes.{create_app_router}
 
 pub fn main() {
-  server.new()
-  |> server.router(create_app_router())
-  |> server.bind("localhost")
-  |> server.listen(3000)
+  server()
+  |> router(create_app_router())
+  |> bind("localhost")
+  |> listen(3000)
 }
 ```
 
@@ -68,18 +76,17 @@ Visit http://localhost:3000 - you should see "Hello, World!"
 
 ## How It Works
 
-Let’s walk through the file from top to bottom.
+Let’s walk through the two files from top to bottom.
 
 ### Imports
 
-#### The imports <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/quickstart_hello_server.gleam#L5-L9"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The imports <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/hello_dream/routes.gleam#L3-L6"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/context.{type EmptyContext}
 import dream/http.{type Request, type Response, ok, text_response}
 import dream/http/request.{Get}
 import dream/router.{type EmptyServices, type Router, route, router}
-import dream/servers/mist/server
 ```
 
 In words:
@@ -91,13 +98,10 @@ In words:
   the router.
 - `dream/router` gives you the `Router` and `EmptyServices` types and
   the `router()` and `route(...)` functions.
-- `dream/servers/mist/server` is the entrypoint for running Dream on
-  the Mist HTTP server. We call its builder functions with the module
-  name, for example `server.new()` and `server.router(...)`.
 
 ### The controller
 
-#### The index controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/quickstart_hello_server.gleam#L11-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The index controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/hello_dream/routes.gleam#L8-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn index(
@@ -122,7 +126,7 @@ You can imagine it as:
 
 ### The router
 
-#### The app router <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/quickstart_hello_server.gleam#L19-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The app router <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/hello_dream/routes.gleam#L16-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_app_router() -> Router(EmptyContext, EmptyServices) {
@@ -146,7 +150,7 @@ right. You can read it as “then”.
 
 So:
 
-#### An empty router, then a route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/quickstart_hello_server.gleam#L20-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### An empty router, then a route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/hello_dream/routes.gleam#L17-L18"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   router()
@@ -157,33 +161,42 @@ means “start with an empty router, **then** add this route”.
 
 ### The server
 
-#### Starting the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/quickstart_hello_server.gleam#L24-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Starting the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/hello_dream.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
+import dream/servers/mist/server.{bind, listen, router, server}
+import hello_dream/routes.{create_app_router}
+
 pub fn main() {
-  server.new()
-  |> server.router(create_app_router())
-  |> server.bind("localhost")
-  |> server.listen(3000)
+  server()
+  |> router(create_app_router())
+  |> bind("localhost")
+  |> listen(3000)
 }
 ```
 
-Here we build and start the server:
+This file builds and starts the server:
 
-- `server.new()` – create a Dream server with default context and
+- `dream/servers/mist/server` gives you the builder functions that run
+  Dream on the Mist HTTP server.
+- `hello_dream/router` gives you `create_app_router()` from the other file.
+- `server()` – create a Dream server with default context and
   services.
-- `|> server.router(create_app_router())` – attach the router.
-- `|> server.bind("localhost")` – listen only on the local machine.
-- `|> server.listen(3000)` – start listening on port 3000 and block forever.
+- `|> router(create_app_router())` – attach the router.
+- `|> bind("localhost")` – listen only on the local machine.
+- `|> listen(3000)` – start listening on port 3000 and block forever.
+
+The routes live in their own module, so this file uses only one function
+named `router`: the server's.
 
 Because Dream uses a **builder pattern**, each call returns a new value
 with more configuration applied. There is no global state.
 
 > Note: When using Dream’s default `EmptyContext`, you don’t need to call
-> `server.context()` explicitly – it is set up automatically.
+> `context()` explicitly – it is set up automatically.
 
-> Note: If you add `server.context()` or `server.services()`, call them
-> before `server.router()`. `server.listen()` comes after `server.router()`.
+> Note: If you add `context()` or `services()`, call them
+> before `router()`. `listen()` comes after `router()`.
 > The compiler enforces this order: the router's type includes the context
 > and services types. See [Builder order](concepts.md#builder-order).
 

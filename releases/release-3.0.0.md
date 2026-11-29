@@ -38,26 +38,34 @@ The full list, one line per change, is in the [changelog of the server package](
 
 `server.tls()` serves HTTPS from a certificate and key.
 
-#### Serve HTTPS <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/server_tls.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Define the routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/https_server/routes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/http.{ok, text_response}
 import dream/http/request.{Get}
 import dream/router.{route, router}
-import dream/servers/mist/server
 
 fn index(_request, _context, _services) {
   text_response(ok, "Hello over HTTPS")
 }
 
+pub fn app_router() {
+  router()
+  |> route(method: Get, path: "/", controller: index, middleware: [])
+}
+```
+
+#### Serve HTTPS <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/https_server.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream/servers/mist/server.{listen_with_handle, router, server, tls}
+import https_server/routes.{app_router}
+
 pub fn start(certfile: String, keyfile: String, port: Int) {
-  server.new()
-  |> server.router(
-    router()
-    |> route(method: Get, path: "/", controller: index, middleware: []),
-  )
-  |> server.tls(certfile:, keyfile:)
-  |> server.listen_with_handle(port)
+  server()
+  |> router(app_router())
+  |> tls(certfile:, keyfile:)
+  |> listen_with_handle(port)
 }
 ```
 
@@ -186,7 +194,7 @@ gleam deps update dream
 
 ### Migration Guide
 
-Most projects need only the request body change in step 3. Steps 1, 2 and 4 apply only in the cases they name.
+Most projects need the request body change in step 3 and the `server()` rename in step 5. Steps 1, 2 and 4 apply only in the cases they name.
 
 Each "before and after" below is a diff of a real file in this repository, from Dream 2.4.1 to Dream 3.0.0. The badge on a diff links to that file in GitHub's compare view.
 
@@ -339,11 +347,11 @@ pub type RequestBody {
 
 #### 4. Your code names the `Dream` type, or calls `context()` or `services()` after `router()`
 
-**What changed.** The `Dream` type has a fourth type parameter, `router`. It is `NoRouter` until you call `server.router()`, and then it is the `Router(context, services)` you gave. The compiler now enforces the builder order:
+**What changed.** The `Dream` type has a fourth type parameter, `router`. It is `NoRouter` until you call `router()`, and then it is the `Router(context, services)` you gave. The compiler now enforces the builder order:
 
-- `server.context()` and `server.services()` accept only an app that has no router yet. Call them before `server.router()`.
-- `server.listen()` and `server.listen_with_handle()` accept only an app that has a router.
-- `server.router()` accepts only an app that has no router yet, so you call it one time.
+- `context()` and `services()` accept only an app that has no router yet. Call them before `router()`.
+- `listen()` and `listen_with_handle()` accept only an app that has a router.
+- `router()` accepts only an app that has no router yet, so you call it one time.
 - `bind()`, `max_body_size()` and `tls()` work before or after `router()`.
 
 The accessors in `dream/dream` follow the new shape. `get_router` returns `NoRouter` or the router, not an `Option`. `get_services` returns the services, not an `Option`. `create` takes the router state and the services without an `Option`.
@@ -355,7 +363,7 @@ The accessors in `dream/dream` follow the new shape. `get_router` returns `NoRou
 - If the build fails with a type mismatch between `NoRouter` and `Router(...)`, move `context()` and `services()` above `router()`, and make sure that `router()` comes before `listen()`.
 - If you write the `Dream` type, add the fourth parameter. This app has its own context and services, in the right order:
 
-##### Context, services, router, in that order <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_type.gleam#L22-L35"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Context, services, router, in that order <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/typed_app.gleam#L13-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_server() -> Dream(
@@ -364,19 +372,59 @@ pub fn create_server() -> Dream(
   Services,
   Router(MyContext, Services),
 ) {
-  server.new()
-  |> server.context(MyContext(request_id: "", user: None))
-  |> server.services(Services(
+  server()
+  |> context(MyContext(request_id: "", user: None))
+  |> services(Services(
     database_url: "postgres://localhost/app",
     cache_size: 100,
   ))
-  |> server.router(my_router())
+  |> router(my_router())
 }
 ```
 
 - If you use `dream.get_router` or `dream.get_services`, remove the `Some` and `None` cases.
 
-#### 5. Other changes that can affect an app
+#### 5. A server starts with `server()`
+
+**What changed.** The function that makes a server is now `server()`. `server.new()` is gone, with no alias.
+
+**Why.** A factory is named for what it makes. `router()` makes a router, and `server()` makes a server. With unqualified imports, the setup reads as one pipeline.
+
+**How to upgrade.** Replace `server.new()` with `server()`, and import the builder functions that you call. Before:
+
+`server.new() |> server.router(app_router()) |> server.listen(3000)`
+
+After, with the import line:
+
+`import dream/servers/mist/server.{listen, router, server}`
+
+`server() |> router(app_router()) |> listen(3000)`
+
+The server's `router()` and the `router()` of `dream/router` have the same name. Keep the route table in its own module, such as `routes.gleam`, and start the server in `main`. The simplest example made this change:
+
+#### Start the server with `server()` <a href="https://github.com/TrustBound/dream/compare/2.4.1...3.0.0#diff-03fd06e0930386e3e763ed01d20415d217c812e119fb84dccb60b79819fba5ac"><img align="right" alt="Tested diff" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-diff-lightgreen.svg?style=flat-square"></a>
+
+```diff
+--- a/examples/simplest/src/main.gleam
++++ b/examples/simplest/src/main.gleam
++import dream/servers/mist/server.{bind, listen, router, server}
++import routes.{app_router}
+ 
+ /// Main entry point - sets up and starts the server
+ pub fn main() {
+-  let app_router =
+-    create_router()
+-    |> route(method: Get, path: "/", controller: index, middleware: [])
+-
+-  server.new()
+-  |> router(app_router)
++  server()
++  |> router(app_router())
+   |> bind("localhost")
+   |> listen(3000)
+```
+
+#### 6. Other changes that can affect an app
 
 - **Router fallback.** When a route fits the start of a path but fails deeper down, the router now tries the next route. With `/users/:id/posts` and `/users/**rest`, `GET /users/1/comments` now finds `/users/**rest`. In Dream 2 it returned 404. A wildcard route can now receive requests that got a 404 before.
 - **`server.stop`.** `stop` now stops the server from any process, and it returns after the server is down. In Dream 2 it did nothing unless the process that started the server called it.

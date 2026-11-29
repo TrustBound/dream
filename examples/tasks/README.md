@@ -143,7 +143,7 @@ Open `http://localhost:3000` in your browser to:
 examples/tasks/
 ├── src/
 │   ├── main.gleam              # Entry point
-│   ├── router.gleam            # Route definitions
+│   ├── routes.gleam            # Route definitions
 │   ├── context.gleam           # Request context
 │   ├── services.gleam          # Database service
 │   ├── types/                  # Domain types

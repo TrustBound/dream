@@ -50,7 +50,9 @@
 //// - `GET /stream/json` - JSON object stream
 //// - `GET /stream/binary` - Binary data stream
 
-import dream/servers/mist/server.{bind, context, listen_with_handle, router} as dream_server
+import dream/servers/mist/server.{
+  type ServerHandle, bind, context, listen_with_handle, router, server,
+}
 import dream_mock_server/config.{type MockRoute, MockConfigContext}
 import dream_mock_server/router.{create_config_router, create_router}
 import gleam/otp/actor
@@ -84,8 +86,8 @@ import gleam/otp/actor
 /// conflicts are configuration problems that should fail loudly and immediately.
 /// Ensure ports are available before starting the server, or catch the supervisor
 /// crash at the deployment level if needed.
-pub fn start(port: Int) -> Result(dream_server.ServerHandle, actor.StartError) {
-  dream_server.new()
+pub fn start(port: Int) -> Result(ServerHandle, actor.StartError) {
+  server()
   |> router(create_router())
   |> bind("localhost")
   |> listen_with_handle(port)
@@ -130,8 +132,8 @@ pub fn start(port: Int) -> Result(dream_server.ServerHandle, actor.StartError) {
 pub fn start_with_config(
   port: Int,
   config: List(MockRoute),
-) -> Result(dream_server.ServerHandle, actor.StartError) {
-  dream_server.new()
+) -> Result(ServerHandle, actor.StartError) {
+  server()
   |> context(MockConfigContext(routes: config))
   |> router(create_config_router())
   |> bind("localhost")
@@ -152,6 +154,6 @@ pub fn start_with_config(
 /// // ... do work ...
 /// server.stop(handle)
 /// ```
-pub fn stop(handle: dream_server.ServerHandle) -> Nil {
-  dream_server.stop(handle)
+pub fn stop(handle: ServerHandle) -> Nil {
+  server.stop(handle)
 }

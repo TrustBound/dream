@@ -11,10 +11,10 @@
 //// ### Use the default context <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_context_default.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
-//// import dream/servers/mist/server.{listen, router}
+//// import dream/servers/mist/server.{listen, router, server}
 ////
 //// pub fn start(my_router) {
-////   server.new()
+////   server()
 ////   |> router(my_router)
 ////   |> listen(3000)
 //// }
@@ -26,10 +26,10 @@
 ////
 //// ```gleam
 //// import dream/context.{EmptyContext}
-//// import dream/servers/mist/server.{context, listen, router}
+//// import dream/servers/mist/server.{context, listen, router, server}
 ////
 //// pub fn start(my_router) {
-////   server.new()
+////   server()
 ////   |> context(EmptyContext)
 ////   |> router(my_router)
 ////   |> listen(3000)
@@ -45,10 +45,10 @@
 ////
 //// ```gleam
 //// import dream/context.{AppContext}
-//// import dream/servers/mist/server.{context, listen, router}
+//// import dream/servers/mist/server.{context, listen, router, server}
 ////
 //// pub fn start(my_router) {
-////   server.new()
+////   server()
 ////   |> context(AppContext(request_id: ""))
 ////   |> router(my_router)
 ////   |> listen(3000)
@@ -64,7 +64,7 @@
 //// ### Define a context type <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_context_custom.gleam#L4-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
-//// import dream/servers/mist/server.{context, listen, router, services}
+//// import dream/servers/mist/server.{context, listen, router, server, services}
 //// import gleam/option.{None}
 ////
 //// pub type MyContext {
@@ -83,7 +83,7 @@
 ////
 //// ```gleam
 //// pub fn start(my_services, my_router) {
-////   server.new()
+////   server()
 ////   |> context(
 ////     MyContext(
 ////       request_id: "",

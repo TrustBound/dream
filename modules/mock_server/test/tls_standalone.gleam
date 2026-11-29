@@ -2,11 +2,11 @@
 //// tests. It is the same server as `standalone`, plus `tls()` with the test
 //// certificate that `integration/run-scenarios.sh` writes.
 
-import dream/servers/mist/server.{bind, listen, router, tls} as dream
+import dream/servers/mist/server.{bind, listen, router, server, tls}
 import dream_mock_server/router.{create_router}
 
 pub fn main() {
-  dream.new()
+  server()
   |> router(create_router())
   |> bind("localhost")
   |> tls(certfile: "build/test_tls/cert.pem", keyfile: "build/test_tls/key.pem")

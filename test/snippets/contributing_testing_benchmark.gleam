@@ -2,7 +2,7 @@
 
 import dream/context.{type AppContext}
 import dream/http/request.{type Request, Get}
-import dream/router.{type EmptyServices, type Router}
+import dream/router.{type EmptyServices, type Router, find_route, route, router}
 import dream_test/types.{AssertionOk}
 import dream_test/unit.{type UnitTest, describe, it}
 import fixtures/handler.{test_handler}
@@ -25,7 +25,7 @@ pub fn tests() -> UnitTest {
 }
 
 fn build_router(route_count: Int) -> Router(AppContext, EmptyServices) {
-  add_resource_routes(router.router(), 0, route_count)
+  add_resource_routes(router(), 0, route_count)
 }
 
 fn add_resource_routes(
@@ -37,7 +37,7 @@ fn add_resource_routes(
     True -> resource_router
     False ->
       resource_router
-      |> router.route(
+      |> route(
         method: Get,
         path: "/resources/" <> int.to_string(index),
         controller: test_handler,
@@ -70,7 +70,7 @@ fn repeat_lookups(
   case iterations {
     0 -> Nil
     _ -> {
-      let _ = router.find_route(resource_router, request)
+      let _ = find_route(resource_router, request)
       repeat_lookups(resource_router, request, iterations - 1)
     }
   }

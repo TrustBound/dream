@@ -5,7 +5,7 @@
 
 import dream/http.{ok, text_response}
 import dream/http/request.{Get}
-import dream/router
+import dream/router.{route, router}
 import gleam/string
 
 pub type User {
@@ -22,9 +22,9 @@ pub type Database {
 
 pub fn app_router() {
   // Router constructor: the router module creates a Router
-  let app_router = router.router()
+  let app_router = router()
   app_router
-  |> router.route(method: Get, path: "/", controller: index, middleware: [])
+  |> route(method: Get, path: "/", controller: index, middleware: [])
 }
 
 // Ambiguous: what does this initialize?

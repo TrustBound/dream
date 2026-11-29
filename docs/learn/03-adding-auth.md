@@ -148,9 +148,9 @@ no database, so its routes are not the users routes from Lesson 2. To
 protect your users API, put `[auth_middleware]` on the users routes
 that change data in the same way.
 
-Update `src/router.gleam`:
+Update `src/routes.gleam`:
 
-### Routes with and without middleware <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/custom_context/src/router.gleam#L1-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Routes with and without middleware <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/custom_context/src/routes.gleam#L1-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import context.{type AuthContext}
@@ -232,25 +232,27 @@ the `Option`.
 
 Update `src/main.gleam`:
 
-### Main with a custom context <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/custom_context/src/main.gleam#L3-L31"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Main with a custom context <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/custom_context/src/main.gleam#L3-L33"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import context as app_context
-import dream/servers/mist/server.{bind, context, listen, router, services} as dream
+import context.{AuthContext}
+import dream/servers/mist/server.{
+  bind, context, listen, router, server, services,
+}
 import gleam/io
 import gleam/option
-import router as app_router
-import services as app_services
+import routes.{create_router}
+import services.{initialize_services}
 
 pub fn main() {
   // Initialize services
-  let app_services = app_services.initialize_services()
+  let app_services = initialize_services()
 
   // Start the server
-  dream.new()
-  |> context(app_context.AuthContext(request_id: "", user: option.None))
+  server()
+  |> context(AuthContext(request_id: "", user: option.None))
   |> services(app_services)
-  |> router(app_router.create_router())
+  |> router(create_router())
   |> bind("localhost")
   |> listen(3001)
 
@@ -314,7 +316,7 @@ Middleware can:
 
 You can chain middleware. The example's admin route uses two:
 
-### Two middleware on one route <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/custom_context/src/router.gleam#L23-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Two middleware on one route <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/custom_context/src/routes.gleam#L23-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   |> route(

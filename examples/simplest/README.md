@@ -1,10 +1,10 @@
 # Simplest Dream Example
 
-The absolute simplest possible Dream application. Everything in one file.
+The absolute simplest possible Dream application. Two small files: the routes and the server.
 
 ## What This Demonstrates
 
-- **Single file structure**: Everything in `main.gleam`
+- **Two-file structure**: The routes in `routes.gleam`, the server in `main.gleam`
 - **Inline controller**: No separate controller files
 - **Minimal dependencies**: Only Dream core
 - **One route**: Just `GET /`
@@ -61,12 +61,10 @@ Hello, World!
 
 ## Code Structure
 
-The entire application is in `src/main.gleam`:
+The application is in two files:
 
-1. **Import statements** - Only the essential Dream core modules
-2. **Inline controller** - A simple function that returns a response
-3. **Router setup** - One route definition
-4. **Server configuration** - Minimal Dream server setup
+1. **`src/routes.gleam`** - An inline controller and one route definition
+2. **`src/main.gleam`** - Minimal Dream server setup that uses the router
 
 ## Learning Path
 

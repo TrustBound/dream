@@ -9,9 +9,12 @@ import dream/dream
 import dream/http/request.{type Method, type Request, Get, Post, Put}
 import dream/http/response.{type Response, Stream}
 import dream/router.{type Router, route, router}
-import dream/servers/mist/server
+import dream/servers/mist/server.{type ServerHandle, stop}
 import dream_test/assertions/should.{equal, or_fail_with, should}
 import dream_test/unit.{type UnitTest, describe, it}
+import fixtures/local_server.{
+  start_local_server, start_local_server_with_services,
+}
 import fixtures/request as test_request
 import gleam/bit_array
 import gleam/dynamic.{type Dynamic}
@@ -21,6 +24,7 @@ import gleam/otp/actor
 import gleam/string
 import gleam/yielder
 import simplifile
+import snippets/large_bodies
 import snippets/streaming_guide_chunks
 import snippets/streaming_guide_csv_export.{Product, Services as ProductServices}
 import snippets/streaming_guide_download
@@ -42,7 +46,6 @@ import snippets/streaming_quick_middleware
 import snippets/streaming_quick_patterns.{
   Services as QuickUserServices, User as QuickUser,
 }
-import snippets/streaming_quick_server
 import snippets/streaming_quick_sse.{Services as QuickEventServices}
 import snippets/streaming_quick_unit_test
 import snippets/streaming_quick_upload
@@ -457,11 +460,7 @@ fn guide_sse_tests() -> UnitTest {
           controller: streaming_guide_sse.handle_events,
           middleware: [],
         )
-      let started =
-        server.new()
-        |> server.router(app_router)
-        |> server.bind("127.0.0.1")
-        |> server.listen_with_handle(port)
+      let started = start_local_server(app_router, port)
 
       // Act
       let received = request_raw(started, port, "/events")
@@ -483,11 +482,7 @@ fn guide_sse_tests() -> UnitTest {
           controller: streaming_guide_sse.long_running_task,
           middleware: [],
         )
-      let started =
-        server.new()
-        |> server.router(app_router)
-        |> server.bind("127.0.0.1")
-        |> server.listen_with_handle(port)
+      let started = start_local_server(app_router, port)
 
       // Act
       let received = request_raw(started, port, "/progress")
@@ -1181,7 +1176,7 @@ fn quick_tests() -> UnitTest {
     }),
     it("create_server sets a 100MB body limit", fn() {
       // Arrange
-      let dream_server = streaming_quick_server.create_server()
+      let dream_server = large_bodies.create_server()
 
       // Act
       let max_body_size = dream.get_max_body_size(dream_server)
@@ -1348,11 +1343,11 @@ fn quick_sse_tests() -> UnitTest {
           middleware: [],
         )
       let started =
-        server.new()
-        |> server.services(QuickEventServices(events: ["first", "second"]))
-        |> server.router(app_router)
-        |> server.bind("127.0.0.1")
-        |> server.listen_with_handle(port)
+        start_local_server_with_services(
+          app_router,
+          QuickEventServices(events: ["first", "second"]),
+          port,
+        )
 
       // Act
       let received = request_raw(started, port, "/events")
@@ -1374,11 +1369,7 @@ fn quick_sse_tests() -> UnitTest {
           controller: streaming_quick_sse.long_task,
           middleware: [],
         )
-      let started =
-        server.new()
-        |> server.router(app_router)
-        |> server.bind("127.0.0.1")
-        |> server.listen_with_handle(port)
+      let started = start_local_server(app_router, port)
 
       // Act
       let received = request_raw(started, port, "/progress")
@@ -1490,7 +1481,7 @@ fn find_streaming_flag(
 /// the server closes the socket or 1 second passes with no data, stops the
 /// server and returns the bytes after the response headers.
 fn request_raw(
-  started: Result(server.ServerHandle, actor.StartError),
+  started: Result(ServerHandle, actor.StartError),
   port: Int,
   path: String,
 ) -> Result(String, String) {
@@ -1499,7 +1490,7 @@ fn request_raw(
       let payload = "GET " <> path <> " HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
       let received =
         request_until_closed(port, bit_array.from_string(payload), 1000)
-      server.stop(handle)
+      stop(handle)
       received_body(received)
     }
     Error(_start_error) -> Error("server did not start")

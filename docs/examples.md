@@ -9,9 +9,9 @@ If you are not sure where to start, follow the examples in the **Learning Order*
 ## Learning Order
 
 ### 1. [simplest/](../examples/simplest/)
-**One file. One route.** (Best first "hello Dream" example.)
+**Two files. One route.** (Best first "hello Dream" example.)
 
-The absolute minimum Dream app. Everything inline, no organization. Start here.
+The absolute minimum Dream app: one file for the routes, one for the server. Start here.
 
 **Demonstrates:**
 - Basic controller

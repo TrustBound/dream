@@ -20,8 +20,8 @@ pub fn show_user(id: Int) -> Result(User, Nil) {
 }
 
 pub fn app_router() {
-  router.router()
-  |> router.route(method: Get, path: "/", controller: index, middleware: [])
+  router()
+  |> route(method: Get, path: "/", controller: index, middleware: [])
 }
 ```
 
@@ -160,8 +160,8 @@ pub fn build_cookie(builder: CookieBuilder) -> Cookie {
   let headers =
     header.add_header(request.headers, "Link", "</app.css>; rel=preload")
   let app_router =
-    router.router()
-    |> router.route(method: Get, path: "/", controller: index, middleware: [])
+    router()
+    |> route(method: Get, path: "/", controller: index, middleware: [])
 ```
 
 **Do NOT use when:** Replacing an existing value (use `set_{noun}` instead).
@@ -359,8 +359,8 @@ pub fn handle_authentication(request: Request) -> Result(Request, Error) {
 ```gleam
 pub fn respond(request: Request) -> Response {
   let app_router =
-    router.router()
-    |> router.route(method: Get, path: "/", controller: home, middleware: [])
+    router()
+    |> route(method: Get, path: "/", controller: home, middleware: [])
   dream.route_request(app_router, request, Nil, Nil)
 }
 ```
@@ -583,9 +583,9 @@ pub fn validate_cookie(cookie: Cookie) -> Result(Cookie, String) {
 
 ```gleam
 pub fn start_server(port: Int) {
-  server.new()
-  |> server.router(app_router())
-  |> server.listen_with_handle(port)
+  server()
+  |> router(app_router())
+  |> listen_with_handle(port)
 }
 ```
 
@@ -599,8 +599,8 @@ pub fn start_server(port: Int) {
 ##### Stopping a server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_lifecycle.gleam#L30-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-pub fn stop_server(handle: server.ServerHandle) -> Nil {
-  server.stop(handle)
+pub fn stop_server(handle: ServerHandle) -> Nil {
+  stop(handle)
 }
 ```
 
@@ -807,13 +807,13 @@ pub fn restore_config(
 
 For fluent builder APIs, simple action verbs without nouns are acceptable when the builder type provides context:
 
-#### ✅ Acceptable: the server builder <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_builder.gleam#L12-L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ✅ Acceptable: the server builder <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_builder.gleam#L10-L13"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-  server.new()
-  |> server.router(app_router())
-  |> server.bind("localhost")
-  |> server.listen_with_handle(port)
+  server()
+  |> router(app_router())
+  |> bind("localhost")
+  |> listen_with_handle(port)
 ```
 
 This exception applies only to:
@@ -833,7 +833,7 @@ For factory functions that create instances where context makes it unambiguous, 
 
 ```gleam
   // Router constructor: the router module creates a Router
-  let app_router = router.router()
+  let app_router = router()
 ```
 
 **This exception applies when:**
@@ -877,7 +877,7 @@ pub fn database(url: String) -> Result(Database, String) {
 ```
 
 **Examples that follow the exception:**
-- Type constructors in their own modules: `router.router()`, `database()`
+- Factories named for what they make: `router()` makes a router, `server()` makes a server, and `database()` makes a database
 - Standard library patterns: `dict.new()`, `set.new()`, `list.new()`, and the `option.None` constructor
 
 ---

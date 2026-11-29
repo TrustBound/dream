@@ -70,8 +70,23 @@ index 1111111..2222222 100644
    }
 "
 
+/// The main module of an app whose route module lives in
+/// `test/snippets/hello/`, so the snippet imports it as `snippets/hello/...`.
+const app_snippet_path = "test/snippets/hello.gleam"
+
+const app_snippet_source =
+  "import snippets/hello/routes.{app_router}
+
+pub fn main() {
+  app_router()
+}
+"
+
 fn context() -> docs_snippet_check.CheckContext {
-  let files = [#(snippet_path, snippet_source)]
+  let files = [
+    #(snippet_path, snippet_source),
+    #(app_snippet_path, app_snippet_source),
+  ]
   CheckContext(
     release_tag: "3.0.0",
     read_source: fn(path) {
@@ -136,6 +151,7 @@ pub fn tests() -> UnitTest {
   describe("docs_snippet_check", [
     passing_tests(),
     failing_tests(),
+    app_import_tests(),
     diff_passing_tests(),
     diff_failing_tests(),
     scope_tests(),
@@ -335,6 +351,74 @@ fn passing_tests() -> UnitTest {
       |> should()
       |> equal(Report(blocks_checked: 0, diff_blocks_checked: 0, problems: []))
       |> or_fail_with("Fences in other languages should pass")
+    }),
+  ])
+}
+
+fn app_main_block(import_line: String) -> List(String) {
+  [
+    heading(app_snippet_path),
+    "",
+    "```gleam",
+    import_line,
+    "",
+    "pub fn main() {",
+    "  app_router()",
+    "}",
+    "```",
+  ]
+}
+
+fn app_import_tests() -> UnitTest {
+  describe("an app import", [
+    it("passes when the docs show the import path a real app uses", fn() {
+      // Arrange
+      let lines = app_main_block("import hello/routes.{app_router}")
+
+      // Act
+      let report = check(lines)
+
+      // Assert
+      report
+      |> should()
+      |> equal(Report(blocks_checked: 1, diff_blocks_checked: 0, problems: []))
+      |> or_fail_with("A docs import without snippets/ should match")
+    }),
+    it("passes when the docs show the snippet import as it is", fn() {
+      // Arrange
+      let lines = app_main_block("import snippets/hello/routes.{app_router}")
+
+      // Act
+      let report = check(lines)
+
+      // Assert
+      report
+      |> should()
+      |> equal(Report(blocks_checked: 1, diff_blocks_checked: 0, problems: []))
+      |> or_fail_with("The snippet's own import line should match")
+    }),
+    it("fails when the docs name another app", fn() {
+      // Arrange
+      let lines = app_main_block("import goodbye/routes.{app_router}")
+
+      // Act
+      let report = check(lines)
+
+      // Assert
+      report.problems
+      |> should()
+      |> equal([
+        Problem(
+          "doc.md",
+          3,
+          BlockDiffers(
+            path: app_snippet_path,
+            anchor: "",
+            first_difference_line: 4,
+          ),
+        ),
+      ])
+      |> or_fail_with("A wrong app name should fail")
     }),
   ])
 }

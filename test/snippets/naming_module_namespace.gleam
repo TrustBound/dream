@@ -5,7 +5,7 @@
 
 import dream/http.{ok, text_response}
 import dream/http/request.{Get}
-import dream/router
+import dream/router.{route, router}
 import snippets/naming_user.{type User} as user
 
 pub fn show_user(id: Int) -> Result(User, Nil) {
@@ -13,8 +13,8 @@ pub fn show_user(id: Int) -> Result(User, Nil) {
 }
 
 pub fn app_router() {
-  router.router()
-  |> router.route(method: Get, path: "/", controller: index, middleware: [])
+  router()
+  |> route(method: Get, path: "/", controller: index, middleware: [])
 }
 
 pub fn show_user_with_module_prefix(id: Int) -> Result(User, Nil) {

@@ -4,7 +4,7 @@
 
 import dream/context
 import dream/http/request.{Get}
-import dream/router
+import dream/router.{type EmptyServices, type Router, find_route, route, router}
 import dream_test/types.{AssertionOk}
 import dream_test/unit.{type UnitTest, describe, it}
 import fixtures/handler.{test_handler}
@@ -67,17 +67,15 @@ pub fn tests() -> UnitTest {
 // Route Generation
 // ============================================================================
 
-fn generate_routes(
-  count: Int,
-) -> router.Router(context.AppContext, router.EmptyServices) {
-  do_generate_routes(router.router(), 0, count)
+fn generate_routes(count: Int) -> Router(context.AppContext, EmptyServices) {
+  do_generate_routes(router(), 0, count)
 }
 
 fn do_generate_routes(
-  current_router: router.Router(context.AppContext, router.EmptyServices),
+  current_router: Router(context.AppContext, EmptyServices),
   current: Int,
   total: Int,
-) -> router.Router(context.AppContext, router.EmptyServices) {
+) -> Router(context.AppContext, EmptyServices) {
   case current >= total {
     True -> current_router
     False -> {
@@ -87,7 +85,7 @@ fn do_generate_routes(
         <> "/resource"
         <> int.to_string(current)
       let updated =
-        router.route(
+        route(
           current_router,
           method: Get,
           path: path,
@@ -111,7 +109,7 @@ fn microsecond_unit() -> Int {
 }
 
 fn time_router_lookup(
-  router_instance: router.Router(context.AppContext, router.EmptyServices),
+  router_instance: Router(context.AppContext, EmptyServices),
   path: String,
   iterations: Int,
 ) -> Int {
@@ -123,14 +121,14 @@ fn time_router_lookup(
 }
 
 fn do_router_iterations(
-  router_instance: router.Router(context.AppContext, router.EmptyServices),
+  router_instance: Router(context.AppContext, EmptyServices),
   request: request.Request,
   iterations: Int,
 ) -> Nil {
   case iterations {
     0 -> Nil
     _ -> {
-      let _ = router.find_route(router_instance, request)
+      let _ = find_route(router_instance, request)
       do_router_iterations(router_instance, request, iterations - 1)
     }
   }

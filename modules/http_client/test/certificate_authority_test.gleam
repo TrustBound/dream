@@ -5,11 +5,9 @@
 //// per-request setting, the client-wide default, and all three execution
 //// modes (send, stream_yielder, start_stream).
 
-import dream/http/request as dream_request
-import dream/http/response as dream_response
-import dream/router
-import dream/servers/mist/server
+import dream/servers/mist/server.{listen_with_handle, router, server, stop, tls}
 import dream_http_client/client.{Http2Only}
+import fixtures/tls_routes.{tls_router}
 import gleam/bytes_tree
 import gleam/erlang/process
 import gleam/http
@@ -36,20 +34,12 @@ fn with_tls_server(port: Int, test_body: fn(Certificates) -> a) -> a {
   let #(certfile, keyfile, certificate_authority, other) =
     write_certificates("build/test_tls/" <> int.to_string(port))
   let assert Ok(handle) =
-    server.new()
-    |> server.router(
-      router.router()
-      |> router.route(
-        method: dream_request.Get,
-        path: "/tls",
-        controller: hello,
-        middleware: [],
-      ),
-    )
-    |> server.tls(certfile:, keyfile:)
-    |> server.listen_with_handle(port)
+    server()
+    |> router(tls_router())
+    |> tls(certfile:, keyfile:)
+    |> listen_with_handle(port)
   let result = test_body(Certificates(port, certificate_authority, other))
-  server.stop(handle)
+  stop(handle)
   result
 }
 
@@ -62,10 +52,6 @@ fn with_default_certificate_authority_file(path: String, body: fn() -> a) -> a {
   let result = body()
   client.configure_transport(client.transport_config())
   result
-}
-
-fn hello(_request, _context, _services) {
-  dream_response.text_response(200, "hello over tls")
 }
 
 fn tls_request(port: Int) -> client.ClientRequest {
