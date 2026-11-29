@@ -8,9 +8,10 @@ import dream/dream
 import dream/http/request.{Get}
 import dream/http/response.{type Response, Stream}
 import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/servers/mist/server.{stop}
 import dream_test/assertions/should.{be_ok, equal, or_fail_with, should}
 import dream_test/unit.{type UnitTest, describe, it}
+import fixtures/local_server.{start_local_server}
 import fixtures/request as test_request
 import fixtures/server_start.{with_server}
 import gleam/bit_array
@@ -19,11 +20,11 @@ import gleam/option.{Some}
 import gleam/yielder
 import matchers/extract_body_text.{extract_body_text}
 import matchers/extract_response_status.{extract_response_status}
-import snippets/readme_hello_server
+import snippets/hello/routes.{app_router}
+import snippets/https_server
 import snippets/readme_json_api.{Services as JsonServices, User}
 import snippets/readme_streaming.{Services as LogServices}
 import snippets/readme_websocket_chat
-import snippets/server_tls
 import snippets/sse_action_builders
 import snippets/sse_event_builders
 
@@ -56,8 +57,7 @@ fn readme_hello_server_tests() -> UnitTest {
       let request = test_request.create_request(Get, "/")
 
       // Act
-      let response =
-        dream.route_request(readme_hello_server.app_router(), request, Nil, Nil)
+      let response = dream.route_request(app_router(), request, Nil, Nil)
 
       // Assert
       response
@@ -71,8 +71,7 @@ fn readme_hello_server_tests() -> UnitTest {
       let request = test_request.create_request(Get, "/")
 
       // Act
-      let response =
-        dream.route_request(readme_hello_server.app_router(), request, Nil, Nil)
+      let response = dream.route_request(app_router(), request, Nil, Nil)
 
       // Assert
       response
@@ -217,7 +216,7 @@ fn chat_round_trip(
   path: String,
   text: String,
 ) -> Result(String, String) {
-  let app_router =
+  let chat_router =
     router()
     |> route(
       method: Get,
@@ -225,15 +224,11 @@ fn chat_round_trip(
       controller: readme_websocket_chat.chat,
       middleware: [],
     )
-  let started =
-    server.new()
-    |> server.router(app_router)
-    |> server.bind("127.0.0.1")
-    |> server.listen_with_handle(port)
+  let started = start_local_server(chat_router, port)
   case started {
     Ok(handle) -> {
       let reply = send_text_and_receive(port, path, text, 2000)
-      server.stop(handle)
+      stop(handle)
       reply
     }
     Error(_start_error) -> Error("server did not start")
@@ -255,12 +250,12 @@ fn server_tls_tests() -> UnitTest {
       let #(certfile, keyfile) = write_certificate("build/test_tls")
       let port = free_port()
       use handle <- with_server(port, fn() {
-        server_tls.start(certfile, keyfile, port)
+        https_server.start(certfile, keyfile, port)
       })
 
       // Act
       let result = tls_request(port, atom.create("http2"), "/")
-      server.stop(handle)
+      stop(handle)
 
       // Assert
       result

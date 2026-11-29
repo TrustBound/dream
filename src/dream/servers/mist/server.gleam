@@ -5,22 +5,37 @@
 ////
 //// ## Quick Start
 ////
-//// ### Start a server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_quick_start.gleam#L3-L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Define the routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/quick_start/routes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// import dream/http.{ok, text_response}
 //// import dream/http/request.{Get}
 //// import dream/router.{route, router}
-//// import dream/servers/mist/server
 ////
-//// pub fn main() {
-////   server.new()
-////   |> server.router(create_router())
-////   |> server.listen(3000)
+//// fn index(_request, _context, _services) {
+////   text_response(ok, "Hello from Dream")
+//// }
+////
+//// pub fn create_router() {
+////   router()
+////   |> route(method: Get, path: "/", controller: index, middleware: [])
 //// }
 //// ```
 ////
-//// The builder pattern lets you configure your server step by step. Start with `new()`,
+//// ### Start a server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/quick_start.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+////
+//// ```gleam
+//// import dream/servers/mist/server.{listen, router, server}
+//// import quick_start/routes.{create_router}
+////
+//// pub fn main() {
+////   server()
+////   |> router(create_router())
+////   |> listen(3000)
+//// }
+//// ```
+////
+//// The builder pattern lets you configure your server step by step. Start with `server()`,
 //// optionally set custom context and services, add your router, then call `listen()`.
 ////
 //// ## Builder Order
@@ -44,29 +59,43 @@
 //// By default, Dream uses `EmptyContext` (no per-request data) and `EmptyServices` (no shared
 //// dependencies). For most production apps, you'll want to define your own types:
 ////
-//// ### Use your own context and services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_custom_context.gleam#L4-L24"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Define your context <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/custom_context/context.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
-//// import dream/http.{ok, text_response}
-//// import dream/http/request.{Get}
-//// import dream/router.{type Router, route, router}
-//// import dream/servers/mist/server
-//// import gleam/option.{None}
+//// import gleam/option.{type Option}
 ////
 //// pub type MyContext {
-////   MyContext(request_id: String, user: option.Option(User), session: Session)
+////   MyContext(request_id: String, user: Option(User), session: Session)
 //// }
 ////
+//// pub type User {
+////   User(name: String)
+//// }
+////
+//// pub type Session {
+////   Session(values: List(#(String, String)))
+//// }
+////
+//// pub fn empty_session() -> Session {
+////   Session(values: [])
+//// }
+//// ```
+////
+//// ### Use your own context and services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/custom_context.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+////
+//// ```gleam
+//// import dream/servers/mist/server.{context, listen, router, server, services}
+//// import gleam/option.{None}
+//// import custom_context/context.{MyContext, empty_session}
+//// import custom_context/routes.{create_router}
+//// import custom_context/services.{initialize_services}
+////
 //// pub fn main() {
-////   server.new()
-////   |> server.context(MyContext(
-////     request_id: "",
-////     user: None,
-////     session: empty_session(),
-////   ))
-////   |> server.services(initialize_services())
-////   |> server.router(create_router())
-////   |> server.listen(3000)
+////   server()
+////   |> context(MyContext(request_id: "", user: None, session: empty_session()))
+////   |> services(initialize_services())
+////   |> router(create_router())
+////   |> listen(3000)
 //// }
 //// ```
 ////
@@ -107,41 +136,39 @@ pub opaque type ServerHandle {
 ///
 /// ## Simple Example (no context or services)
 ///
-/// ### Serve a router <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_new.gleam#L3-L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Serve a router <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/basic_server.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http.{ok, text_response}
-/// import dream/http/request.{Get}
-/// import dream/router.{route, router}
-/// import dream/servers/mist/server
+/// import dream/servers/mist/server.{listen, router, server}
+/// import basic_server/routes.{my_router}
 ///
 /// pub fn main() {
-///   server.new()
-///   |> server.router(my_router())
-///   |> server.listen(3000)
+///   server()
+///   |> router(my_router())
+///   |> listen(3000)
 /// }
 /// ```
 ///
 /// ## With Custom Context and Services
 ///
-/// ### Add context and services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_new_with_context.gleam#L4-L16"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add context and services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/context_and_services.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http.{ok, text_response}
-/// import dream/http/request.{Get}
-/// import dream/router.{type Router, route, router}
-/// import dream/servers/mist/server
+/// import dream/servers/mist/server.{context, listen, router, server, services}
 /// import gleam/option.{None}
+/// import context_and_services/context.{MyContext}
+/// import context_and_services/routes.{my_router}
+/// import context_and_services/services.{my_services}
 ///
 /// pub fn main() {
-///   server.new()
-///   |> server.context(MyContext(request_id: "", user: None))
-///   |> server.services(my_services())
-///   |> server.router(my_router())
-///   |> server.listen(3000)
+///   server()
+///   |> context(MyContext(request_id: "", user: None))
+///   |> services(my_services())
+///   |> router(my_router())
+///   |> listen(3000)
 /// }
 /// ```
-pub fn new() -> dream.Dream(
+pub fn server() -> dream.Dream(
   mist.Builder(Connection, ResponseData),
   EmptyContext,
   EmptyServices,
@@ -173,25 +200,35 @@ pub fn new() -> dream.Dream(
 ///
 /// ## Example
 ///
-/// ### Set a custom context <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_context.gleam#L3-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Define a context type <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/request_context/context.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http.{ok, text_response}
-/// import dream/http/request.{Get}
-/// import dream/router.{type Router, route, router}
-/// import dream/servers/mist/server
-/// import gleam/option.{type Option, None}
+/// import gleam/option.{type Option}
 ///
 /// pub type MyContext {
 ///   MyContext(request_id: String, user: Option(User))
 /// }
 ///
+/// pub type User {
+///   User(name: String)
+/// }
+/// ```
+///
+/// ### Set a custom context <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/request_context.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream/servers/mist/server.{context, listen, router, server, services}
+/// import gleam/option.{None}
+/// import request_context/context.{MyContext}
+/// import request_context/routes.{my_router}
+/// import request_context/services.{my_services}
+///
 /// pub fn main() {
-///   server.new()
-///   |> server.context(MyContext(request_id: "", user: None))
-///   |> server.services(my_services())
-///   |> server.router(my_router())
-///   |> server.listen(3000)
+///   server()
+///   |> context(MyContext(request_id: "", user: None))
+///   |> services(my_services())
+///   |> router(my_router())
+///   |> listen(3000)
 /// }
 /// ```
 pub fn context(
@@ -230,14 +267,9 @@ pub fn context(
 ///
 /// ## Example
 ///
-/// ### Provide services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_services.gleam#L3-L23"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Define your services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/shared_services/services.gleam#L3-L11"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http.{ok, text_response}
-/// import dream/http/request.{Get}
-/// import dream/router.{type Router, route, router}
-/// import dream/servers/mist/server
-///
 /// pub type Services {
 ///   Services(database: Connection, cache: Cache)
 /// }
@@ -247,12 +279,20 @@ pub fn context(
 ///   let cache = create_cache()
 ///   Services(database: database, cache: cache)
 /// }
+/// ```
+///
+/// ### Provide services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/shared_services.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream/servers/mist/server.{listen, router, server, services}
+/// import shared_services/routes.{my_router}
+/// import shared_services/services.{initialize_services}
 ///
 /// pub fn main() {
-///   server.new()
-///   |> server.services(initialize_services())
-///   |> server.router(my_router())
-///   |> server.listen(3000)
+///   server()
+///   |> services(initialize_services())
+///   |> router(my_router())
+///   |> listen(3000)
 /// }
 /// ```
 pub fn services(
@@ -291,13 +331,14 @@ pub fn services(
 ///
 /// ## Example
 ///
-/// ### Provide a router <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_router.gleam#L3-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Define the routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/user_pages/routes.gleam#L3-L18"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream/http.{ok, text_response}
 /// import dream/http/request.{type Request, Get, get_string_param}
 /// import dream/router.{type Router, route, router}
-/// import dream/servers/mist/server
+/// import user_pages/context.{type MyContext}
+/// import user_pages/services.{type Services}
 ///
 /// pub fn create_router() -> Router(MyContext, Services) {
 ///   router()
@@ -309,13 +350,22 @@ pub fn services(
 ///     middleware: [],
 ///   )
 /// }
+/// ```
+///
+/// ### Provide a router <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/user_pages.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream/servers/mist/server.{context, listen, router, server, services}
+/// import user_pages/context.{MyContext}
+/// import user_pages/routes.{create_router}
+/// import user_pages/services.{initialize_services}
 ///
 /// pub fn main() {
-///   server.new()
-///   |> server.context(MyContext(request_id: ""))
-///   |> server.services(initialize_services())
-///   |> server.router(create_router())
-///   |> server.listen(3000)
+///   server()
+///   |> context(MyContext(request_id: ""))
+///   |> services(initialize_services())
+///   |> router(create_router())
+///   |> listen(3000)
 /// }
 /// ```
 pub fn router(
@@ -350,21 +400,20 @@ pub fn router(
 ///
 /// ## Example
 ///
-/// ### Accept local connections only <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_bind.gleam#L3-L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Accept local connections only <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/local_only.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http.{ok, text_response}
-/// import dream/http/request.{Get}
-/// import dream/router.{route, router}
-/// import dream/servers/mist/server
+/// import dream/servers/mist/server.{bind, listen, router, server, services}
+/// import local_only/routes.{my_router}
+/// import local_only/services.{my_services}
 ///
 /// pub fn main() {
 ///   // Only accept local connections
-///   server.new()
-///   |> server.services(my_services())
-///   |> server.router(my_router())
-///   |> server.bind("localhost")
-///   |> server.listen(3000)
+///   server()
+///   |> services(my_services())
+///   |> router(my_router())
+///   |> bind("localhost")
+///   |> listen(3000)
 /// }
 /// ```
 pub fn bind(
@@ -403,21 +452,22 @@ pub fn bind(
 ///
 /// ## Example
 ///
-/// ### Limit the body size <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_max_body_size.gleam#L3-L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Limit the body size <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/uploads.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http.{bad_request, ok, text_response}
-/// import dream/http/request.{type Request, Post, body_as_string}
-/// import dream/router.{route, router}
-/// import dream/servers/mist/server
+/// import dream/servers/mist/server.{
+///   listen, max_body_size, router, server, services,
+/// }
+/// import uploads/routes.{my_router}
+/// import uploads/services.{my_services}
 ///
 /// pub fn main() {
 ///   // Limit request bodies to 10MB
-///   server.new()
-///   |> server.services(my_services())
-///   |> server.router(my_router())
-///   |> server.max_body_size(10_000_000)
-///   |> server.listen(3000)
+///   server()
+///   |> services(my_services())
+///   |> router(my_router())
+///   |> max_body_size(10_000_000)
+///   |> listen(3000)
 /// }
 /// ```
 pub fn max_body_size(
@@ -457,26 +507,34 @@ pub fn max_body_size(
 /// If a file does not exist, `listen()` panics and `listen_with_handle()`
 /// returns an error.
 ///
-/// ### Serve HTTPS <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/server_tls.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Define the routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/https_server/routes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream/http.{ok, text_response}
 /// import dream/http/request.{Get}
 /// import dream/router.{route, router}
-/// import dream/servers/mist/server
 ///
 /// fn index(_request, _context, _services) {
 ///   text_response(ok, "Hello over HTTPS")
 /// }
 ///
+/// pub fn app_router() {
+///   router()
+///   |> route(method: Get, path: "/", controller: index, middleware: [])
+/// }
+/// ```
+///
+/// ### Serve HTTPS <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/https_server.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream/servers/mist/server.{listen_with_handle, router, server, tls}
+/// import https_server/routes.{app_router}
+///
 /// pub fn start(certfile: String, keyfile: String, port: Int) {
-///   server.new()
-///   |> server.router(
-///     router()
-///     |> route(method: Get, path: "/", controller: index, middleware: []),
-///   )
-///   |> server.tls(certfile:, keyfile:)
-///   |> server.listen_with_handle(port)
+///   server()
+///   |> router(app_router())
+///   |> tls(certfile:, keyfile:)
+///   |> listen_with_handle(port)
 /// }
 /// ```
 pub fn tls(
@@ -511,19 +569,18 @@ pub fn tls(
 ///
 /// ## Example
 ///
-/// ### Start the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_listen.gleam#L3-L13"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Start the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/greeter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http.{ok, text_response}
-/// import dream/http/request.{Get}
-/// import dream/router.{type Router, route, router}
-/// import dream/servers/mist/server
+/// import dream/servers/mist/server.{listen, router, server, services}
+/// import greeter/routes.{create_router}
+/// import greeter/services.{initialize_services}
 ///
 /// pub fn main() {
-///   server.new()
-///   |> server.services(initialize_services())
-///   |> server.router(create_router())
-///   |> server.listen(3000)
+///   server()
+///   |> services(initialize_services())
+///   |> router(create_router())
+///   |> listen(3000)
 /// }
 /// ```
 pub fn listen(
@@ -547,23 +604,20 @@ pub fn listen(
 ///
 /// ## Example
 ///
-/// ### Start and stop a test server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_listen_with_handle.gleam#L3-L35"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Start and stop a test server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/server_handle.gleam#L4-L33"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/request.{Get}
-/// import dream/http/response.{text_response}
-/// import dream/http/status
-/// import dream/router.{route, router}
-/// import dream/servers/mist/server
+/// import dream/servers/mist/server.{listen_with_handle, router, server, stop}
 /// import dream_http_client/client
 /// import gleam/http
+/// import server_handle/routes.{test_router}
 ///
 /// pub fn test_server(port: Int) -> Result(String, String) {
 ///   // Start server and get handle
 ///   let started =
-///     server.new()
-///     |> server.router(test_router())
-///     |> server.listen_with_handle(port)
+///     server()
+///     |> router(test_router())
+///     |> listen_with_handle(port)
 ///
 ///   case started {
 ///     Ok(handle) -> {
@@ -577,7 +631,7 @@ pub fn listen(
 ///         |> client.send()
 ///
 ///       // Stop the server
-///       server.stop(handle)
+///       stop(handle)
 ///       response_body(response)
 ///     }
 ///     Error(_start_error) -> Error("server did not start")
@@ -618,26 +672,24 @@ pub fn listen_with_handle(
 ///
 /// ## Example
 ///
-/// ### Stop a server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_stop.gleam#L3-L20"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Stop a server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/server_stop.gleam#L4-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http.{ok, text_response}
-/// import dream/http/request.{Get}
-/// import dream/router.{route, router}
-/// import dream/servers/mist/server
+/// import dream/servers/mist/server.{listen_with_handle, router, server, stop}
 /// import gleam/otp/actor
 /// import gleam/result
+/// import server_stop/routes.{test_router}
 ///
 /// pub fn test_server(port: Int) -> Result(Nil, actor.StartError) {
 ///   let started =
-///     server.new()
-///     |> server.router(test_router())
-///     |> server.listen_with_handle(port)
+///     server()
+///     |> router(test_router())
+///     |> listen_with_handle(port)
 ///
 ///   // ... use server ...
 ///
 ///   // Optional - server will be cleaned up automatically when test exits
-///   result.map(started, server.stop)
+///   result.map(started, stop)
 /// }
 /// ```
 pub fn stop(handle: ServerHandle) -> Nil {

@@ -1,18 +1,18 @@
 //// Tests for HTTPS through dream's full server stack.
 ////
-//// Starts a real dream server with `server.tls()` and a test certificate,
+//// Starts a real dream server with `tls()` and a test certificate,
 //// then sends requests over TLS that offer HTTP/2 or HTTP/1.1 in the TLS
 //// handshake (ALPN). Each test asserts which protocol the server agreed to and
 //// the exact response.
 
 import dream/dream
-import dream/http/request.{type Request, Get}
-import dream/http/response.{type Response, text_response}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/servers/mist/server.{
+  bind, listen_with_handle, max_body_size, router, server, stop, tls,
+}
 import dream_test/assertions/should.{equal, or_fail_with, should}
 import dream_test/unit.{type UnitTest, describe, it}
 import fixtures/server_start.{with_server}
+import fixtures/tls_routes.{tls_router}
 import gleam/erlang/atom.{type Atom}
 import gleam/option.{None, Some}
 import gleam/otp/actor
@@ -24,15 +24,15 @@ pub fn tests() -> UnitTest {
       let port = free_port()
       let #(certfile, keyfile) = write_certificate("build/test_tls")
       use handle <- with_server(port, fn() {
-        server.new()
-        |> server.router(tls_router())
-        |> server.tls(certfile:, keyfile:)
-        |> server.listen_with_handle(port)
+        server()
+        |> router(tls_router())
+        |> tls(certfile:, keyfile:)
+        |> listen_with_handle(port)
       })
 
       // Act
       let result = request(port, atom.create("http2"), "/tls/hello")
-      server.stop(handle)
+      stop(handle)
 
       // Assert
       result
@@ -45,15 +45,15 @@ pub fn tests() -> UnitTest {
       let port = free_port()
       let #(certfile, keyfile) = write_certificate("build/test_tls")
       use handle <- with_server(port, fn() {
-        server.new()
-        |> server.router(tls_router())
-        |> server.tls(certfile:, keyfile:)
-        |> server.listen_with_handle(port)
+        server()
+        |> router(tls_router())
+        |> tls(certfile:, keyfile:)
+        |> listen_with_handle(port)
       })
 
       // Act
       let result = request(port, atom.create("http"), "/tls/hello")
-      server.stop(handle)
+      stop(handle)
 
       // Assert
       result
@@ -66,17 +66,17 @@ pub fn tests() -> UnitTest {
       let port = free_port()
       let #(certfile, keyfile) = write_certificate("build/test_tls")
       use handle <- with_server(port, fn() {
-        server.new()
-        |> server.tls(certfile:, keyfile:)
-        |> server.router(tls_router())
-        |> server.bind("localhost")
-        |> server.max_body_size(1000)
-        |> server.listen_with_handle(port)
+        server()
+        |> tls(certfile:, keyfile:)
+        |> router(tls_router())
+        |> bind("localhost")
+        |> max_body_size(1000)
+        |> listen_with_handle(port)
       })
 
       // Act
       let result = request(port, atom.create("http2"), "/tls/hello")
-      server.stop(handle)
+      stop(handle)
 
       // Assert
       result
@@ -86,11 +86,11 @@ pub fn tests() -> UnitTest {
     }),
     it("tls stores the certificate and key files", fn() {
       // Arrange
-      let dream_instance = server.new()
+      let dream_instance = server()
 
       // Act
       let configured =
-        server.tls(dream_instance, certfile: "cert.pem", keyfile: "key.pem")
+        tls(dream_instance, certfile: "cert.pem", keyfile: "key.pem")
 
       // Assert
       dream.get_tls(configured)
@@ -100,7 +100,7 @@ pub fn tests() -> UnitTest {
     }),
     it("new serves plain HTTP", fn() {
       // Arrange
-      let dream_instance = server.new()
+      let dream_instance = server()
 
       // Act
       let tls = dream.get_tls(dream_instance)
@@ -118,10 +118,10 @@ pub fn tests() -> UnitTest {
 
       // Act
       let result =
-        server.new()
-        |> server.router(tls_router())
-        |> server.tls(certfile: "build/test_tls/missing.pem", keyfile:)
-        |> server.listen_with_handle(port)
+        server()
+        |> router(tls_router())
+        |> tls(certfile: "build/test_tls/missing.pem", keyfile:)
+        |> listen_with_handle(port)
 
       // Assert
       result
@@ -132,20 +132,6 @@ pub fn tests() -> UnitTest {
       |> or_fail_with("Expected a start error for a missing certificate")
     }),
   ])
-}
-
-fn tls_router() {
-  router()
-  |> route(
-    method: Get,
-    path: "/tls/hello",
-    controller: hello_controller,
-    middleware: [],
-  )
-}
-
-fn hello_controller(_request: Request, _context, _services) -> Response {
-  text_response(200, "hello over tls")
 }
 
 fn request(

@@ -4,10 +4,11 @@
 import dream/context.{type EmptyContext}
 import dream/http/request.{Get}
 import dream/router.{type Router, route, router}
-import dream/servers/mist/server
+import dream/servers/mist/server.{stop}
 import dream/services/broadcaster
 import dream_test/assertions/should.{equal, or_fail_with, should}
 import dream_test/unit.{type UnitTest, describe, it}
+import fixtures/local_server.{start_local_server_with_services}
 import fixtures/request as test_request
 import gleam/result
 import matchers/extract_body_text.{extract_body_text}
@@ -321,16 +322,11 @@ fn websocket_round_trip(
   text: String,
 ) -> Result(#(Int, BitArray), String) {
   let port = free_port()
-  let started =
-    server.new()
-    |> server.services(services)
-    |> server.router(app_router)
-    |> server.bind("127.0.0.1")
-    |> server.listen_with_handle(port)
+  let started = start_local_server_with_services(app_router, services, port)
   case started {
     Ok(handle) -> {
       let reply = websocket_exchange(port, path, text, 2000)
-      server.stop(handle)
+      stop(handle)
       reply
     }
     Error(_start_error) -> Error("server did not start")

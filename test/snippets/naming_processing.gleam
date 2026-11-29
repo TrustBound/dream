@@ -8,7 +8,7 @@ import dream/dream
 import dream/http.{type Request, type Response}
 import dream/http/error.{type Error, Unauthorized, message, to_status_code}
 import dream/http/request.{type Method, Get}
-import dream/router
+import dream/router.{route, router}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -33,8 +33,8 @@ pub fn handle_authentication(request: Request) -> Result(Request, Error) {
 
 pub fn respond(request: Request) -> Response {
   let app_router =
-    router.router()
-    |> router.route(method: Get, path: "/", controller: home, middleware: [])
+    router()
+    |> route(method: Get, path: "/", controller: home, middleware: [])
   dream.route_request(app_router, request, Nil, Nil)
 }
 

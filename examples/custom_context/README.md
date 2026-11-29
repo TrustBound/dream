@@ -62,7 +62,7 @@ examples/custom_context/
 ├── Makefile            # Build and run commands
 └── src/
     ├── main.gleam     # Application entry point
-    ├── router.gleam   # Route definitions with middleware
+    ├── routes.gleam   # Route definitions with middleware
     ├── context.gleam  # AuthContext type definition
     ├── services.gleam  # Service initialization
     ├── controllers/

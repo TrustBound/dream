@@ -70,7 +70,7 @@ examples/rate_limiter/
 ├── Makefile            # Build and run commands
 └── src/
     ├── main.gleam      # Application entry point
-    ├── router.gleam    # Route definitions
+    ├── routes.gleam    # Route definitions
     ├── services.gleam  # Service initialization
     ├── controllers/
     │   └── api_controller.gleam

@@ -38,11 +38,11 @@
 //// - `GET /stream/json` - JSON object stream
 //// - `GET /stream/binary` - Binary data stream
 
-import dream/servers/mist/server.{bind, listen, router} as dream
+import dream/servers/mist/server.{bind, listen, router, server}
 import dream_mock_server/router.{create_router}
 
 pub fn main() {
-  dream.new()
+  server()
   |> router(create_router())
   |> bind("localhost")
   |> listen(3004)

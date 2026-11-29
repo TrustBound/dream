@@ -153,7 +153,7 @@ examples/websocket_chat/
 │       └── chat.css       # Chat UI styling
 ├── src/
 │   ├── main.gleam         # Application entry point
-│   ├── router.gleam       # Route definitions
+│   ├── routes.gleam       # Route definitions
 │   ├── services.gleam     # Application services
 │   ├── controllers/
 │   │   ├── chat.gleam     # WebSocket upgrade handler
@@ -229,7 +229,7 @@ Sec-WebSocket-Version: 13
 
 The router sends this request to the chat controller:
 
-#### Router <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/router.gleam#L16-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Router <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/routes.gleam#L16-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create() {
@@ -1309,7 +1309,7 @@ fn handle_websocket_close(
 }
 ```
 
-### 5. Set Up Routing <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/router.gleam#L16-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### 5. Set Up Routing <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/routes.gleam#L16-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create() {

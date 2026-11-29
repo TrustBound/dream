@@ -9,7 +9,7 @@ import dream/http/cookie.{type Cookie, Cookie}
 import dream/http/header.{Header}
 import dream/http/request.{Delete, Get, Post}
 import dream/http/response.{Text}
-import dream/servers/mist/server
+import dream/servers/mist/server.{stop}
 import dream_test/assertions/should.{equal, or_fail_with, should}
 import dream_test/unit.{type UnitTest, describe, it}
 import fixtures/request as test_request
@@ -614,7 +614,7 @@ fn lifecycle_tests() -> UnitTest {
     it("start_server starts a server", fn() {
       // Act
       let started = naming_lifecycle.start_server(free_port())
-      let result = result.map(started, server.stop)
+      let result = result.map(started, stop)
 
       // Assert
       result
@@ -810,7 +810,7 @@ fn builder_tests() -> UnitTest {
     it("the server builder binds and listens", fn() {
       // Act
       let started = naming_builder.start(free_port())
-      let result = result.map(started, server.stop)
+      let result = result.map(started, stop)
 
       // Assert
       result
@@ -823,7 +823,7 @@ fn builder_tests() -> UnitTest {
 
 fn factory_tests() -> UnitTest {
   describe("factory function exception", [
-    it("router.router() makes a router", fn() {
+    it("router() makes a router", fn() {
       // Arrange
       let request = test_request.create_request(Get, "/")
 

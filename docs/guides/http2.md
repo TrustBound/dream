@@ -17,26 +17,34 @@ Browsers use HTTP/2 only over HTTPS. If browsers connect to Dream directly, give
 
 Pass the paths to your certificate and key (PEM files) to `server.tls()`.
 
-### Serve HTTPS <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/server_tls.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Define the routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/https_server/routes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/http.{ok, text_response}
 import dream/http/request.{Get}
 import dream/router.{route, router}
-import dream/servers/mist/server
 
 fn index(_request, _context, _services) {
   text_response(ok, "Hello over HTTPS")
 }
 
+pub fn app_router() {
+  router()
+  |> route(method: Get, path: "/", controller: index, middleware: [])
+}
+```
+
+### Serve HTTPS <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/https_server.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream/servers/mist/server.{listen_with_handle, router, server, tls}
+import https_server/routes.{app_router}
+
 pub fn start(certfile: String, keyfile: String, port: Int) {
-  server.new()
-  |> server.router(
-    router()
-    |> route(method: Get, path: "/", controller: index, middleware: []),
-  )
-  |> server.tls(certfile:, keyfile:)
-  |> server.listen_with_handle(port)
+  server()
+  |> router(app_router())
+  |> tls(certfile:, keyfile:)
+  |> listen_with_handle(port)
 }
 ```
 

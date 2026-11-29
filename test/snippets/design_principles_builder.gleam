@@ -3,26 +3,17 @@
 //// Each step takes the server configuration and returns a new one. The last
 //// step starts the server.
 
-import dream/http.{type Request, type Response, ok, text_response}
-import dream/http/request.{Get}
-import dream/router.{route, router}
-import dream/servers/mist/server
-
-fn show_home(_request: Request, _context, _services) -> Response {
-  text_response(ok, "Home")
-}
+import dream/servers/mist/server.{bind, listen, max_body_size, router, server}
+import snippets/design_principles_builder/routes.{create_router}
 
 pub fn configure_server() {
-  server.new()
-  |> server.router(
-    router()
-    |> route(method: Get, path: "/", controller: show_home, middleware: []),
-  )
-  |> server.bind("localhost")
-  |> server.max_body_size(1_000_000)
+  server()
+  |> router(create_router())
+  |> bind("localhost")
+  |> max_body_size(1_000_000)
 }
 
 pub fn main() {
   configure_server()
-  |> server.listen(3000)
+  |> listen(3000)
 }

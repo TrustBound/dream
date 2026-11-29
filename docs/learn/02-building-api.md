@@ -667,10 +667,10 @@ This pattern:
 
 ## Step 12: Create the Router
 
-Create `src/router.gleam`. Here are the imports and the five users
+Create `src/routes.gleam`. Here are the imports and the five users
 routes:
 
-### The users routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/router.gleam#L1-L46"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The users routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/routes.gleam#L1-L46"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import context.{type DatabaseContext}
@@ -739,17 +739,19 @@ Type safety across your entire app.
 
 Update `src/main.gleam`:
 
-### The main function <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/main.gleam#L10-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The main function <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/main.gleam#L10-L24"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import context as db_context
-import dream/servers/mist/server.{bind, context, listen, router, services} as dream
-import router.{create_router}
+import context
+import dream/servers/mist/server.{
+  bind, context, listen, router, server, services,
+}
+import routes.{create_router}
 import services.{initialize_services}
 
 pub fn main() {
-  dream.new()
-  |> context(db_context.context)
+  server()
+  |> context(context.context)
   |> services(initialize_services())
   |> router(create_router())
   |> bind("localhost")
@@ -790,7 +792,7 @@ You now have:
 ```
 src/
 ├── main.gleam           # Server setup
-├── router.gleam         # Route definitions
+├── routes.gleam         # Route definitions
 ├── context.gleam        # Per-request data
 ├── database.gleam       # Connection pool
 ├── services.gleam       # Shared services

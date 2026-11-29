@@ -1,21 +1,30 @@
 //// Tests for the snippets shown in the doc comments of the
 //// `dream/servers/mist` modules and `dream/services/broadcaster`. Each
-//// snippet is in test/snippets/doc_server_*.gleam.
+//// snippet is in test/snippets/.
 ////
-//// Examples whose `main` blocks forever (`server.listen`) are compiled, and
+//// Examples whose `main` blocks forever (`listen`) are compiled, and
 //// the router and services they pass to the server are run here.
 
+import apps/basic_server_test
+import apps/context_and_services_test
+import apps/custom_context_test
+import apps/greeter_test
+import apps/local_only_test
+import apps/quick_start_test
+import apps/request_context_test
+import apps/shared_services_test
+import apps/uploads_test
+import apps/user_pages_test
 import dream/context.{type EmptyContext}
-import dream/dream
-import dream/http/request.{Get, Post}
+import dream/http/request.{Get}
 import dream/http/response
 import dream/router.{type Router, route, router}
-import dream/servers/mist/server
+import dream/servers/mist/server.{stop}
 import dream/servers/mist/sse
 import dream/services/broadcaster
 import dream_test/assertions/should.{equal, or_fail_with, should}
 import dream_test/unit.{type UnitTest, describe, it}
-import fixtures/request as test_request
+import fixtures/local_server.{start_local_server_with_services}
 import gleam/bit_array
 import gleam/dynamic.{type Dynamic}
 import gleam/erlang/process.{type Selector, type Subject}
@@ -23,32 +32,21 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import gleam/yielder
-import matchers/extract_body_text.{extract_body_text}
 import mist
-import snippets/doc_server_bind
 import snippets/doc_server_broadcaster
 import snippets/doc_server_broadcaster_functions.{UserJoined}
-import snippets/doc_server_context
-import snippets/doc_server_custom_context
-import snippets/doc_server_listen
-import snippets/doc_server_listen_with_handle
-import snippets/doc_server_max_body_size
-import snippets/doc_server_new
-import snippets/doc_server_new_with_context
 import snippets/doc_server_port_probe
-import snippets/doc_server_quick_start
 import snippets/doc_server_request_id
 import snippets/doc_server_response_convert
-import snippets/doc_server_router
-import snippets/doc_server_services
 import snippets/doc_server_sse_events
 import snippets/doc_server_sse_send
 import snippets/doc_server_sse_ticker
 import snippets/doc_server_sse_upgrade
-import snippets/doc_server_stop
 import snippets/doc_server_websocket_chat
 import snippets/doc_server_websocket_send
 import snippets/doc_server_websocket_upgrade
+import snippets/server_handle
+import snippets/server_stop
 
 pub fn tests() -> UnitTest {
   describe("doc comment snippets for dream/servers/mist", [
@@ -66,222 +64,22 @@ pub fn tests() -> UnitTest {
 
 fn server_module_tests() -> UnitTest {
   describe("dream/servers/mist/server", [
-    it("quick start router answers GET /", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/")
-
-      // Act
-      let response =
-        dream.route_request(
-          doc_server_quick_start.create_router(),
-          request,
-          Nil,
-          Nil,
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("Hello from Dream")
-      |> or_fail_with("GET / should return 'Hello from Dream'")
-    }),
-    it("custom context router greets the guest", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/")
-      let context =
-        doc_server_custom_context.MyContext(
-          request_id: "",
-          user: None,
-          session: doc_server_custom_context.empty_session(),
-        )
-
-      // Act
-      let response =
-        dream.route_request(
-          doc_server_custom_context.create_router(),
-          request,
-          context,
-          doc_server_custom_context.initialize_services(),
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("Hello, guest")
-      |> or_fail_with("GET / should return 'Hello, guest'")
-    }),
-    it("new simple router answers GET /", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/")
-
-      // Act
-      let response =
-        dream.route_request(doc_server_new.my_router(), request, Nil, Nil)
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("Hello from Dream")
-      |> or_fail_with("GET / should return 'Hello from Dream'")
-    }),
-    it("new with context router answers with the services greeting", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/")
-      let context =
-        doc_server_new_with_context.MyContext(request_id: "", user: None)
-
-      // Act
-      let response =
-        dream.route_request(
-          doc_server_new_with_context.my_router(),
-          request,
-          context,
-          doc_server_new_with_context.my_services(),
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("Hello from Dream")
-      |> or_fail_with("GET / should return 'Hello from Dream'")
-    }),
-    it("context router greets the user in the context", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/")
-      let context =
-        doc_server_context.MyContext(
-          request_id: "",
-          user: Some(doc_server_context.User(name: "Ada")),
-        )
-
-      // Act
-      let response =
-        dream.route_request(
-          doc_server_context.my_router(),
-          request,
-          context,
-          doc_server_context.my_services(),
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("Hello, Ada")
-      |> or_fail_with("GET / should return 'Hello, Ada'")
-    }),
-    it("services are available to controllers", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/")
-
-      // Act
-      let response =
-        dream.route_request(
-          doc_server_services.my_router(),
-          request,
-          Nil,
-          doc_server_services.initialize_services(),
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("postgres://localhost/app")
-      |> or_fail_with("GET / should return the database URL")
-    }),
-    it("router example answers GET /users/:id", fn() {
-      // Arrange
-      let request =
-        test_request.create_request_with_params(Get, "/users/7", [#("id", "7")])
-
-      // Act
-      let response =
-        dream.route_request(
-          doc_server_router.create_router(),
-          request,
-          doc_server_router.MyContext(request_id: ""),
-          doc_server_router.initialize_services(),
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("User 7")
-      |> or_fail_with("GET /users/7 should return 'User 7'")
-    }),
-    it("bind example router answers GET /", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/")
-
-      // Act
-      let response =
-        dream.route_request(
-          doc_server_bind.my_router(),
-          request,
-          Nil,
-          doc_server_bind.my_services(),
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("Hello from localhost")
-      |> or_fail_with("GET / should return 'Hello from localhost'")
-    }),
-    it("max body size example router answers POST /upload", fn() {
-      // Arrange
-      let request =
-        test_request.create_request_with_body(Post, "/upload", "report.csv")
-
-      // Act
-      let response =
-        dream.route_request(
-          doc_server_max_body_size.my_router(),
-          request,
-          Nil,
-          doc_server_max_body_size.my_services(),
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("Received report.csv")
-      |> or_fail_with("POST /upload should return 'Received report.csv'")
-    }),
-    it("listen example router answers GET /", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/")
-
-      // Act
-      let response =
-        dream.route_request(
-          doc_server_listen.create_router(),
-          request,
-          Nil,
-          doc_server_listen.initialize_services(),
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("Hello from Dream")
-      |> or_fail_with("GET / should return 'Hello from Dream'")
-    }),
+    quick_start_test.tests(),
+    custom_context_test.tests(),
+    basic_server_test.tests(),
+    context_and_services_test.tests(),
+    request_context_test.tests(),
+    shared_services_test.tests(),
+    user_pages_test.tests(),
+    local_only_test.tests(),
+    uploads_test.tests(),
+    greeter_test.tests(),
     it("listen_with_handle example gets the body from a running server", fn() {
       // Arrange
       let port = free_port()
 
       // Act
-      let result = doc_server_listen_with_handle.test_server(port)
+      let result = server_handle.test_server(port)
 
       // Assert
       result
@@ -294,7 +92,7 @@ fn server_module_tests() -> UnitTest {
       let port = free_port()
 
       // Act
-      let result = doc_server_stop.test_server(port)
+      let result = server_stop.test_server(port)
 
       // Assert
       result
@@ -821,16 +619,11 @@ fn serve_and_get(
   path: String,
 ) -> String {
   let port = free_port()
-  let started =
-    server.new()
-    |> server.services(services)
-    |> server.router(app_router)
-    |> server.bind("127.0.0.1")
-    |> server.listen_with_handle(port)
+  let started = start_local_server_with_services(app_router, services, port)
   case started {
     Ok(handle) -> {
       let received = request_until_closed(port, get_payload(path), 300)
-      server.stop(handle)
+      stop(handle)
       response_body(received)
     }
     Error(_start_error) -> "server did not start"
@@ -847,16 +640,11 @@ fn websocket_round_trip(
   text: String,
 ) -> Result(#(Int, BitArray), String) {
   let port = free_port()
-  let started =
-    server.new()
-    |> server.services(services)
-    |> server.router(app_router)
-    |> server.bind("127.0.0.1")
-    |> server.listen_with_handle(port)
+  let started = start_local_server_with_services(app_router, services, port)
   case started {
     Ok(handle) -> {
       let reply = websocket_exchange(port, path, text, 2000)
-      server.stop(handle)
+      stop(handle)
       reply
     }
     Error(_start_error) -> Error("server did not start")

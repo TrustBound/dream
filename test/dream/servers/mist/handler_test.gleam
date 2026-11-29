@@ -5,7 +5,7 @@
 //// The integration tests cover the end-to-end behavior including body reading.
 
 import dream/context.{type AppContext}
-import dream/router
+import dream/router.{EmptyServices, router}
 import dream/servers/mist/handler
 import dream_test/types.{AssertionOk}
 import dream_test/unit.{type UnitTest, describe, it}
@@ -14,10 +14,10 @@ pub fn tests() -> UnitTest {
   describe("handler", [
     describe("create", [
       it("returns a handler function with valid config", fn() {
-        let test_router = router.router()
+        let test_router = router()
         let max_body_size = 1024
         let template_context = context.AppContext(request_id: "")
-        let services_instance = router.EmptyServices
+        let services_instance = EmptyServices
         let update_context_function = fn(
           app_context: AppContext,
           _request_id: String,

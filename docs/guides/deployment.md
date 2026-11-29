@@ -61,20 +61,20 @@ fn read_port() -> Result(Int, String) {
 
 Start the server with the port from `Config`. `start_server` keeps running until the server stops:
 
-### Start the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/deployment_guide_app.gleam#L38-L49"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/deployment_guide_app.gleam#L9-L20"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-pub fn create_server(services: Services) {
-  server.new()
-  |> server.services(services)
-  |> server.router(create_router())
+pub fn create_server(app_services: Services) {
+  server()
+  |> services(app_services)
+  |> router(create_router())
   // Listen on all interfaces
-  |> server.bind("0.0.0.0")
+  |> bind("0.0.0.0")
 }
 
-pub fn start_server(services: Services, port: Int) {
-  create_server(services)
-  |> server.listen(port)
+pub fn start_server(app_services: Services, port: Int) {
+  create_server(app_services)
+  |> listen(port)
 }
 ```
 
@@ -217,13 +217,17 @@ Docker/Kubernetes will capture stdout and route it to your log aggregator.
 
 Add a health endpoint. `check_database` is a function in `Services`, so a test can give a stub. In production, make it run `SELECT 1` through dream_postgres:
 
-### The health check controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/deployment_guide_app.gleam#L13-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/deployment_guide_app/services.gleam#L3-L5"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Services {
   Services(check_database: fn() -> Result(Nil, String))
 }
+```
 
+### The health check controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/deployment_guide_app/routes.gleam#L11-L20"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
 pub fn health_check(
   _request: Request,
   _context: EmptyContext,
@@ -238,7 +242,7 @@ pub fn health_check(
 
 Add to router:
 
-### The health route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/deployment_guide_app.gleam#L28-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The health route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/deployment_guide_app/routes.gleam#L22-L30"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_router() -> Router(EmptyContext, Services) {

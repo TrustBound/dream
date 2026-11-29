@@ -1,10 +1,10 @@
 //// main.gleam
 
-import dream/servers/mist/server.{bind, listen, router} as dream
-import router.{create_router}
+import dream/servers/mist/server.{bind, listen, router, server}
+import routes.{create_router}
 
 pub fn main() {
-  dream.new()
+  server()
   |> router(create_router())
   |> bind("localhost")
   |> listen(3000)

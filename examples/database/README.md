@@ -101,7 +101,7 @@ examples/database/
 ├── sql/                    # SQL query files (for Squirrel)
 └── src/
     ├── main.gleam         # Application entry point
-    ├── router.gleam       # Route definitions
+    ├── routes.gleam       # Route definitions
     ├── context.gleam      # Database context type
     ├── database.gleam     # Database initialization
     ├── services.gleam     # Service initialization

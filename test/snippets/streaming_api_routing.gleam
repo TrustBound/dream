@@ -8,7 +8,7 @@ import dream/http/request.{type Request, Post, Put, Request}
 import dream/http/response.{type Response, Response, Stream, text_response}
 import dream/http/status
 import dream/router.{type Router, router, stream_route}
-import dream/servers/mist/server
+import dream/servers/mist/server.{max_body_size, server}
 import gleam/bit_array
 import gleam/int
 import gleam/list
@@ -128,7 +128,7 @@ fn append_newline(chunk: BitArray) -> BitArray {
 }
 
 pub fn create_large_payload_server() {
-  server.new()
+  server()
   // 100MB for large JSON payloads
-  |> server.max_body_size(100_000_000)
+  |> max_body_size(100_000_000)
 }

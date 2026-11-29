@@ -1,7 +1,7 @@
 //// Examples for the `dream/context` module doc: a custom context type and a
 //// server that uses it.
 
-import dream/servers/mist/server.{context, listen, router, services}
+import dream/servers/mist/server.{context, listen, router, server, services}
 import gleam/option.{None}
 
 pub type MyContext {
@@ -14,7 +14,7 @@ pub type MyContext {
 }
 
 pub fn start(my_services, my_router) {
-  server.new()
+  server()
   |> context(
     MyContext(
       request_id: "",

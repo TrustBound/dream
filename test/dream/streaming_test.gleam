@@ -8,8 +8,8 @@ import dream/dream
 import dream/http/request.{type Request, Post, Request, body_as_string}
 import dream/http/response.{type Response, Response, Text}
 import dream/router.{
-  type EmptyServices, EmptyServices, Middleware, build_controller_chain, route,
-  stream_route,
+  type EmptyServices, type Router, EmptyServices, Middleware,
+  build_controller_chain, route, router, stream_route,
 }
 import dream_test/assertions/should.{
   be_error, be_ok, equal, or_fail_with, should,
@@ -360,8 +360,8 @@ fn route_streaming_tests() -> UnitTest {
 // Test Router Factory
 // ============================================================================
 
-fn create_test_router() -> router.Router(context.AppContext, EmptyServices) {
-  router.router()
+fn create_test_router() -> Router(context.AppContext, EmptyServices) {
+  router()
   |> route(Post, "/buffer", echo_buffered_handler, [])
   |> stream_route(Post, "/stream", echo_stream_handler, [])
 }

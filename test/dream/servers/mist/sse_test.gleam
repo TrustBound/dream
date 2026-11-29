@@ -1,17 +1,17 @@
 //// Tests for dream/servers/mist/sse module.
 
-import dream/http/request.{type Request, Get}
-import dream/http/response.{type Response}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/servers/mist/server.{
+  type ServerHandle, listen_with_handle, router, server, stop,
+}
 import dream/servers/mist/sse
 import dream_test/types.{
   type AssertionResult, AssertionFailed, AssertionFailure, AssertionOk,
 }
 import dream_test/unit.{type UnitTest, describe, it}
+import fixtures/selector_events_routes.{selector_events_router}
 import gleam/bit_array
-import gleam/erlang/process.{type Selector, type Subject}
-import gleam/option.{type Option, None, Some}
+import gleam/erlang/process
+import gleam/option.{None}
 import gleam/string
 
 // ============================================================================
@@ -118,7 +118,7 @@ fn upgrade_tests() -> UnitTest {
 
       // Act
       let result = read_events(port, http_request, 1, 2000)
-      server.stop(handle)
+      stop(handle)
 
       // Assert
       case result {
@@ -143,61 +143,14 @@ fn upgrade_tests() -> UnitTest {
 // Helpers
 // ============================================================================
 
-pub type SelectorDeps {
-  SelectorDeps
-}
-
-fn selector_events_controller(
-  request: Request,
-  _context,
-  _services,
-) -> Response {
-  sse.upgrade_to_sse(
-    request,
-    dependencies: SelectorDeps,
-    on_init: init_with_selector,
-    on_message: send_message_as_event,
-  )
-}
-
-// Sends nothing to the actor's own subject. The only message goes to a
-// separate subject that only the returned selector receives from.
-fn init_with_selector(
-  _subject: Subject(String),
-  _deps: SelectorDeps,
-) -> #(Nil, Option(Selector(String))) {
-  let side_subject = process.new_subject()
-  process.send(side_subject, "from-selector")
-  let selector = process.new_selector() |> process.select(side_subject)
-  #(Nil, Some(selector))
-}
-
-fn send_message_as_event(
-  state: Nil,
-  message: String,
-  connection: sse.SSEConnection,
-  _deps: SelectorDeps,
-) -> sse.Action(Nil, String) {
-  let _ = sse.send_event(connection, sse.event(message))
-  sse.continue_connection(state)
-}
-
 fn with_selector_server(
   port: Int,
-  test_fn: fn(server.ServerHandle) -> AssertionResult,
+  test_fn: fn(ServerHandle) -> AssertionResult,
 ) -> AssertionResult {
   let result =
-    server.new()
-    |> server.router(
-      router()
-      |> route(
-        method: Get,
-        path: "/events",
-        controller: selector_events_controller,
-        middleware: [],
-      ),
-    )
-    |> server.listen_with_handle(port)
+    server()
+    |> router(selector_events_router())
+    |> listen_with_handle(port)
 
   case result {
     Ok(handle) -> test_fn(handle)

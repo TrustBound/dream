@@ -64,17 +64,31 @@ import gleam/string
 ///
 /// ## Example
 ///
-/// ### Build a Dream server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_type.gleam#L12-L35"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Your application types <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/typed_app/context.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// // Your application types
+/// import gleam/option.{type Option}
+///
 /// pub type MyContext {
 ///   MyContext(request_id: String, user: Option(User))
 /// }
 ///
-/// pub type Services {
-///   Services(database_url: String, cache_size: Int)
+/// pub type User {
+///   User(name: String)
 /// }
+/// ```
+///
+/// ### Build a Dream server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/typed_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream/dream.{type Dream}
+/// import dream/router.{type Router}
+/// import dream/servers/mist/server.{context, router, server, services}
+/// import gleam/option.{None}
+/// import mist.{type Connection, type ResponseData}
+/// import typed_app/context.{type MyContext, MyContext}
+/// import typed_app/routes.{my_router}
+/// import typed_app/services.{type Services, Services}
 ///
 /// // Dream server with your types
 /// pub fn create_server() -> Dream(
@@ -83,13 +97,13 @@ import gleam/string
 ///   Services,
 ///   Router(MyContext, Services),
 /// ) {
-///   server.new()
-///   |> server.context(MyContext(request_id: "", user: None))
-///   |> server.services(Services(
+///   server()
+///   |> context(MyContext(request_id: "", user: None))
+///   |> services(Services(
 ///     database_url: "postgres://localhost/app",
 ///     cache_size: 100,
 ///   ))
-///   |> server.router(my_router())
+///   |> router(my_router())
 /// }
 /// ```
 pub opaque type Dream(server, context, services, router) {
@@ -106,7 +120,7 @@ pub opaque type Dream(server, context, services, router) {
 
 /// The router state of an app that has no router yet
 ///
-/// `dream/servers/mist/server.new()` returns an app whose `router` type
+/// `server()` in `dream/servers/mist/server` returns an app whose `router` type
 /// parameter is `NoRouter`. `router()` replaces it with the
 /// `Router(context, services)` it is given. `context()` and `services()`
 /// accept only a `NoRouter` app, and `listen()` does not accept one.
@@ -129,7 +143,7 @@ pub type Tls {
 /// ⚠️ **Warning: This is a low-level constructor**
 ///
 /// This function is primarily for internal Dream framework use. Most users should
-/// use the builder pattern via `dream/servers/mist/server.new()` instead.
+/// use the builder pattern via `server()` in `dream/servers/mist/server` instead.
 ///
 /// ## When You Might Need This
 ///
@@ -146,16 +160,16 @@ pub type Tls {
 ///
 /// Use the builder pattern for better readability and type safety:
 ///
-/// ### Use the builder <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_builder.gleam#L27-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Use the builder <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/builder_app.gleam#L11-L18"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn create_server() {
-///   server.new()
-///   |> server.context(MyContext)
-///   |> server.services(MyServices)
-///   |> server.router(my_router())
-///   |> server.max_body_size(10_000_000)
-///   |> server.bind("0.0.0.0")
+///   server()
+///   |> context(MyContext)
+///   |> services(MyServices)
+///   |> router(my_router())
+///   |> max_body_size(10_000_000)
+///   |> bind("0.0.0.0")
 /// }
 /// ```
 pub fn create(
@@ -214,7 +228,7 @@ pub fn create(
 ///
 /// ## Example
 ///
-/// ### Get the Mist server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L38-L43"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Get the Mist server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L12-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn raw_server(app) -> mist.Builder(Connection, ResponseData) {
@@ -248,11 +262,11 @@ pub fn get_server(
 ///
 /// ## Example
 ///
-/// ### Check for a router <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L45-L49"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Check for a router <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_get_router.gleam#L9-L13"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn configured_router() -> Router(EmptyContext, EmptyServices) {
-///   let app = server.new() |> server.router(my_router())
+///   let app = server() |> router(my_router())
 ///   // Returns the router; before router(), get_router returns NoRouter
 ///   dream.get_router(app)
 /// }
@@ -267,13 +281,13 @@ pub fn get_router(dream: Dream(server, context, services, router)) -> router {
 ///
 /// ## Example
 ///
-/// ### Get the context <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L51-L55"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Get the context <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_get_context.gleam#L8-L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn configured_context() -> MyContext {
-///   let app = server.new() |> server.context(MyContext(user: None))
-///   let context = dream.get_context(app)
-///   context
+///   let app = server() |> context(MyContext(user: None))
+///   let request_context = dream.get_context(app)
+///   request_context
 /// }
 /// ```
 pub fn get_context(dream: Dream(server, context, services, router)) -> context {
@@ -287,11 +301,11 @@ pub fn get_context(dream: Dream(server, context, services, router)) -> context {
 ///
 /// ## Example
 ///
-/// ### Check for services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L57-L61"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Check for services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_get_services.gleam#L7-L11"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn configured_services() -> MyServices {
-///   let app = server.new() |> server.services(my_services())
+///   let app = server() |> services(my_services())
 ///   // Returns my_services(); without services(), it returns EmptyServices
 ///   dream.get_services(app)
 /// }
@@ -309,11 +323,11 @@ pub fn get_services(
 ///
 /// ## Example
 ///
-/// ### Get the max body size <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L63-L67"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Get the max body size <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_get_max_body_size.gleam#L6-L10"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn configured_max_body_size() -> Int {
-///   let app = server.new() |> server.max_body_size(5_000_000)
+///   let app = server() |> max_body_size(5_000_000)
 ///   dream.get_max_body_size(app)
 ///   // Returns 5_000_000
 /// }
@@ -331,11 +345,11 @@ pub fn get_max_body_size(
 ///
 /// ## Example
 ///
-/// ### Get the bind interface <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L69-L75"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Get the bind interface <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_get_bind_interface.gleam#L7-L13"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn bind_status() -> String {
-///   let app = server.new() |> server.bind("0.0.0.0")
+///   let app = server() |> bind("0.0.0.0")
 ///   case dream.get_bind_interface(app) {
 ///     Some(interface) -> "Will bind to " <> interface
 ///     None -> "Will use the default interface"
@@ -396,18 +410,18 @@ pub fn get_tls(
 ///
 /// ## Example
 ///
-/// ### Route a request <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L77-L87"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Route a request <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L19-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn handle(
-///   my_router,
+///   app_router,
 ///   incoming_request: Request,
 ///   request_context,
-///   my_services,
+///   app_services,
 /// ) -> Response {
 ///   // Internal use - normally called by the request handler
 ///   let response =
-///     route_request(my_router, incoming_request, request_context, my_services)
+///     route_request(app_router, incoming_request, request_context, app_services)
 ///   response
 /// }
 /// ```
@@ -484,7 +498,7 @@ pub fn execute_route(
 ///
 /// ## Example
 ///
-/// ### Parse cookies from headers <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L89-L101"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Parse cookies from headers <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L31-L43"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn request_cookies() -> List(Cookie) {
@@ -532,7 +546,7 @@ fn is_cookie_header(header: Header) -> Bool {
 ///
 /// ## Example
 ///
-/// ### Parse a cookie string <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L103-L112"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Parse a cookie string <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L45-L54"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn cookie_string_cookies() -> List(Cookie) {

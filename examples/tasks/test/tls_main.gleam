@@ -11,10 +11,12 @@
 
 import config
 import context
-import dream/servers/mist/server
+import dream/servers/mist/server.{
+  bind, context, listen, router, server, services, tls,
+}
 import gleam/int
 import gleam/io
-import router
+import routes.{create_router}
 import services
 
 pub fn main() {
@@ -28,14 +30,11 @@ pub fn main() {
     "Starting server on " <> cfg.host <> ":" <> int.to_string(cfg.port),
   )
 
-  server.new()
-  |> server.context(context.new())
-  |> server.services(svc)
-  |> server.router(router.create_router())
-  |> server.bind(cfg.host)
-  |> server.tls(
-    certfile: "build/test_tls/cert.pem",
-    keyfile: "build/test_tls/key.pem",
-  )
-  |> server.listen(cfg.port)
+  server()
+  |> context(context.new())
+  |> services(svc)
+  |> router(create_router())
+  |> bind(cfg.host)
+  |> tls(certfile: "build/test_tls/cert.pem", keyfile: "build/test_tls/key.pem")
+  |> listen(cfg.port)
 }

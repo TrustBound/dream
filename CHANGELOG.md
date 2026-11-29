@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- `server.new()` is now `server()`, with no alias. With the builder
+  functions imported unqualified, a server starts as
+  `server() |> router(app_router()) |> listen(3000)`. See the Migration
+  Guide in `releases/release-3.0.0.md`.
 - `Request.body` is now a `RequestBody`: `Text(String)`, `Bytes(BitArray)`
   or `Stream(Yielder(BitArray))`, and the `Request.stream` field is gone. On
   a `route`, a valid UTF-8 body arrives as `Text` and any other body as
@@ -23,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fails deeper down, so a wildcard route can now receive requests that got a
   404 before.
 - The `Dream` type has a fourth type parameter, `router`: `NoRouter` before
-  `server.router()`, and the `Router(context, services)` after it. The
+  `router()`, and the `Router(context, services)` after it. The
   compiler now enforces the builder order: `context()` and `services()` come
   before `router()`, and `listen()` and `listen_with_handle()` need a router.
   In Dream 2, `context()` and `services()` after `router()` dropped the router

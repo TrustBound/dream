@@ -117,7 +117,7 @@ examples/streaming_capabilities/
 ├── Makefile                             # Build commands
 ├── src/
 │   ├── main.gleam                       # Server entry point
-│   ├── router.gleam                     # Route definitions
+│   ├── routes.gleam                     # Route definitions
 │   ├── services.gleam                   # Empty services
 │   ├── controllers/
 │   │   └── stream_controller.gleam     # Streaming controllers
@@ -133,7 +133,7 @@ examples/streaming_capabilities/
 
 A route must enable request streaming. `stream_route` gives the controller the body as `Stream(Yielder(BitArray))` in `request.body`. `route` reads the whole body first and gives it as `Text(String)`, or as `Bytes(BitArray)` when the body is not valid UTF-8. A streaming response does not need `stream_route`: `/download` is a plain `route`.
 
-#### Router <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/router.gleam#L8-L45"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Router <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/routes.gleam#L8-L45"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create() -> Router(EmptyContext, Services) {
@@ -148,7 +148,7 @@ pub fn create() -> Router(EmptyContext, Services) {
   )
   // 2. Egress Streaming (Downloads)
   // GET /download - Streams generated data back to client
-  |> router.route(
+  |> route(
     method: Get,
     path: "/download",
     controller: stream_controller.download,
@@ -167,7 +167,7 @@ pub fn create() -> Router(EmptyContext, Services) {
   )
   // 4. Proxy Streaming
   // GET /proxy - Streams from external API to client
-  |> router.route(
+  |> route(
     method: Get,
     path: "/proxy",
     controller: stream_controller.proxy,
@@ -291,10 +291,10 @@ pub fn uppercase_incoming(
 
 A route made with `route` loads the full body before the controller runs, so a 100MB upload uses 100MB of memory. The example's `/download` route is a buffered route:
 
-#### Buffered route <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/router.gleam#L20-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Buffered route <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/routes.gleam#L20-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-  |> router.route(
+  |> route(
     method: Get,
     path: "/download",
     controller: stream_controller.download,
@@ -304,7 +304,7 @@ A route made with `route` loads the full body before the controller runs, so a 1
 
 A route made with `stream_route` gives the body in chunks (64KB by default), so memory use stays the same for any upload size. The example's `/upload` route is a streaming route:
 
-#### Streaming route <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/router.gleam#L12-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Streaming route <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/routes.gleam#L12-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   |> stream_route(

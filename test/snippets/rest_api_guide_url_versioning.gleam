@@ -12,7 +12,7 @@ pub type Services {
   Services
 }
 
-// router.gleam
+// routes.gleam
 pub fn create_router() -> Router(AppContext, Services) {
   router()
   |> route(Get, "/v1/products", list_products_v1, [])

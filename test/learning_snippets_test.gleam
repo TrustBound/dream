@@ -4,6 +4,8 @@
 //// Each snippet in test/snippets/ is shown, line for line, in one of those
 //// docs. If a snippet breaks, these tests fail.
 
+import apps/hello_dream_test
+import apps/hello_world_test
 import dream/context.{AppContext, EmptyContext}
 import dream/dream
 import dream/http/header.{Header, get_header}
@@ -29,8 +31,6 @@ import snippets/learn_adding_auth_middleware
 import snippets/learn_building_api_show_user
 import snippets/learn_building_api_user.{User}
 import snippets/learn_building_api_user_view
-import snippets/learn_hello_world_app
-import snippets/quickstart_hello_server
 
 pub fn tests() -> UnitTest {
   describe("learning snippets", [
@@ -44,91 +44,13 @@ pub fn tests() -> UnitTest {
 
 fn hello_world_tests() -> UnitTest {
   describe("learn hello world", [
-    it("GET / returns status 200", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/")
-
-      // Act
-      let response =
-        dream.route_request(
-          learn_hello_world_app.create_app_router(),
-          request,
-          EmptyContext,
-          EmptyServices,
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_response_status()
-      |> equal(200)
-      |> or_fail_with("GET / should return 200")
-    }),
-    it("GET / returns Hello, World!", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/")
-
-      // Act
-      let response =
-        dream.route_request(
-          learn_hello_world_app.create_app_router(),
-          request,
-          EmptyContext,
-          EmptyServices,
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("Hello, World!")
-      |> or_fail_with("GET / should return 'Hello, World!'")
-    }),
+    hello_world_test.tests(),
   ])
 }
 
 fn quickstart_tests() -> UnitTest {
   describe("quickstart", [
-    it("GET / returns status 200", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/")
-
-      // Act
-      let response =
-        dream.route_request(
-          quickstart_hello_server.create_app_router(),
-          request,
-          EmptyContext,
-          EmptyServices,
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_response_status()
-      |> equal(200)
-      |> or_fail_with("GET / should return 200")
-    }),
-    it("GET / returns Hello, World!", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/")
-
-      // Act
-      let response =
-        dream.route_request(
-          quickstart_hello_server.create_app_router(),
-          request,
-          EmptyContext,
-          EmptyServices,
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("Hello, World!")
-      |> or_fail_with("GET / should return 'Hello, World!'")
-    }),
+    hello_dream_test.tests(),
   ])
 }
 

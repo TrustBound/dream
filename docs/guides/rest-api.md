@@ -289,7 +289,7 @@ each `Error` variant gets its own status code.
 ### URL-based Versioning <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/rest_api_guide_url_versioning.gleam#L15-L20"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-// router.gleam
+// routes.gleam
 pub fn create_router() -> Router(AppContext, Services) {
   router()
   |> route(Get, "/v1/products", list_products_v1, [])

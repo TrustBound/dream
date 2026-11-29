@@ -3,27 +3,31 @@
 //// `dream/router/trie` and `dream/controllers/static`. Each snippet is in
 //// test/snippets/doc_core_*.gleam.
 
+import apps/doc_core_dream_test
+import apps/typed_app_test
 import dream/context.{AppContext, EmptyContext}
 import dream/dream
 import dream/http/cookie.{simple_cookie}
 import dream/http/header.{type Header, Header}
 import dream/http/request.{type Method, type Request, Get, Post, Request}
 import dream/http/response.{type Response, text_response}
-import dream/router.{find_route, router}
+import dream/router.{find_route}
 import dream/router/trie.{ExtensionPattern, Literal, Match, MultiWildcard, Param}
-import dream/servers/mist/server
+import dream/servers/mist/server.{context, router, server}
 import dream_test/assertions/should.{equal, or_fail_with, should}
 import dream_test/unit.{type UnitTest, describe, it}
+import fixtures/empty_routes.{empty_router}
 import fixtures/request as test_request
 import gleam/list
 import gleam/option.{None, Some}
 import matchers/extract_body_text.{extract_body_text}
 import matchers/extract_response_status.{extract_response_status}
+import snippets/builder_app
 import snippets/doc_core_context_custom
 import snippets/doc_core_context_middleware
 import snippets/doc_core_dream
-import snippets/doc_core_dream_builder
-import snippets/doc_core_dream_type
+import snippets/doc_core_dream_get_bind_interface
+import snippets/doc_core_dream_get_max_body_size
 import snippets/doc_core_parser
 import snippets/doc_core_router
 import snippets/doc_core_router_basic
@@ -95,24 +99,10 @@ fn middleware_context() -> doc_core_context_middleware.MyContext {
 
 fn dream_module_tests() -> UnitTest {
   describe("dream/dream", [
-    it("Dream type example server has the custom context", fn() {
-      // Arrange
-      let app = doc_core_dream_type.create_server()
-
-      // Act
-      let context = dream.get_context(app)
-
-      // Assert
-      context
-      |> should()
-      |> equal(doc_core_dream_type.MyContext(request_id: "", user: None))
-      |> or_fail_with(
-        "context should be MyContext(request_id: \"\", user: None)",
-      )
-    }),
+    typed_app_test.tests(),
     it("create builder example sets the max body size", fn() {
       // Arrange
-      let app = doc_core_dream_builder.create_server()
+      let app = builder_app.create_server()
 
       // Act
       let size = dream.get_max_body_size(app)
@@ -125,7 +115,7 @@ fn dream_module_tests() -> UnitTest {
     }),
     it("create builder example sets the bind interface", fn() {
       // Arrange
-      let app = doc_core_dream_builder.create_server()
+      let app = builder_app.create_server()
 
       // Act
       let interface = dream.get_bind_interface(app)
@@ -138,7 +128,7 @@ fn dream_module_tests() -> UnitTest {
     }),
     it("get_server example returns the Mist builder of the app", fn() {
       // Arrange
-      let app = server.new()
+      let app = server()
 
       // Act
       let mist_server = doc_core_dream.raw_server(app)
@@ -149,51 +139,13 @@ fn dream_module_tests() -> UnitTest {
       |> equal(dream.get_server(app, risks_understood: True))
       |> or_fail_with("raw_server should return the app's Mist builder")
     }),
-    it("get_router example returns the router", fn() {
-      // Arrange
-      let expected = doc_core_dream.my_router()
-
-      // Act
-      let configured_router = doc_core_dream.configured_router()
-
-      // Assert
-      configured_router
-      |> should()
-      |> equal(expected)
-      |> or_fail_with("configured_router should return my_router()")
-    }),
-    it("get_context example returns the context", fn() {
-      // Arrange
-      let expected = doc_core_dream.MyContext(user: None)
-
-      // Act
-      let context = doc_core_dream.configured_context()
-
-      // Assert
-      context
-      |> should()
-      |> equal(expected)
-      |> or_fail_with("configured_context should be MyContext(user: None)")
-    }),
-    it("get_services example returns the services", fn() {
-      // Arrange
-      let expected = doc_core_dream.my_services()
-
-      // Act
-      let services = doc_core_dream.configured_services()
-
-      // Assert
-      services
-      |> should()
-      |> equal(expected)
-      |> or_fail_with("configured_services should return my_services()")
-    }),
+    doc_core_dream_test.tests(),
     it("get_max_body_size example returns 5_000_000", fn() {
       // Arrange
       let expected = 5_000_000
 
       // Act
-      let size = doc_core_dream.configured_max_body_size()
+      let size = doc_core_dream_get_max_body_size.configured_max_body_size()
 
       // Assert
       size
@@ -206,33 +158,13 @@ fn dream_module_tests() -> UnitTest {
       let expected = "Will bind to 0.0.0.0"
 
       // Act
-      let status = doc_core_dream.bind_status()
+      let status = doc_core_dream_get_bind_interface.bind_status()
 
       // Assert
       status
       |> should()
       |> equal(expected)
       |> or_fail_with("bind_status should be \"Will bind to 0.0.0.0\"")
-    }),
-    it("route_request example routes GET / to the home controller", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/")
-
-      // Act
-      let response =
-        doc_core_dream.handle(
-          doc_core_dream.my_router(),
-          request,
-          Nil,
-          doc_core_dream.my_services(),
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("Home")
-      |> or_fail_with("handle should return the body Home")
     }),
     it("parse_cookies_from_headers example returns two cookies", fn() {
       // Arrange
@@ -276,7 +208,7 @@ fn context_module_tests() -> UnitTest {
   describe("dream/context", [
     it("default context is EmptyContext", fn() {
       // Arrange
-      let app = server.new() |> server.router(router())
+      let app = server() |> router(empty_router())
 
       // Act
       let context = dream.get_context(app)
@@ -289,7 +221,7 @@ fn context_module_tests() -> UnitTest {
     }),
     it("explicit EmptyContext is kept", fn() {
       // Arrange
-      let app = server.new() |> server.context(EmptyContext)
+      let app = server() |> context(EmptyContext)
 
       // Act
       let context = dream.get_context(app)
@@ -302,7 +234,7 @@ fn context_module_tests() -> UnitTest {
     }),
     it("AppContext is kept", fn() {
       // Arrange
-      let app = server.new() |> server.context(AppContext(request_id: ""))
+      let app = server() |> context(AppContext(request_id: ""))
 
       // Act
       let context = dream.get_context(app)
@@ -316,8 +248,8 @@ fn context_module_tests() -> UnitTest {
     it("custom context starts with an empty session", fn() {
       // Arrange
       let app =
-        server.new()
-        |> server.context(
+        server()
+        |> context(
           doc_core_context_custom.MyContext(
             request_id: "",
             user: None,
@@ -465,7 +397,7 @@ fn router_module_tests() -> UnitTest {
     }),
     it("route example wildcard captures the asset path", fn() {
       // Arrange
-      let app_router = doc_core_router.add_routes(router())
+      let app_router = doc_core_router.add_routes(empty_router())
 
       // Act
       let response = send(app_router, Get, "/assets/css/app.css")
@@ -479,7 +411,7 @@ fn router_module_tests() -> UnitTest {
     }),
     it("stream_route example makes a streaming route", fn() {
       // Arrange
-      let app_router = doc_core_router.add_upload_routes(router())
+      let app_router = doc_core_router.add_upload_routes(empty_router())
       let request = test_request.create_request(Post, "/upload")
 
       // Act
@@ -498,7 +430,7 @@ fn router_module_tests() -> UnitTest {
       let request = test_request.create_request(Get, "/users/123")
 
       // Act
-      let params = doc_core_router.find_user_params(router(), request)
+      let params = doc_core_router.find_user_params(empty_router(), request)
 
       // Assert
       params

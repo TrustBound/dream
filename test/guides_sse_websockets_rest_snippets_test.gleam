@@ -13,11 +13,12 @@ import dream/http/request.{type Request, Get, Post, Request}
 import dream/http/response.{type Response, Response, Text, json_response}
 import dream/http/validation.{validate_json}
 import dream/router.{type Router, route, router}
-import dream/servers/mist/server
+import dream/servers/mist/server.{type ServerHandle, stop}
 import dream/servers/mist/sse
 import dream/services/broadcaster
 import dream_test/assertions/should.{equal, or_fail_with, should}
 import dream_test/unit.{type UnitTest, describe, it}
+import fixtures/local_server.{start_local_server_with_services}
 import fixtures/request as test_request
 import gleam/bit_array
 import gleam/erlang/process.{type Subject}
@@ -284,7 +285,7 @@ fn chat_round_trip(
   case start_server(websockets_guide_router.create_router(), services, port) {
     Ok(handle) -> {
       let reply = send_text_and_receive(port, path, [], text, 2000)
-      server.stop(handle)
+      stop(handle)
       reply
     }
     Error(message) -> Error(message)
@@ -305,7 +306,7 @@ fn chat_and_receive(
       let _reply =
         send_text_and_receive(port, "/chat?user=ada", [], "hello", 2000)
       let messages = receive_messages(selector, count)
-      server.stop(handle)
+      stop(handle)
       messages
     }
     Error(_message) -> Error(Nil)
@@ -335,7 +336,7 @@ fn auth_round_trip(
   case start_server(app_router, services, port) {
     Ok(handle) -> {
       let reply = send_text_and_receive(port, "/chat", headers, text, 2000)
-      server.stop(handle)
+      stop(handle)
       reply
     }
     Error(message) -> Error(message)
@@ -923,7 +924,7 @@ fn read_event_stream(
   case start_server(app_router, services, port) {
     Ok(handle) -> {
       let received = read_events_from(port, path, event_count)
-      server.stop(handle)
+      stop(handle)
       received
     }
     Error(message) -> Error(message)
@@ -959,7 +960,7 @@ fn read_broadcast_stream(
   case start_server(app_router, event_bus, port) {
     Ok(handle) -> {
       let received = publish_and_read(port, event_bus, text)
-      server.stop(handle)
+      stop(handle)
       received
     }
     Error(message) -> Error(message)
@@ -1007,12 +1008,8 @@ fn start_server(
   app_router: Router(EmptyContext, services),
   services: services,
   port: Int,
-) -> Result(server.ServerHandle, String) {
-  server.new()
-  |> server.services(services)
-  |> server.router(app_router)
-  |> server.bind("127.0.0.1")
-  |> server.listen_with_handle(port)
+) -> Result(ServerHandle, String) {
+  start_local_server_with_services(app_router, services, port)
   |> result.replace_error("server did not start")
 }
 

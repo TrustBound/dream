@@ -6,14 +6,14 @@
 //// HTTP client stops reading at the end of the chunked body, so it cannot
 //// see a second response that the server appends by mistake.
 
-import dream/http/request.{type Request, Post}
-import dream/http/response.{type Response, stream_response, text_response}
-import dream/router.{router, stream_route}
-import dream/servers/mist/server
+import dream/servers/mist/server.{
+  type ServerHandle, listen_with_handle, router, server, stop,
+}
 import dream_test/types.{
   type AssertionResult, AssertionFailed, AssertionFailure, AssertionOk,
 }
 import dream_test/unit.{type UnitTest, describe, it}
+import fixtures/echo_stream_routes.{echo_router}
 import gleam/bit_array
 import gleam/dynamic.{type Dynamic}
 import gleam/erlang/process
@@ -51,7 +51,7 @@ pub fn tests() -> UnitTest {
           )
           |> list.reverse
 
-        server.stop(handle)
+        stop(handle)
 
         case failures {
           [] -> AssertionOk
@@ -136,33 +136,14 @@ fn count_occurrences(haystack: String, needle: String) -> Int {
   list.length(string.split(haystack, needle)) - 1
 }
 
-fn echo_stream_controller(request: Request, _context, _services) -> Response {
-  case request.body {
-    request.Stream(chunks) -> stream_response(200, chunks, "text/plain")
-    request.Text(_text) -> text_response(400, "Expected streaming request body")
-    request.Bytes(_bytes) ->
-      text_response(400, "Expected streaming request body")
-  }
-}
-
-fn echo_router() {
-  router()
-  |> stream_route(
-    method: Post,
-    path: "/echo",
-    controller: echo_stream_controller,
-    middleware: [],
-  )
-}
-
 fn with_echo_server(
   port: Int,
-  test_fn: fn(server.ServerHandle) -> AssertionResult,
+  test_fn: fn(ServerHandle) -> AssertionResult,
 ) -> AssertionResult {
   let result =
-    server.new()
-    |> server.router(echo_router())
-    |> server.listen_with_handle(port)
+    server()
+    |> router(echo_router())
+    |> listen_with_handle(port)
 
   case result {
     Ok(handle) -> {

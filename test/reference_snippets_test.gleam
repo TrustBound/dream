@@ -4,6 +4,12 @@
 //// Each snippet in test/snippets/architecture_*, design_principles_* and
 //// dream_vs_mist_* is shown in one of those pages. These tests run it.
 
+import apps/architecture_builders_test
+import apps/architecture_server_test
+import apps/design_principles_explicit_test
+import apps/home_page_test
+import apps/post_auth_test
+import apps/user_lookup_test
 import dream/context.{AppContext, EmptyContext}
 import dream/dream
 import dream/http/error.{NotFound}
@@ -24,25 +30,22 @@ import gleam/option.{None, Some}
 import matchers/extract_body_text.{extract_body_text}
 import matchers/extract_response_status.{extract_response_status}
 import mist.{type Connection, type ResponseData}
+import snippets/architecture_app_context_server
 import snippets/architecture_builders
 import snippets/architecture_closures
 import snippets/architecture_context
 import snippets/architecture_router
-import snippets/architecture_server
+import snippets/architecture_simple_server
 import snippets/architecture_task.{Task}
 import snippets/architecture_task_model
 import snippets/architecture_task_view
 import snippets/architecture_tasks_controller
 import snippets/design_principles_builder
 import snippets/design_principles_closures
-import snippets/design_principles_explicit
 import snippets/design_principles_implicit
 import snippets/design_principles_middleware
-import snippets/dream_vs_mist_middleware_dream
 import snippets/dream_vs_mist_middleware_mist
-import snippets/dream_vs_mist_params_dream
 import snippets/dream_vs_mist_params_mist
-import snippets/dream_vs_mist_simple_dream
 import snippets/dream_vs_mist_simple_mist
 
 pub fn tests() -> UnitTest {
@@ -130,27 +133,10 @@ fn architecture_router_tests() -> UnitTest {
 
 fn architecture_server_tests() -> UnitTest {
   describe("architecture server", [
-    it("initialize_services holds one user", fn() {
-      // Arrange
-      let expected =
-        architecture_server.Services(
-          database: architecture_server.Database(users: [
-            architecture_server.User(name: "Ada"),
-          ]),
-        )
-
-      // Act
-      let services = architecture_server.initialize_services()
-
-      // Assert
-      services
-      |> should()
-      |> equal(expected)
-      |> or_fail_with("initialize_services should hold Ada")
-    }),
+    architecture_server_test.tests(),
     it("create_simple_server binds to localhost", fn() {
       // Arrange
-      let server = architecture_server.create_simple_server()
+      let server = architecture_simple_server.create_simple_server()
 
       // Act
       let interface = dream.get_bind_interface(server)
@@ -163,7 +149,7 @@ fn architecture_server_tests() -> UnitTest {
     }),
     it("create_app_context_server uses AppContext", fn() {
       // Arrange
-      let server = architecture_server.create_app_context_server()
+      let server = architecture_app_context_server.create_app_context_server()
 
       // Act
       let context = dream.get_context(server)
@@ -173,52 +159,6 @@ fn architecture_server_tests() -> UnitTest {
       |> should()
       |> equal(AppContext(request_id: ""))
       |> or_fail_with("server should use AppContext")
-    }),
-    it("create_custom_server uses MyContext", fn() {
-      // Arrange
-      let server = architecture_server.create_custom_server()
-
-      // Act
-      let context = dream.get_context(server)
-
-      // Assert
-      context
-      |> should()
-      |> equal(architecture_server.MyContext(request_id: "", user: None))
-      |> or_fail_with("custom server should use MyContext")
-    }),
-    it("create_custom_server holds the services", fn() {
-      // Arrange
-      let server = architecture_server.create_custom_server()
-
-      // Act
-      let services = dream.get_services(server)
-
-      // Assert
-      services
-      |> should()
-      |> equal(architecture_server.initialize_services())
-      |> or_fail_with("custom server should hold initialize_services()")
-    }),
-    it("create_router answers GET / with Home", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/")
-
-      // Act
-      let response =
-        dream.route_request(
-          architecture_server.create_router(),
-          request,
-          EmptyContext,
-          EmptyServices,
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("Home")
-      |> or_fail_with("GET / should return Home")
     }),
   ])
 }
@@ -488,26 +428,7 @@ fn architecture_builders_tests() -> UnitTest {
       |> equal(Some("localhost"))
       |> or_fail_with("server should bind to localhost")
     }),
-    it("create_router answers GET /about", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/about")
-
-      // Act
-      let response =
-        dream.route_request(
-          architecture_builders.create_router(),
-          request,
-          EmptyContext,
-          EmptyServices,
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("About")
-      |> or_fail_with("GET /about should return About")
-    }),
+    architecture_builders_test.tests(),
     it("create_users_request targets api.example.com", fn() {
       // Arrange
       let client_request = architecture_builders.create_users_request()
@@ -569,43 +490,7 @@ fn design_principles_tests() -> UnitTest {
       |> equal(Some("0.0.0.0"))
       |> or_fail_with("hidden configuration should bind to 0.0.0.0")
     }),
-    it("the explicit services hold the database URL", fn() {
-      // Arrange
-      let expected =
-        design_principles_explicit.Services(
-          database_url: "postgres://localhost/app",
-        )
-
-      // Act
-      let services = design_principles_explicit.initialize_services()
-
-      // Assert
-      services
-      |> should()
-      |> equal(expected)
-      |> or_fail_with("services should hold the database URL")
-    }),
-    it("the explicit router answers GET /", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/")
-      let services = design_principles_explicit.initialize_services()
-
-      // Act
-      let response =
-        dream.route_request(
-          design_principles_explicit.create_router(),
-          request,
-          EmptyContext,
-          services,
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("Home")
-      |> or_fail_with("GET / should return Home")
-    }),
+    design_principles_explicit_test.tests(),
     it("the closure controller finds the user name", fn() {
       // Arrange
       let controller =
@@ -796,26 +681,7 @@ fn dream_vs_mist_tests() -> UnitTest {
       |> equal(Ok(#(404, "Not Found")))
       |> or_fail_with("raw mist unknown path should return 404")
     }),
-    it("dream answers GET / with Hello, World!", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/")
-
-      // Act
-      let response =
-        dream.route_request(
-          dream_vs_mist_simple_dream.create_router(),
-          request,
-          EmptyContext,
-          EmptyServices,
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("Hello, World!")
-      |> or_fail_with("dream GET / should return Hello, World!")
-    }),
+    home_page_test.tests(),
     it("raw mist parses the user id from the path", fn() {
       // Arrange
       let port = free_port()
@@ -856,46 +722,7 @@ fn dream_vs_mist_tests() -> UnitTest {
       |> equal(Ok(#(404, "Not Found")))
       |> or_fail_with("raw mist GET /users/abc should return 404")
     }),
-    it("dream show_user returns the user as JSON", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/users/1")
-
-      // Act
-      let response =
-        dream.route_request(
-          dream_vs_mist_params_dream.create_router(),
-          request,
-          EmptyContext,
-          dream_vs_mist_params_dream.initialize_services(),
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("{\"id\":1,\"name\":\"Ada\"}")
-      |> or_fail_with("dream GET /users/1 should return Ada as JSON")
-    }),
-    it("dream show_user returns 404 for an unknown user", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/users/2")
-
-      // Act
-      let response =
-        dream.route_request(
-          dream_vs_mist_params_dream.create_router(),
-          request,
-          EmptyContext,
-          dream_vs_mist_params_dream.initialize_services(),
-        )
-
-      // Assert
-      response
-      |> should()
-      |> extract_response_status()
-      |> equal(404)
-      |> or_fail_with("dream GET /users/2 should return 404")
-    }),
+    user_lookup_test.tests(),
     it("raw mist greets the user who sends a valid token", fn() {
       // Arrange
       let port = free_port()
@@ -956,75 +783,13 @@ fn dream_vs_mist_tests() -> UnitTest {
       |> equal(Ok(#(201, "Post created by Ada")))
       |> or_fail_with("raw mist POST /posts should return 201")
     }),
-    it("dream serves the home page without a token", fn() {
-      // Arrange
-      let request = test_request.create_request(Get, "/")
-
-      // Act
-      let response = route_dream_middleware_request(request)
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("Welcome")
-      |> or_fail_with("dream GET / should return Welcome")
-    }),
-    it("dream creates a post for a valid token", fn() {
-      // Arrange
-      let request =
-        with_header(Post, "/posts", "Authorization", "Bearer secret-token")
-
-      // Act
-      let response = route_dream_middleware_request(request)
-
-      // Assert
-      response
-      |> should()
-      |> extract_body_text()
-      |> equal("Post created by Ada")
-      |> or_fail_with("dream POST /posts should create a post for Ada")
-    }),
-    it("dream refuses POST /posts without a token", fn() {
-      // Arrange
-      let request = test_request.create_request(Post, "/posts")
-
-      // Act
-      let response = route_dream_middleware_request(request)
-
-      // Assert
-      response
-      |> should()
-      |> extract_response_status()
-      |> equal(401)
-      |> or_fail_with("dream POST /posts without a token should return 401")
-    }),
+    post_auth_test.tests(),
   ])
-}
-
-fn route_dream_middleware_request(request: Request) -> Response {
-  dream.route_request(
-    dream_vs_mist_middleware_dream.create_router(),
-    request,
-    dream_vs_mist_middleware_dream.Context(request_id: "", user: None),
-    dream_vs_mist_middleware_dream.initialize_services(),
-  )
 }
 
 // ============================================================================
 // Helpers
 // ============================================================================
-
-fn with_header(
-  method: Method,
-  path: String,
-  name: String,
-  value: String,
-) -> Request {
-  Request(..test_request.create_request(method, path), headers: [
-    Header(name: name, value: value),
-  ])
-}
 
 /// Starts a raw Mist server with the handler, sends one request to it, stops
 /// the server, and returns the status and body.
@@ -1079,3 +844,14 @@ fn send_request(
 /// Asks the operating system for a free TCP port.
 @external(erlang, "port_ffi", "free_port")
 fn free_port() -> Int
+
+fn with_header(
+  method: Method,
+  path: String,
+  name: String,
+  value: String,
+) -> Request {
+  Request(..test_request.create_request(method, path), headers: [
+    Header(name: name, value: value),
+  ])
+}

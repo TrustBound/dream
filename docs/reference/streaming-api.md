@@ -446,9 +446,9 @@ Set maximum buffered body size in bytes. Import it from
 
 ```gleam
 pub fn create_large_payload_server() {
-  server.new()
+  server()
   // 100MB for large JSON payloads
-  |> server.max_body_size(100_000_000)
+  |> max_body_size(100_000_000)
 }
 ```
 

@@ -278,7 +278,7 @@ Located in `test/benchmarks/`:
 ```gleam
 import dream/context.{type AppContext}
 import dream/http/request.{type Request, Get}
-import dream/router.{type EmptyServices, type Router}
+import dream/router.{type EmptyServices, type Router, find_route, route, router}
 import dream_test/types.{AssertionOk}
 import dream_test/unit.{type UnitTest, describe, it}
 import fixtures/handler.{test_handler}
