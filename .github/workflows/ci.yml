@@ -2,9 +2,6 @@ name: CI
 
 on:
   pull_request:
-    branches:
-      - main
-      - develop
 
 env:
   OTP_VERSION: "28"
