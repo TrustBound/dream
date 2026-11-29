@@ -422,6 +422,20 @@ pub fn start_background_task(task: Task) -> Result(TaskHandle, Error)
 
 **Do NOT use when:** Initializing resources (use `init_{noun}` instead).
 
+#### `run_{noun}`
+**Purpose:** Runs an operation to its end in the call, and gives its result.
+
+**Use when:** Executing work that is finished when the function returns, such as SQL, a transaction or a command line.
+
+**Examples:**
+```gleam
+pub fn run_sql(sql: String, connection: Connection) -> Result(Nil, Error(PostgresError))
+pub fn run_transaction(plan: Transaction(Nil, cause, NoSteps), callback: fn(Connection) -> Result(value, Error(cause))) -> Result(value, Error(cause))
+pub fn run_command_line(settings: Settings, database: Database(connection)) -> Nil
+```
+
+**Do NOT use when:** Starting something that keeps running after the call returns (use `start_{noun}` instead), or processing an HTTP request (use `handle_{noun}` instead).
+
 #### `stop_{noun}`
 **Purpose:** Stops a service or process immediately.
 
