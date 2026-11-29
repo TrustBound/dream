@@ -23,6 +23,8 @@ Follow the [Naming Conventions](../reference/naming-conventions.md):
 - Full words, no abbreviations (except standard ones like `id`, `http`, `json`)
 - Builder pattern for configuration
 
+Follow the [Public API](../reference/public-api.md) rules for what each package makes public, and how.
+
 Use `gleam format` before committing:
 
 ```bash
