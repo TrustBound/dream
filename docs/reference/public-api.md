@@ -101,9 +101,20 @@ pub type PoolName =
 
 When the public module must import a hidden module that also needs the type, the import cycle shows that the layout is wrong. Move the code that needs the type, instead of moving the type.
 
-### 7. Hidden code goes in the folder of its job
+### 7. Hidden code goes under `internal/`, in the folder of its job
 
-A hidden module goes in the folder of the job it does, for example `codec/`, `driver/` or `row/`. List the folder in `internal_modules` in `gleam.toml`. Never name a folder `internal/`. No public name is both a module and a folder.
+Gleam has only `pub`, so a module that other modules of the package use is `pub` too. Gleam treats every module under `<package>/internal/` as internal: it is not part of the public API, and it has no stability promise. That is Gleam's default for `internal_modules`, so `gleam.toml` needs no `internal_modules` line.
+
+Inside `internal/`, a hidden module goes in the folder of the job it does. Public modules sit directly under `<package>/`. Users never import anything with `internal` in its path, so each hidden import shows that it is hidden.
+
+```text
+src/dream_postgres/
+  codec.gleam            public
+  pool.gleam             public
+  internal/
+    codec/array.gleam    hidden
+    driver/catalog.gleam hidden
+```
 
 ### 8. CI checks the rules it can
 
