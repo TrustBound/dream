@@ -265,13 +265,15 @@ A word a user learned in one package means the same thing in the next. In the we
 
 ## Rules for data
 
-### 16. Time is UTC inside
+### 16. Time is UTC in code
 
-A time zone exists only at the boundary. A time that arrives with a zone is converted to UTC on the way in. A zone is applied again only on the way out, for display.
+Every time in a Dream package is UTC. So is every time in the app code that calls it. A time zone exists only in the user interface: the browser or the command line. The interface turns a person's local time into UTC before it sends it. It turns UTC back into local time when it shows it.
 
-**Test:** is a zone stored anywhere, or used in any calculation?
+**Test:** does any function take a time zone, store one or convert with one?
 
-Comparing, sorting or adding times in mixed zones is where the mistakes happen. With one zone inside, they cannot.
+Comparing, sorting or adding times in mixed zones is where the mistakes happen. With one zone in code, they cannot.
+
+A repeating time, such as a daily schedule, is a UTC time too. Its local display moves by one hour when the user's clocks change.
 
 ### 17. The app owns its data
 
@@ -318,7 +320,7 @@ Write every case as the code a user would type, with its import lines. If a read
 13. Does the naming standard already give this job to another prefix?
 14. For each word in a name, what exactly does it refer to?
 15. Does another Dream package use this word for something else?
-16. Is a time zone stored or used in a calculation?
+16. Does any function take a time zone, store one or convert with one?
 17. Does the package store something the app already owns?
 18. Can a caller name an identity that is not their own?
 
