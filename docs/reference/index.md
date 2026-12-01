@@ -17,6 +17,7 @@
 
 - [Naming Conventions](naming-conventions.md) - Code style
 - [Public API](public-api.md) - What a package makes public, and how
+- [API Design](api-design.md) - How a package's functions and types are shaped
 
 
 
