@@ -25,6 +25,8 @@ Follow the [Naming Conventions](../reference/naming-conventions.md):
 
 Follow the [Public API](../reference/public-api.md) rules for what each package makes public, and how.
 
+Follow the [API Design](../reference/api-design.md) rules for how the public functions and types are shaped.
+
 Use `gleam format` before committing:
 
 ```bash
