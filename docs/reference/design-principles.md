@@ -65,6 +65,20 @@ pub fn controller(request: Request, context: Context, services: Services) -> Res
 }
 ```
 
+**Captures are allowed when passed straight on.** A capture is a call with `_` in place of one argument, such as `discount_order(_, percent)`. It is allowed when you pass it straight to another function. It can hold no logic, and the reader sees every value that it uses.
+
+✅ **Good:**
+```gleam
+map(orders, discount_order(_, percent))
+```
+
+❌ **Bad:** a capture that is returned or kept in a variable. Then it hides the value that it holds, like any closure.
+```gleam
+pub fn create_discount(percent: Int) -> fn(Order) -> Order {
+  discount_order(_, percent)
+}
+```
+
 Future you will thank present you.
 
 ### 4. Type Safety First

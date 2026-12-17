@@ -40,9 +40,9 @@ import dream_test/unit.{type UnitTest, describe, it}
 import dream_test/assertions/should.{equal, be_ok, or_fail_with, should}
 
 pub fn tests() -> UnitTest {
-  describe("module_name", [
-    describe("function_name", [
-      it("does X when Y", fn() {
+  describe("a feature", [
+    describe("one part of the feature", [
+      it("states one behavior", fn() {
         // Arrange
         let input = create_test_input()
 
@@ -267,6 +267,28 @@ cd modules/mock_server && make test-integration
 
 ## Test Standards
 
+### Try to Make the Code Fail
+
+No number of tests proves that code works. A test can only show that it fails. So be as hostile to your own code as you can. Assume that it has bugs, and write as many tests as you can think of to make it break.
+
+Before you write the tests, ask how this code can fail. Try each attack that applies:
+
+| Attack | Examples |
+| --- | --- |
+| Nothing | an empty text, an empty list, zero, a missing field |
+| The edges | the smallest and the largest allowed value, then one step past each |
+| The wrong thing | letters for a number, broken JSON, bytes that are not UTF-8 |
+| Too much | a very long text, a deep tree, a million rows |
+| The wrong order | close before open, the same call two times, two calls at the same time |
+| A broken world | the database is down, the answer is late, the answer stops halfway |
+| A hostile user | SQL in a name, `../` in a path, the id of another user |
+
+**A bug that you find is a success.** Keep its test. Run that test on the old code and see it fail, then fix the code and see it pass. Then attack the code near the bug, and look for the same mistake in other places.
+
+**A test that cannot fail attacks nothing.** Break the code on purpose, and make sure that a test notices.
+
+**Full coverage is the start, not the goal.** Coverage shows that a line ran. It does not show that anybody tried to break it.
+
 ### Requirements
 
 | Requirement | Unit Tests | Integration Tests |
@@ -278,22 +300,27 @@ cd modules/mock_server && make test-integration
 
 ### Naming Convention
 
-```
-<function_name>_<condition>_<expected_result>
-```
+A test name states the behavior, not how it is tested. This is the black-box rule for names.
 
-Examples:
-- `creates user with valid data`
-- `returns error for missing field`
-- `extracts param from path`
+**Why:** the name is then independent of the implementation. You can rewrite the code, or test the same behavior in a different way, and the name is still true. A name changes only when the behavior changes.
+
+**Check:** imagine that you rename the function, change the error type and test the behavior through a different call. If the name must change, it describes the implementation.
+
+| ❌ Describes the implementation | ✅ States the behavior |
+| --- | --- |
+| `create_user_with_empty_name_returns_error_test` | refuses a user with no name |
+| `get_header returns None` | reports a header that is not there |
+| `trim returns Ada for two spaces on each side` | ignores spaces around the name |
+
+Leave function names, constructors, error values and internal steps out of the names of `describe`, `group` and `it`. Be exact: `works` and `returns an error` do not say which behavior the test protects.
 
 ### One Assertion Per Test
 
 ```gleam
 // ✅ Good - focused tests
-describe("find_route", [
-  it("returns route for exact path", fn() { ... }),
-  it("extracts params from path", fn() { ... }),
+describe("finding a route", [
+  it("matches an exact path", fn() { ... }),
+  it("reads the params from the path", fn() { ... }),
 ])
 
 // ❌ Bad - multiple assertions

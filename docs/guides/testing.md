@@ -13,8 +13,8 @@ import dream_test/unit.{describe, it}
 import dream_test/assertions/should.{equal, or_fail_with, should}
 
 pub fn tests() {
-  describe("users", [
-    it("creates user with valid data", fn() {
+  describe("signing up a user", [
+    it("accepts a user with a name and an email address", fn() {
       create_user("Alice", "alice@example.com")
       |> should()
       |> be_ok()
@@ -87,9 +87,9 @@ import dream_test/unit.{type UnitTest, describe, it}
 import dream_test/assertions/should.{equal, be_ok, or_fail_with, should}
 
 pub fn tests() -> UnitTest {
-  describe("module_name", [
-    describe("function_name", [
-      it("does X when Y", fn() {
+  describe("a feature", [
+    describe("one part of the feature", [
+      it("states one behavior", fn() {
         // Arrange
         let input = "test"
 
@@ -251,7 +251,7 @@ Usage:
 ```gleam
 import fixtures/request
 
-it("handles POST with body", fn() {
+it("keeps the body of a request", fn() {
   let req = request.create_request_with_body(Post, "/users", "{\"name\":\"Alice\"}")
   // ...
 })
@@ -268,7 +268,7 @@ import dream_test/unit.{describe, it, before_each, after_each}
 import dream_test/types.{AssertionOk}
 
 pub fn tests() {
-  describe("database tests", [
+  describe("keeping records", [
     before_each(fn() {
       // Reset test state
       AssertionOk
@@ -277,8 +277,8 @@ pub fn tests() {
       // Cleanup
       AssertionOk
     }),
-    it("creates record", fn() { /* ... */ }),
-    it("updates record", fn() { /* ... */ }),
+    it("keeps a new record", fn() { /* ... */ }),
+    it("keeps a change to a record", fn() { /* ... */ }),
   ])
 }
 ```
@@ -292,7 +292,7 @@ import dream_test/unit.{describe, it, before_all, after_all}
 import dream_test/types.{AssertionOk}
 
 pub fn tests() {
-  describe("server tests", [
+  describe("a running server", [
     before_all(fn() {
       // Start server once
       AssertionOk
@@ -301,8 +301,8 @@ pub fn tests() {
       // Stop server
       AssertionOk
     }),
-    it("responds to GET /", fn() { /* ... */ }),
-    it("responds to POST /users", fn() { /* ... */ }),
+    it("shows the home page", fn() { /* ... */ }),
+    it("accepts a new user", fn() { /* ... */ }),
   ])
 }
 ```
@@ -320,9 +320,9 @@ import fixtures/request
 import your_app/controllers/users_controller
 
 pub fn tests() {
-  describe("users_controller", [
-    describe("index", [
-      it("returns 200 for valid request", fn() {
+  describe("the users page", [
+    describe("listing users", [
+      it("answers a request for the list", fn() {
         let req = request.create_request(Get, "/users")
         let ctx = context.AppContext("test-id")
 
@@ -353,8 +353,8 @@ fn success_handler(_req, _ctx, _svc) {
 }
 
 pub fn tests() {
-  describe("auth middleware", [
-    it("returns 401 without token", fn() {
+  describe("protecting a page", [
+    it("refuses a visitor who did not sign in", fn() {
       let req = request.create_request(Get, "/protected")
       let ctx = context.AppContext("test-id")
 
@@ -363,7 +363,7 @@ pub fn tests() {
       |> equal(401)
       |> or_fail_with("Should reject without token")
     }),
-    it("calls next with valid token", fn() {
+    it("lets a signed-in user through", fn() {
       let req = request.create_request_with_header(Get, "/protected", "Authorization", "Bearer valid")
       let ctx = context.AppContext("test-id")
 
@@ -386,15 +386,15 @@ import dream_test/assertions/should.{be_error, be_ok, equal, or_fail_with, shoul
 import your_app/models/user
 
 pub fn tests() {
-  describe("user", [
-    describe("validate_email", [
-      it("accepts valid email", fn() {
+  describe("a user", [
+    describe("checking an email address", [
+      it("accepts a complete address", fn() {
         user.validate_email("alice@example.com")
         |> should()
         |> be_ok()
         |> or_fail_with("Should accept valid email")
       }),
-      it("rejects empty email", fn() {
+      it("refuses an empty address", fn() {
         user.validate_email("")
         |> should()
         |> be_error()
@@ -430,13 +430,13 @@ import dream_test/unit.{describe, it, before_each}
 import dream_test/types.{AssertionOk}
 
 pub fn tests() {
-  describe("database integration", [
+  describe("saving users", [
     before_each(fn() {
       // Truncate tables
       cleanup_database()
       AssertionOk
     }),
-    it("persists user to database", fn() {
+    it("keeps a user after the request ends", fn() {
       // Uses real database connection
       // ...
     }),
@@ -452,7 +452,7 @@ Test public interfaces, not implementation details:
 
 ```gleam
 // ✅ Good - tests observable behavior
-it("returns user by ID", fn() {
+it("finds a user by ID", fn() {
   find_user(1)
   |> should()
   |> be_some()
@@ -465,20 +465,31 @@ it("calls database with correct SQL", fn() {
 })
 ```
 
+### Name the Behavior
+
+A test name states the behavior, not how it is tested. Then you can rewrite the code, or test the same behavior in a different way, and the name is still true.
+
+| ❌ Describes the implementation | ✅ States the behavior |
+| --- | --- |
+| `validate_email returns Error for ""` | refuses an empty address |
+| `middleware returns 401 without token` | refuses a visitor who did not sign in |
+
+Leave function names, constructors and error values out of the names of `describe` and `it`.
+
 ### One Assertion Per Test
 
 Each test should verify one thing:
 
 ```gleam
 // ✅ Good - focused tests
-describe("create_user", [
-  it("returns created user", fn() {
+describe("creating a user", [
+  it("accepts a user with a name and an email address", fn() {
     create_user("Alice", "alice@example.com")
     |> should()
     |> be_ok()
     |> or_fail_with("Should create user")
   }),
-  it("sets correct name", fn() {
+  it("keeps the name of the user", fn() {
     create_user("Alice", "alice@example.com")
     |> should()
     |> be_ok()
@@ -501,7 +512,7 @@ it("creates user correctly", fn() {
 Every test follows AAA with blank lines between sections:
 
 ```gleam
-it("uppercases string", fn() {
+it("changes every letter to uppercase", fn() {
   // Arrange
   let input = "hello"
 

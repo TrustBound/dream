@@ -48,6 +48,7 @@ Details and rationale for these rules are below.
 - Functions normally follow the `{verb}_{noun}` pattern, where the verb describes the action and the noun describes what is being acted upon.
 - Each prefix (`create_`, `get_`, `handle_`, etc.) has a **single, unambiguous purpose**.
 - Do not invent new prefixes if an existing one already expresses the semantics.
+- If no existing prefix fits, follow "When No Prefix Fits" below.
 
 ### Module Namespace
 
@@ -67,6 +68,10 @@ router.router_create_router()  // Redundant module prefix
 router.router_add_route()      // Redundant module prefix
 ```
 
+**One exception:** a short conversion (`{from}_to_{to}`) can start with the module name when its first argument is the module's own type. `vector_to_list(vector)` in `vector.gleam` is correct.
+
+A private function can repeat the module name, because no other module sees it. It still starts with a verb.
+
 ### Prefix Categories (Use These Semantics)
 
 #### Creation & Construction
@@ -83,20 +88,18 @@ router.router_add_route()      // Redundant module prefix
 
 #### Retrieval
 
-**`get_{noun}`** - Retrieves a value from a collection by identifier/key.
-- Use when: Looking up items in lists, maps, or other collections using a name, key, or identifier
-- Examples: `get_header(headers, name)`, `get_cookie(cookies, name)`, `get_query_param(query, name)`
-- Do NOT use when: Extracting a property from a single item (use `{noun}_name` or `{noun}_value` instead)
+**`get_{noun}`** - Gets a part out of a value: an item from a collection, or a property of one item.
+- Use when: Looking up an item in a collection by a name, key or identifier, or reading one property of a single item
+- Examples, item from a collection: `get_header(headers, name)`, `get_cookie(cookies, name)`, `get_query_param(query, name)`
+- Examples, property of one item: `get_cookie_name(cookie)`, `get_header_value(header)`, `get_migration_path(error)`
+- When a lookup and a property would have the same name, the lookup says what it searches by: `get_cookie_value(cookie)` and `get_cookie_value_by_name(cookies, name)`
+- ❌ Never name a property without a verb: `cookie_name(cookie)`, `header_value(header)`
+- Do NOT use when: Reading from storage, such as a file or a database (use `load_{noun}` instead)
 
-**`{noun}_name`** - Gets the name property of a single item.
-- Use when: Extracting the name field from a single record/type instance
-- Examples: `cookie_name(cookie)`, `header_name(header)`, `route_name(route)`
-- Do NOT use when: Searching for an item in a collection (use `get_{noun}` instead)
-
-**`{noun}_value`** - Gets the value property of a single item.
-- Use when: Extracting the value field from a single record/type instance
-- Examples: `cookie_value(cookie)`, `header_value(header)`
-- Do NOT use when: Searching for an item in a collection (use `get_{noun}` instead)
+**`walk_{noun}`** - Visits every part of a nested value or a folder, at every level.
+- Use when: The function must reach each level, such as the files in a folder and in its subfolders, or each node of a tree
+- Examples: `walk_folder(folder)`, `walk_tree(tree)`
+- Do NOT use when: Getting one known part of a value (use `get_{noun}` instead)
 
 #### Modification (Immutable)
 
@@ -327,6 +330,35 @@ pub fn initialize() -> Result(System, Error)  // Use create_system or init_syste
 pub fn user() -> Result(User, Error)  // Use create_user, load_user, etc. instead
 ```
 
+### When No Prefix Fits
+
+Pick a new verb, use it now, and propose it to Dream. Do not force a listed prefix onto a job that it does not have, and do not stop the work to wait for an answer.
+
+1. **Make sure that nothing fits.** Say in one sentence what the function does. Compare that sentence with the purpose of each prefix in this file.
+2. **Look for a verb in use.** Search the other `dream_*` packages and the open pull requests of Dream. If one of them already has a verb for this job, use that verb.
+3. **Pick a verb.** Use a plain, exact word whose job is clearly different from the job of every listed prefix. Words such as `process`, `do` and `manage` say nothing, so they are not allowed.
+4. **Use it the same way everywhere.** Until Dream decides, every function in the package that does this job has this verb, and the verb does no other job.
+5. **Open a pull request to Dream** that adds the prefix to `docs/reference/naming-conventions.md` and to this file. Give its purpose, when to use it, examples, and when not to use it. For work in the Dream repo itself, add the entry in the pull request that first uses the prefix.
+6. **Follow the outcome:**
+
+| Outcome | When | What you do |
+| --- | --- | --- |
+| Adopted | The prefix has a new, clear job | Nothing. The names are already correct |
+| Changed, then adopted | Dream wants a different word or a different limit | Rename to match, everywhere in one change |
+| Rejected | A listed prefix already does this job | Rename to that prefix, everywhere in one change |
+
+**Releasing before Dream decides.** An open proposal does not block a release.
+
+- **Only private functions use the new prefix:** release. A later rename changes nothing for users.
+- **A public function uses it:** wait for the answer if you can. If you cannot wait, release. If Dream then picks a different word, the rename is a breaking change, so it needs a major version.
+
+**For maintainers:** reject a new prefix only when a listed prefix already does the job, and name that prefix in the answer. If no listed prefix does the job, adopt the proposal, or change it and then adopt it.
+
+`walk_{noun}` became a listed prefix this way:
+
+- ❌ `get_folder(folder)` for a function that visits every file in a folder and its subfolders. `get_` does not say that.
+- ✅ `walk_folder(folder)`, with a pull request that proposes `walk_`.
+
 ## Variable and Parameter Naming (CRITICAL)
 
 Variables and parameters must use full, descriptive names without abbreviations, but should remain concise. Context provides meaning - don't encode everything in the variable name.
@@ -413,6 +445,22 @@ fn handler(request: Request, context: Context, services: Services) -> Response {
 
 **Why:** Closures hide dependencies, making code harder to test, understand, and maintain. Explicit parameters make all dependencies visible.
 
+### Captures
+
+A capture is a call with `_` in place of one argument, such as `discount_order(_, percent)`. It is allowed when you pass it straight to another function. It can hold no logic, and the reader sees every value that it uses.
+
+✅ **Good:**
+```gleam
+map(orders, discount_order(_, percent))
+```
+
+❌ **Bad:** a capture that is returned or kept in a variable. Then it hides the value that it holds, like any closure.
+```gleam
+pub fn create_discount(percent: Int) -> fn(Order) -> Order {
+  discount_order(_, percent)
+}
+```
+
 ### Exception: Third-Party Module Requirements
 
 Closures are allowed **only** when third-party modules absolutely require them and there is no alternative. This is typically necessary when interfacing with external libraries that have fixed function signatures (e.g. some Mist or Erlang/OTP callbacks).
@@ -441,37 +489,83 @@ fn create_mist_handler(services: Services) -> fn(Request) -> Response {
 
 ## Error Handling (CRITICAL)
 
-- Use `Result(success, error)` for business logic; do not rely on exceptions for control flow.
-- Do NOT throw away errors with underscore patterns like `Error(_)`, `Error(_error)`, or `_`.
-- Errors must be handled explicitly or at minimum bound to a named variable to show intentional handling.
+### Never Drop an Error
 
-❌ **BAD:**
+- Return `Result(value, SomeError)`. Do not use exceptions for control flow.
+- Handle the reason or pass it up. `Error(_)` and `Error(_error)` both lose it.
+- When there is no reason, match `Error(Nil)`. If the function gets a real reason later, that code stops compiling.
+
+❌ **BAD:** a missing file and a permission problem both become port 3000.
 ```gleam
-case result {
-  Ok(val) -> val,
-  Error(_) -> default  // Error thrown away
-}
-
-case result {
-  Ok(val) -> val,
-  Error(_error) -> default  // Error thrown away
+pub fn load_port(path: String) -> Int {
+  case load_settings(path) {
+    Ok(settings) -> settings.port
+    Error(_) -> 3000
+  }
 }
 ```
 
-✅ **GOOD:**
+✅ **GOOD:** handle the case that you expect, and pass up the rest.
 ```gleam
-case result {
-  Ok(val) -> val,
-  Error(reason) -> handle_error(reason)  // Error handled explicitly
-}
-
-case result {
-  Ok(val) -> val,
-  Error(timeout) -> default  // Named to show intentional handling
+pub fn load_port(path: String) -> Result(Int, SettingsError) {
+  case load_settings(path) {
+    Ok(settings) -> Ok(settings.port)
+    Error(FileMissing) -> Ok(3000)
+    Error(reason) -> Error(reason)
+  }
 }
 ```
 
-**Rationale:** Errors contain valuable information. Throwing them away with `_` makes debugging impossible and hides bugs. Even when intentionally discarding, name the error to show it was intentional.
+### Errors Are Types
+
+An error type has one constructor for each thing that can go wrong. Never use `String` as the error of a function.
+
+### An Error Becomes Text Only at a System Boundary
+
+An error stays a typed value for its whole life in the code. It becomes text only at a system boundary, where something must be printed or sent: the console, a log, an HTTP response.
+
+**Why:** code can act on a type. It can retry a timeout and not a refused card, and the compiler checks that each case is handled. Text ends all of that. Only the boundary knows who reads the message and what that person can do.
+
+❌ **BAD:** the error becomes text in the middle, so no caller can tell the two cases apart.
+
+```gleam
+import gleam/result.{map_error}
+
+pub fn pay_order(order: Order) -> Result(Receipt, String) {
+  charge_card(order) |> map_error(format_charge_error)
+}
+```
+
+✅ **GOOD:** the type travels up, and the console turns it into text.
+
+```gleam
+import gleam/io.{println, println_error}
+
+pub fn pay_order(order: Order) -> Result(Receipt, ChargeError) {
+  charge_card(order)
+}
+
+/// The console is a boundary, so the error becomes text here.
+pub fn print_payment(order: Order) -> Nil {
+  case pay_order(order) {
+    Ok(_receipt) -> println("The order is paid.")
+    Error(error) -> println_error(format_charge_error(error))
+  }
+}
+
+fn format_charge_error(error: ChargeError) -> String {
+  case error {
+    CardDeclined(code:) ->
+      "The bank refused the card (code " <> code <> "). Use a different card."
+    CardExpired -> "The card is expired. Use a different card."
+  }
+}
+```
+
+**What the text says.** At the boundary, say what is wrong, where, and what to do, in plain words. Do not print a Gleam value.
+
+- ❌ `UnexpectedToken(Let, Position(0))`
+- ✅ `src/app.gleam:1:1: unexpected "let". Move it into a function.`
 
 ## Warnings and Unused Variables
 
@@ -484,6 +578,28 @@ case result {
 
 ## Testing Requirements
 
+### Try to Make the Code Fail
+
+No number of tests proves that code works. A test can only show that it fails. So be as hostile to your own code as you can. Assume that it has bugs, and write as many tests as you can think of to make it break.
+
+Before you write the tests, ask how this code can fail. Try each attack that applies:
+
+| Attack | Examples |
+| --- | --- |
+| Nothing | an empty text, an empty list, zero, a missing field |
+| The edges | the smallest and the largest allowed value, then one step past each |
+| The wrong thing | letters for a number, broken JSON, bytes that are not UTF-8 |
+| Too much | a very long text, a deep tree, a million rows |
+| The wrong order | close before open, the same call two times, two calls at the same time |
+| A broken world | the database is down, the answer is late, the answer stops halfway |
+| A hostile user | SQL in a name, `../` in a path, the id of another user |
+
+**A bug that you find is a success.** Keep its test. Run that test on the old code and see it fail, then fix the code and see it pass. Then attack the code near the bug, and look for the same mistake in other places.
+
+**A test that cannot fail attacks nothing.** Break the code on purpose, and make sure that a test notices.
+
+**Full coverage is the start, not the goal.** Coverage shows that a line ran. It does not show that anybody tried to break it.
+
 ### Coverage
 
 - **100% test coverage** of `src/dream/` required
@@ -492,20 +608,25 @@ case result {
 ### Testing Approach
 
 - **Black box testing only** - Test public interfaces, never private functions
+- **Nothing is public for a test** - Do not make a function or module public so that a test can reach it. That is a shortcut around black box testing. Test it through the public function that uses it. If no public call reaches it, it is dead code
 - **Unit tests:** No external dependencies (no database, network, files), fast (milliseconds), deterministic
 - **Integration tests:** Go in separate `test/integration/` directory
 
 ### Test Naming
 
-Follow the pattern: `<function_name>_<condition>_<expected_result>_test()`
+A test name states the behavior, not how it is tested. This is the black-box rule for names.
 
-**Examples:**
-```gleam
-pub fn create_user_with_valid_data_returns_user_test()
-pub fn create_user_with_empty_name_returns_error_test()
-pub fn get_header_with_existing_header_returns_value_test()
-pub fn get_header_with_missing_header_returns_none_test()
-```
+**Why:** the name is then independent of the implementation. You can rewrite the code, or test the same behavior in a different way, and the name is still true. A name changes only when the behavior changes.
+
+**Check:** imagine that you rename the function, change the error type and test the behavior through a different call. If the name must change, it describes the implementation.
+
+| ❌ Describes the implementation | ✅ States the behavior |
+| --- | --- |
+| `create_user_with_empty_name_returns_error_test` | refuses a user with no name |
+| `get_header returns None` | reports a header that is not there |
+| `trim returns Ada for two spaces on each side` | ignores spaces around the name |
+
+Leave function names, constructors, error values and internal steps out of the names of `describe`, `group` and `it`. Be exact: `works` and `returns an error` do not say which behavior the test protects.
 
 ### Test Structure
 
@@ -513,15 +634,26 @@ Follow AAA pattern: Arrange, Act, Assert (with blank lines between sections)
 
 **Example:**
 ```gleam
-pub fn create_router_with_no_routes_returns_empty_router_test() {
-  // Arrange
-  let router = router.create_router()
+import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/unit.{describe, it}
+import gleam/string.{trim}
 
-  // Act
-  let routes = router.get_routes()
+pub fn tests() {
+  describe("cleaning up a name", [
+    it("ignores spaces around the name", fn() {
+      // Arrange
+      let name = "  Ada  "
 
-  // Assert
-  assert routes == []
+      // Act
+      let cleaned = trim(name)
+
+      // Assert
+      cleaned
+      |> should
+      |> be_equal("Ada")
+      |> or_fail_with("Expected the name with no spaces around it")
+    }),
+  ])
 }
 ```
 
@@ -605,12 +737,14 @@ Before submitting code, verify:
 
 - ✅ Functions follow `{verb}_{noun}` pattern
 - ✅ No module name prefixes
+- ✅ Each new prefix is proposed to Dream in a pull request
 - ✅ Full words, no abbreviations (except standard ones)
 - ✅ No closures - all dependencies explicit
+- ✅ Each capture (`f(_, value)`) is passed straight to another function
 - ✅ Errors handled explicitly (no `Error(_)` patterns)
 - ✅ 100% test coverage of `src/dream/`
 - ✅ Tests use black box approach
-- ✅ Test names follow `<function>_<condition>_<expected>_test()` pattern
+- ✅ Test names state the behavior, and stay true if the code or the test is rewritten
 - ✅ Code formatted with `gleam format`
 - ✅ Public functions documented
 - ✅ No anti-patterns violated

@@ -54,16 +54,19 @@ gleam test
 
 ### Test Naming
 
-```gleam
-pub fn function_name_with_condition_returns_expected_result_test()
-```
+A test name states the behavior, not how it is tested. This is the black-box rule for names.
 
-Example:
+**Why:** the name is then independent of the implementation. You can rewrite the code, or test the same behavior in a different way, and the name is still true. A name changes only when the behavior changes.
 
-```gleam
-pub fn create_user_with_valid_data_returns_user_test()
-pub fn create_user_with_empty_name_returns_error_test()
-```
+| ❌ Describes the implementation | ✅ States the behavior |
+| --- | --- |
+| `create_user_with_empty_name_returns_error_test` | refuses a user with no name |
+| `get_header returns None` | reports a header that is not there |
+| `trim returns Ada for two spaces on each side` | ignores spaces around the name |
+
+Leave function names, constructors, error values and internal steps out of the names of `describe`, `group` and `it`. Be exact: `works` and `returns an error` do not say which behavior the test protects.
+
+See [Naming Convention](testing.md#naming-convention) in the testing guide for a way to check a name.
 
 ## Documentation
 

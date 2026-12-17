@@ -26,6 +26,10 @@ router.router_create_router()  // Redundant module prefix
 router.router_add_route()      // Redundant module prefix
 ```
 
+**One exception:** a short conversion (`{from}_to_{to}`) can start with the module name when its first argument is the module's own type. `vector_to_list(vector)` in `vector.gleam` is correct.
+
+A private function can repeat the module name, because no other module sees it. It still starts with a verb.
+
 ## Prefix Categories
 
 ### 1. Creation & Construction
@@ -62,65 +66,54 @@ pub fn build_response(builder: ResponseBuilder) -> Response
 ### 2. Retrieval
 
 #### `get_{noun}`
-**Purpose:** Retrieves a value from a collection by identifier/key.
+**Purpose:** Gets a part out of a value: an item from a collection, or a property of one item.
 
-**Use when:** Looking up items in lists, maps, or other collections using a name, key, or identifier.
+**Use when:**
+- Looking up an item in a list, map or other collection by a name, key or identifier.
+- Reading one property of a single item, such as a name, a path or a count. The noun names the item and the property.
 
 **Examples:**
 ```gleam
+// An item from a collection
 pub fn get_header(headers: List(Header), name: String) -> Option(String)
 pub fn get_cookie(cookies: List(Cookie), name: String) -> Option(Cookie)
 pub fn get_query_param(query: String, name: String) -> Option(String)
 pub fn get_route_by_path(router: Router, path: String) -> Option(Route)
+
+// A property of one item
+pub fn get_cookie_name(cookie: Cookie) -> String
+pub fn get_header_value(header: Header) -> String
+pub fn get_constraint_name(error: Error(PostgresError)) -> Option(String)
+pub fn get_migration_path(error: Error(MigrateError)) -> Option(String)
 ```
 
-**Do NOT use when:** Extracting a property from a single item (use `{noun}_name` or `{noun}_value` instead).
+When a lookup and a property would have the same name, the lookup says what it searches by:
+```gleam
+pub fn get_cookie_value(cookie: Cookie) -> String
+pub fn get_cookie_value_by_name(cookies: List(Cookie), name: String) -> Option(String)
+```
 
-#### `{noun}_name`
-**Purpose:** Gets the name property of a single item.
-
-**Use when:** Extracting the name field from a single record/type instance.
-
-**Examples:**
+❌ **Bad:** a property name with no verb.
 ```gleam
 pub fn cookie_name(cookie: Cookie) -> String
-pub fn header_name(header: Header) -> String
-pub fn route_name(route: Route) -> String
-```
-
-**Do NOT use when:** Searching for an item in a collection (use `get_{noun}` instead).
-
-#### `{noun}_value`
-**Purpose:** Gets the value property of a single item.
-
-**Use when:** Extracting the value field from a single record/type instance.
-
-**Examples:**
-```gleam
-pub fn cookie_value(cookie: Cookie) -> String
 pub fn header_value(header: Header) -> String
+pub fn migration_path(error: Error(MigrateError)) -> Option(String)
 ```
 
-**Do NOT use when:** Searching for an item in a collection (use `get_{noun}` instead).
+**Do NOT use when:** Reading from storage, such as a file or a database (use `load_{noun}` instead).
 
----
+#### `walk_{noun}`
+**Purpose:** Visits every part of a nested value or a folder, at every level.
 
-#### `{noun}_{property}`
-**Purpose:** Gets any other property of a single item, when the property is not its name or its value.
-
-**Use when:** Extracting one field from a single record/type instance, such as a path, a line, a state or a count. The noun is the thing the property belongs to; the property is what is read.
+**Use when:** The function must reach each level, such as the files in a folder and in its subfolders, or each node of a tree.
 
 **Examples:**
 ```gleam
-pub fn constraint_name(error: Error(PostgresError)) -> Option(String)
-pub fn sql_state(error: Error(PostgresError)) -> Option(SqlState)
-pub fn migration_path(error: Error(MigrateError)) -> Option(String)
-pub fn line_number(error: Error(MigrateError)) -> Option(Int)
+pub fn walk_folder(folder: Folder) -> List(String)
+pub fn walk_tree(tree: Tree) -> List(Node)
 ```
 
-**Do NOT use when:**
-- Searching for an item in a collection (use `get_{noun}` instead).
-- The noun would repeat the module name (`error.error_path`); name the thing the property belongs to instead.
+**Do NOT use when:** Getting one known part of a value (use `get_{noun}` instead).
 
 ---
 
@@ -671,6 +664,44 @@ pub fn database(url: String) -> Result(Database, Error) {
 
 ---
 
+## When No Prefix Fits
+
+Pick a new verb, use it now, and propose it to Dream. Do not force a listed prefix onto a job that it does not have, and do not stop the work to wait for an answer.
+
+1. **Make sure that nothing fits.** Say in one sentence what the function does. Compare that sentence with the purpose of each prefix on this page.
+2. **Look for a verb in use.** Search the other `dream_*` packages and the open pull requests of Dream. If one of them already has a verb for this job, use that verb.
+3. **Pick a verb.** Use a plain, exact word whose job is clearly different from the job of every listed prefix. Words such as `process`, `do` and `manage` say nothing, so they are not allowed.
+4. **Use it the same way everywhere.** Until Dream decides, every function in the package that does this job has this verb, and the verb does no other job.
+5. **Open a pull request to Dream** that adds the prefix to this page. Give its purpose, when to use it, examples, and when not to use it. For work in the Dream repo itself, add the entry in the pull request that first uses the prefix.
+6. **Follow the outcome:**
+
+| Outcome | When | What you do |
+| --- | --- | --- |
+| Adopted | The prefix has a new, clear job | Nothing. The names are already correct |
+| Changed, then adopted | Dream wants a different word or a different limit | Rename to match, everywhere in one change |
+| Rejected | A listed prefix already does this job | Rename to that prefix, everywhere in one change |
+
+**Releasing before Dream decides.** An open proposal does not block a release.
+
+- **Only private functions use the new prefix:** release. A later rename changes nothing for users.
+- **A public function uses it:** wait for the answer if you can. If you cannot wait, release. If Dream then picks a different word, the rename is a breaking change, so it needs a major version.
+
+**For maintainers:** reject a new prefix only when a listed prefix already does the job, and name that prefix in the answer. If no listed prefix does the job, adopt the proposal, or change it and then adopt it.
+
+**Example:** `walk_{noun}` became a listed prefix this way. A function visited every file in a folder and in the folders below it, and no listed prefix meant "visit each one".
+
+❌ **Bad:** `get_` does not say that the function goes through the whole tree.
+```gleam
+pub fn get_folder(folder: Folder) -> List(String)
+```
+
+✅ **Good:** a new verb with one clear job, proposed to Dream and then adopted.
+```gleam
+pub fn walk_folder(folder: Folder) -> List(String)
+```
+
+---
+
 ## Variable and Parameter Naming
 
 Variables and parameters must use full, descriptive names without abbreviations, but should remain concise. Context provides meaning - don't encode everything in the variable name.
@@ -734,11 +765,12 @@ fn process(
 ## Summary
 
 1. **Always use `{verb}_{noun}` pattern** for function names
-2. **Never prefix with module name** - the module provides the namespace
+2. **Never prefix with module name** - the module provides the namespace. A short conversion of the module's own type is the one exception
 3. **Each prefix has a distinct purpose** - no overlaps allowed
 4. **Use descriptive verbs**: `create`, `get`, `set`, `add`, `remove`, `convert`, `parse`, `format`, `handle`, `route`, `validate`, `start`, `stop`, etc.
 5. **Use descriptive nouns**: be specific about what is being acted upon
 6. **Exceptions allowed**: 
    - Builder pattern: Simple verbs in fluent APIs when context is clear
    - Factory functions: `create_{noun}` can be shortened to `{noun}` when context makes it unambiguous what's being created
-7. **Consistency**: Follow these patterns consistently across the codebase
+7. **When no prefix fits**: pick a distinct verb, use it consistently, and propose it to Dream
+8. **Consistency**: Follow these patterns consistently across the codebase

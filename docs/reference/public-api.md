@@ -22,7 +22,7 @@ Users can build the type and read each part of it. When it makes sense, users ca
 
 ```gleam
 import dream_postgres/vector.{
-  type VectorError, list_to_vector, vector_dimensions, vector_to_list,
+  type VectorError, get_vector_dimensions, list_to_vector, vector_to_list,
 }
 import gleam/result.{try}
 
@@ -30,7 +30,7 @@ pub fn numbers_and_size(
   floats: List(Float),
 ) -> Result(#(List(Float), Int), VectorError) {
   use embedding <- try(list_to_vector(floats))
-  Ok(#(vector_to_list(embedding), vector_dimensions(embedding)))
+  Ok(#(vector_to_list(embedding), get_vector_dimensions(embedding)))
 }
 ```
 
@@ -66,7 +66,7 @@ pub fn describe_start(days: Range(Int)) -> String {
 }
 ```
 
-Otherwise the type is opaque. It then has a function for each thing a user reads from it, as `Vector` has `vector_to_list` and `vector_dimensions`.
+Otherwise the type is opaque. It then has a function for each thing a user reads from it, as `Vector` has `vector_to_list` and `get_vector_dimensions`.
 
 ### 4. Each public name is documented and tested
 
@@ -120,9 +120,47 @@ src/dream_postgres/
 
 Each package's CI builds the docs and fails when a public page shows `@internal`. That check covers rules 5 and 6.
 
+### 9. Nothing is public without a use, and a test is not a use
+
+Make something public only when a user needs it. A need that you planned for is a use. A test is not.
+
+**Why:** you cannot take back a public name without breaking users. A public function for a test is also a shortcut around black-box testing. It tests the inside of the code, so the test breaks when the inside changes, and it does not show that a user gets the correct result.
+
+❌ **Bad:** a step of the parser is public, so that a test can reach it.
+
+```gleam
+import gleam/string.{split_once}
+
+/// Public only so that a test can call it.
+pub fn split_header(line: String) -> Result(#(String, String), Nil) {
+  split_once(line, on: ":")
+}
+```
+
+✅ **Good:** the step is private. The test calls `parse_headers` with a line such as `Host: localhost:3000`, and checks what comes back.
+
+```gleam
+import gleam/list.{filter_map}
+import gleam/string.{split, split_once}
+
+pub fn parse_headers(text: String) -> List(#(String, String)) {
+  text
+  |> split(on: "\n")
+  |> filter_map(split_header)
+}
+
+fn split_header(line: String) -> Result(#(String, String), Nil) {
+  split_once(line, on: ":")
+}
+```
+
+If no public call can reach the code that you want to test, the code is dead. Delete it.
+
+Two more things have no use: a public type or field that nothing sets, and a second way to do the same thing.
+
 ## Before You Add a Public Name
 
-- Which of the three sources shows that users need it?
+- Which of the three sources shows that users need it? A test is not a source.
 - What else will users do with this type that the package does not yet give them?
 - Does the name follow the [Naming Conventions](naming-conventions.md)?
 - Does a hidden type show anywhere in its signature?
