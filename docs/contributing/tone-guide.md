@@ -10,7 +10,7 @@ Dream's documentation should be:
 
 1. **Helpful** - Exists to accomplish tasks, not showcase cleverness
 2. **Honest** - Acknowledge tradeoffs and limitations
-3. **Respectful** - Of readers' time and of other tools
+3. **Respectful** - Of readers' time, and of every other tool, project and person
 
 ---
 
@@ -20,7 +20,7 @@ Dream's documentation should be:
 
 **Audience:** Skeptics evaluating Dream  
 **Goal:** Make the case for Dream  
-**Tone:** Confident, opinionated, specific
+**Tone:** Confident, plain, specific
 
 ✅ **Do:**
 - Make strong claims backed by evidence
@@ -28,12 +28,11 @@ Dream's documentation should be:
 - Show working code quickly
 - Include real-world metrics and case studies
 - Be honest about tradeoffs
-- Use strategic snark to build connection with battle-tested engineers
 
 ❌ **Don't:**
-- Disparage other tools without specifics
+- Speak badly of another tool, project or person, also as a joke
 - Use vague superiority claims ("better," "faster" without context)
-- Be snarky about common pain points in ways that feel punching down
+- Use sarcasm
 
 **Examples:**
 
@@ -44,10 +43,10 @@ WhatsApp handles 2.8M connections per server. Discord serves
 12M+ concurrent users with a 5-person team.
 ```
 
-✅ **Good (strategic snark):**
+✅ **Good (says what the reader gets):**
 ```markdown
-Because finding where that database connection came from 
-shouldn't require a treasure map.
+Each controller receives its database connection as a parameter.
+You can see where it comes from in the function signature.
 ```
 
 ✅ **Good (honest about tradeoffs):**
@@ -59,13 +58,12 @@ built for the web.
 
 ❌ **Avoid (vague negativity):**
 ```markdown
-Tired of Node.js falling over? Python too slow? Dream actually 
-works in production.
+Tired of servers that fall over? Dream actually works in production.
 ```
 
 ❌ **Avoid (attacking users):**
 ```markdown
-If you're still using JavaScript, you're doing it wrong.
+If you still use another language, you're doing it wrong.
 ```
 
 ---
@@ -189,7 +187,7 @@ Use this text, with the package's plain name in the last line:
 - Explain concepts before showing code
 - Assume prior Gleam knowledge
 - Skip any setup steps
-- Use snark or jokes
+- Use jokes or sarcasm
 
 **Example:**
 
@@ -225,7 +223,7 @@ Now let's write some code.
 
 **Audience:** People learning by building  
 **Goal:** Step-by-step understanding  
-**Tone:** Patient teacher, zero snark
+**Tone:** Patient teacher
 
 ✅ **Do:**
 - Show complete working code each step
@@ -238,7 +236,7 @@ Now let's write some code.
 ❌ **Don't:**
 - Make jokes about common mistakes
 - Skip "obvious" steps
-- Use sarcasm or snark
+- Use sarcasm
 - Editorialize about other approaches
 - Make learners feel inadequate
 
@@ -271,7 +269,7 @@ or process dictionary, neither of which are type-safe in Gleam.
 
 ❌ **Avoid:**
 ```markdown
-Unlike Rails where you have no idea where your DB connection 
+Unlike frameworks where you have no idea where your DB connection
 comes from, we pass it explicitly like adults:
 
 `pub fn get(db: Connection, id: Int) -> Result(User, Error)`
@@ -298,7 +296,7 @@ See? Not that hard.
 - Philosophize before showing code
 - Require reading other guides first
 - Bury the solution
-- Use snark or sarcasm
+- Use sarcasm
 
 **Example:**
 
@@ -341,7 +339,6 @@ You'll implement:
 - Add jokes or commentary
 - Explain concepts (link to guides instead)
 - Be verbose
-- Use any snark
 
 **Example:**
 
@@ -398,18 +395,17 @@ pub fn match_path(
 
 **Audience:** Evaluating Dream vs alternatives  
 **Goal:** Help make informed decision  
-**Tone:** Honest, specific, fair, strategic snark allowed
+**Tone:** Honest, specific, fair
 
 ✅ **Do:**
 - State what Dream is good at
 - State what Dream is NOT good at
 - Compare on specific dimensions
 - Be fair to alternatives
-- Use strategic snark to acknowledge shared frustrations
-- Make positive cases, not just negative ones
+- Say what Dream does, and let the reader compare
 
 ❌ **Don't:**
-- Trash talk other tools as inherently bad
+- Speak badly of another tool, also as a joke
 - Make Dream sound perfect for everything
 - Use vague claims
 - Cherry-pick comparisons
@@ -435,85 +431,47 @@ pub fn match_path(
   Dream has simpler interop and fewer concepts to learn.
 ```
 
-✅ **Good (strategic snark about tools, not users):**
+✅ **Good (says what Dream does):**
 ```markdown
 ### Developer Experience
-How many times have you learned authentication? Not the concept—
-the framework's way of doing it. The Rails Way. The Django Way. 
-The Spring Way. Knowledge that evaporates when you switch stacks.
-
-Dream teaches patterns, not framework-specific solutions.
+A Dream controller is a function. It takes a request, a context and
+services, and it returns a response. What you learn about functions
+and types in Gleam is what you use in Dream.
 ```
 
-✅ **Good (acknowledging shared pain):**
+❌ **Avoid (a joke about another tool):**
 ```markdown
-Webpack configs that could run Kubernetes. "undefined is not a 
-function" in production. Framework magic that works until you need to 
-debug it. If you've been there, you'll appreciate Dream's 
-explicit approach.
+The other framework works like magic, until you need to debug it.
 ```
 
 ❌ **Avoid (attacking users):**
 ```markdown
-Phoenix developers don't understand type safety. Node.js 
-programmers are lazy. If you're still using Rails, you're behind.
+People who use that framework don't understand type safety.
 ```
 
 ---
 
-## Using Snark Effectively
+## Never Speak Badly of Others
 
-### When Snark Works
+Do not speak badly of another library, tool, project, company or person. This includes jokes and sarcasm about them. It applies to docs, code comments, commit messages, issues, pull requests and release notes.
 
-**In positioning and comparison docs**, snark can build connection with experienced engineers by acknowledging shared frustrations:
+Coding humor has one place: the "Note to Future Engineer" in a commit message. The person who reads that note probably just went through some pain with the code. The joke tells them that we get it, because we were there too. It can be sarcastic about the code, the bug or the situation, but never about a person, a project or a tool.
 
-✅ **Shared pain (specific):**
-> You've spent more time configuring webpack than writing features. 
-> You've debugged cryptic stack traces in production. You know 
-> the pain.
+**Why:** many readers use those tools, and some of them built them. A joke at their expense loses their trust, and it tells the reader nothing about Dream.
 
-✅ **Tool criticism (not user criticism):**
-> Framework magic: powerful when it works, opaque when you need 
-> to debug it.
+State the fact and the reason.
 
-✅ **Self-aware humor:**
-> Yes, Gleam is young. No, we don't have a package for everything. 
-> But we have types, and they actually work.
+❌ **Avoid:**
+> The old client's API is a mess, so we wrote our own.
 
-✅ **Acknowledging real tradeoffs:**
-> Node.js will let you ship fast and crash often. The BEAM makes 
-> you think about errors upfront and then run for months. Pick 
-> your poison.
+✅ **Good:**
+> We replace the old client so that we can return the full error code of PostgreSQL.
 
-### When Snark Doesn't Work
-
-❌ **In tutorials (makes learners feel inadequate):**
-> ~~Unlike Rails where you have no idea where dependencies come from...~~
-
-❌ **Attacking users (alienates potential contributors):**
-> ~~If you're still using JavaScript, you're doing it wrong.~~
-
-❌ **Vague negativity (unhelpful):**
-> ~~Other frameworks are just bad.~~
-
-❌ **In error messages or troubleshooting (frustrating when stuck):**
-> ~~Well, that didn't work. Maybe try reading the docs?~~
+You can still say what another tool does differently. Be exact, name the tradeoff, and say where the other tool is the better choice.
 
 ### The Test
 
-Before using snark, ask:
-
-**"Would this make someone who uses [that tool] feel stupid or defensive?"**
-
-- If yes → rewrite
-- If no → probably fine
-
-**Additional check:**
-
-**"Is this punching up (at systems/tools) or punching down (at people)?"**
-
-- Punching up → okay
-- Punching down → not okay
+**Would the people who made that tool agree that the sentence is true and fair?** If not, rewrite it.
 
 ---
 
@@ -613,9 +571,8 @@ Click [here](../guides/routing.md) for more info.
 ### ❌ The Defensive Rant
 
 ```markdown
-Unlike literally every other web framework that forces you to 
-learn their bizarre DSL and hides everything behind macros and 
-dependency injection containers...
+Unlike literally every other web framework that hides
+everything from you...
 ```
 
 ### ✅ Make Your Case Positively
@@ -631,7 +588,7 @@ from by reading the code.
 ### ❌ The Inside Joke
 
 ```markdown
-Remember the last time Rails' autoloader failed you? Yeah, we 
+Remember the last time your autoloader failed you? Yeah, we
 don't do that here. 😎
 ```
 
@@ -702,8 +659,8 @@ Before submitting documentation, check:
 
 ### Tone
 - [ ] Would this be helpful when I'm frustrated and stuck?
-- [ ] Did I avoid snark in tutorials and how-tos?
-- [ ] If I used snark, is it punching up (at tools) not down (at people)?
+- [ ] Does it say nothing bad about another tool, project or person, also not as a joke?
+- [ ] Is it free of sarcasm?
 - [ ] Am I being fair to alternatives?
 - [ ] Is this helpful first, clever never?
 
@@ -757,7 +714,7 @@ Not:
 
 **Be helpful. Be honest. Be kind.**
 
-A little strategic snark in the right place builds connection with battle-tested engineers. But the goal is always to help someone accomplish something, not to showcase how clever we are.
+The goal is always to help someone accomplish something, not to showcase how clever we are.
 
 ---
 

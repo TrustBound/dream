@@ -36,6 +36,7 @@ import snippets/architecture_task_model
 import snippets/architecture_task_view
 import snippets/architecture_tasks_controller
 import snippets/design_principles_builder
+import snippets/design_principles_captures
 import snippets/design_principles_closures
 import snippets/design_principles_explicit
 import snippets/design_principles_implicit
@@ -645,6 +646,40 @@ fn design_principles_tests() -> UnitNode {
       |> be_equal("Ada")
       |> or_fail_with("explicit controller should return Ada")
     }),
+    it(
+      "a passed-on capture and a returned capture give the same discount",
+      fn() {
+        // Arrange
+        let orders = [
+          design_principles_captures.Order(total: 200),
+          design_principles_captures.Order(total: 50),
+        ]
+        let discount = design_principles_captures.create_discount(10)
+
+        // Act
+        let result = #(
+          design_principles_captures.discount_orders(orders, 10),
+          list.map(orders, discount),
+        )
+
+        // Assert
+        result
+        |> should()
+        |> be_equal(
+          #(
+            [
+              design_principles_captures.Order(total: 180),
+              design_principles_captures.Order(total: 45),
+            ],
+            [
+              design_principles_captures.Order(total: 180),
+              design_principles_captures.Order(total: 45),
+            ],
+          ),
+        )
+        |> or_fail_with("both take 10 percent off each order")
+      },
+    ),
     it("the explicit controller returns 404 for an unknown id", fn() {
       // Arrange
       let services =

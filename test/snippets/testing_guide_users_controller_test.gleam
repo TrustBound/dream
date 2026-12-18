@@ -8,9 +8,9 @@ import fixtures/request as test_request
 import snippets/testing_guide_users_controller as users_controller
 
 pub fn tests() -> TestSuite {
-  describe("users_controller", [
-    group("index", [
-      it("returns 200 for valid request", fn() {
+  describe("the users page", [
+    group("listing users", [
+      it("answers a request for the list", fn() {
         let request = test_request.create_request(Get, "/users")
         let context = AppContext("test-id")
 

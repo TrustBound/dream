@@ -69,7 +69,7 @@ fn testing_guide_tests() -> UnitNode {
       // Assert
       results
       |> should()
-      |> be_equal([#("creates user with valid data", Passed)])
+      |> be_equal([#("accepts a user with a name and an email address", Passed)])
       |> or_fail_with("Quick start test should pass")
     }),
     it("entry point exits with status 0 when its tests pass", fn() {
@@ -109,16 +109,16 @@ fn testing_guide_tests() -> UnitNode {
       results
       |> should()
       |> be_equal([
-        #("be_empty", Passed),
-        #("be_error", Passed),
-        #("be_false", Passed),
-        #("be_none", Passed),
-        #("be_ok", Passed),
-        #("be_some", Passed),
-        #("be_true", Passed),
-        #("contain", Passed),
-        #("contain_string", Passed),
-        #("equal", Passed),
+        #("finds a word in a text", Passed),
+        #("finds an item in a list", Passed),
+        #("sees a failure", Passed),
+        #("sees a false fact", Passed),
+        #("sees a missing value", Passed),
+        #("sees a present value", Passed),
+        #("sees a success", Passed),
+        #("sees a true fact", Passed),
+        #("sees an empty list", Passed),
+        #("sees two equal values", Passed),
       ])
       |> or_fail_with("Basic matcher tests should pass")
     }),
@@ -134,7 +134,7 @@ fn testing_guide_tests() -> UnitNode {
       |> should()
       |> be_equal([
         #("accepts a valid email", Passed),
-        #("finds user 1", Passed),
+        #("finds a user by ID", Passed),
       ])
       |> or_fail_with("Chaining tests should pass")
     }),
@@ -206,7 +206,7 @@ fn testing_guide_tests() -> UnitNode {
       // Assert
       results
       |> should()
-      |> be_equal([#("creates POST request with body", Passed)])
+      |> be_equal([#("keeps the body of a request", Passed)])
       |> or_fail_with("Fixture usage test should pass")
     }),
     it("before_each tests pass", fn() {
@@ -219,7 +219,10 @@ fn testing_guide_tests() -> UnitNode {
       // Assert
       results
       |> should()
-      |> be_equal([#("creates record", Passed), #("updates record", Passed)])
+      |> be_equal([
+        #("keeps a change to a record", Passed),
+        #("keeps a new record", Passed),
+      ])
       |> or_fail_with("before_each tests should pass")
     }),
     it("before_all tests pass", fn() {
@@ -233,8 +236,8 @@ fn testing_guide_tests() -> UnitNode {
       results
       |> should()
       |> be_equal([
-        #("responds to GET /", Passed),
-        #("responds to GET /users", Passed),
+        #("shows the home page", Passed),
+        #("shows the list of users", Passed),
       ])
       |> or_fail_with("before_all tests should pass")
     }),
@@ -248,7 +251,7 @@ fn testing_guide_tests() -> UnitNode {
       // Assert
       results
       |> should()
-      |> be_equal([#("returns 200 for valid request", Passed)])
+      |> be_equal([#("answers a request for the list", Passed)])
       |> or_fail_with("Controller test should pass")
     }),
     it("middleware tests pass", fn() {
@@ -262,8 +265,8 @@ fn testing_guide_tests() -> UnitNode {
       results
       |> should()
       |> be_equal([
-        #("calls next with valid token", Passed),
-        #("returns 401 without token", Passed),
+        #("lets a signed-in user through", Passed),
+        #("refuses a visitor who did not sign in", Passed),
       ])
       |> or_fail_with("Middleware tests should pass")
     }),
@@ -278,8 +281,8 @@ fn testing_guide_tests() -> UnitNode {
       results
       |> should()
       |> be_equal([
-        #("accepts valid email", Passed),
-        #("rejects empty email", Passed),
+        #("accepts a complete address", Passed),
+        #("refuses an empty address", Passed),
       ])
       |> or_fail_with("Model tests should pass")
     }),
@@ -293,7 +296,7 @@ fn testing_guide_tests() -> UnitNode {
       // Assert
       results
       |> should()
-      |> be_equal([#("saves user to disk", Passed)])
+      |> be_equal([#("keeps a user after the request ends", Passed)])
       |> or_fail_with("Integration test should pass")
     }),
     it("black box tests pass", fn() {
@@ -307,7 +310,7 @@ fn testing_guide_tests() -> UnitNode {
       results
       |> should()
       |> be_equal([
-        #("returns user by ID", Passed),
+        #("finds a user by ID", Passed),
         #("stores Alice first in the user list", Passed),
       ])
       |> or_fail_with("Black box tests should pass")
@@ -323,8 +326,8 @@ fn testing_guide_tests() -> UnitNode {
       results
       |> should()
       |> be_equal([
-        #("returns created user", Passed),
-        #("sets correct name", Passed),
+        #("accepts a user with a name and an email address", Passed),
+        #("keeps the name of the user", Passed),
       ])
       |> or_fail_with("Focused tests should pass")
     }),
@@ -338,7 +341,7 @@ fn testing_guide_tests() -> UnitNode {
       // Assert
       results
       |> should()
-      |> be_equal([#("creates user correctly", Passed)])
+      |> be_equal([#("accepts a user and keeps the name", Passed)])
       |> or_fail_with("Multiple assertions test should pass")
     }),
     it("arrange act assert test passes", fn() {
@@ -351,7 +354,7 @@ fn testing_guide_tests() -> UnitNode {
       // Assert
       results
       |> should()
-      |> be_equal([#("uppercases string", Passed)])
+      |> be_equal([#("changes every letter to uppercase", Passed)])
       |> or_fail_with("Arrange act assert test should pass")
     }),
     it("create_user rejects an email without @", fn() {

@@ -4,7 +4,7 @@ import dream_test/unit.{after_each, before_each, describe, it}
 import gleam/string
 
 pub fn tests() -> TestSuite {
-  describe("record tests", [
+  describe("keeping records", [
     before_each(fn() {
       // Reset test state
       Ok(Nil)
@@ -13,13 +13,13 @@ pub fn tests() -> TestSuite {
       // Cleanup
       Ok(Nil)
     }),
-    it("creates record", fn() {
+    it("keeps a new record", fn() {
       create_record("Alice")
       |> should()
       |> be_ok()
       |> or_fail_with("Should create record")
     }),
-    it("updates record", fn() {
+    it("keeps a change to a record", fn() {
       update_record("Alice", "Alicia")
       |> should()
       |> be_equal(Ok("Alicia"))

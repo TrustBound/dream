@@ -4,8 +4,8 @@ import dream_test/unit.{describe, it}
 import snippets/testing_guide_user.{create_user}
 
 pub fn tests() -> TestSuite {
-  describe("users", [
-    it("creates user with valid data", fn() {
+  describe("signing up a user", [
+    it("accepts a user with a name and an email address", fn() {
       create_user("Alice", "alice@example.com")
       |> should()
       |> be_ok()

@@ -13,13 +13,13 @@ pub fn tests() -> TestSuite {
       // Runs after each test
       Ok(Nil)
     }),
-    it("returns 404 for NotFound", fn() {
+    it("answers a missing resource with 404", fn() {
       error.to_status_code(NotFound("User not found"))
       |> should()
       |> be_equal(404)
       |> or_fail_with("Expected 404")
     }),
-    it("returns 400 for BadRequest", fn() {
+    it("answers a bad request with 400", fn() {
       error.to_status_code(BadRequest("Invalid email format"))
       |> should()
       |> be_equal(400)

@@ -4,8 +4,8 @@ import dream_test/unit.{describe, group, it}
 import gleam/string
 
 pub fn tests() -> TestSuite {
-  describe("slug", [
-    group("create_slug", [
+  describe("making a slug", [
+    group("joining words", [
       it("joins lowercase words with dashes", fn() {
         // Arrange
         let title = "Hello World"

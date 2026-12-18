@@ -9,7 +9,7 @@ import dream_test/unit.{after_all, before_all, describe, it}
 import fixtures/request as test_request
 
 pub fn tests() -> TestSuite {
-  describe("server tests", [
+  describe("a running server", [
     before_all(fn() {
       // Start shared resources once, such as a server
       Ok(Nil)
@@ -18,7 +18,7 @@ pub fn tests() -> TestSuite {
       // Stop them
       Ok(Nil)
     }),
-    it("responds to GET /", fn() {
+    it("shows the home page", fn() {
       let request = test_request.create_request(Get, "/")
 
       dream.route_request(app_router(), request, Nil, Nil).status
@@ -26,7 +26,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(200)
       |> or_fail_with("Should return 200")
     }),
-    it("responds to GET /users", fn() {
+    it("shows the list of users", fn() {
       let request = test_request.create_request(Get, "/users")
 
       dream.route_request(app_router(), request, Nil, Nil).status

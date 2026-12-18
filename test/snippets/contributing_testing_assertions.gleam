@@ -23,7 +23,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(404)
       |> or_fail_with("Expected 404")
     }),
-    it("chains matchers", fn() {
+    it("checks a value inside a result", fn() {
       let request =
         test_request.create_request_with_params(Get, "/users/42", [
           #("id", "42"),
@@ -41,52 +41,52 @@ pub fn tests() -> TestSuite {
 }
 
 fn other_matcher_tests() -> UnitNode {
-  group("other matchers", [
-    it("be_empty", fn() {
+  group("more checks", [
+    it("sees an empty list", fn() {
       []
       |> should()
       |> be_empty()
       |> or_fail_with("Expected an empty list")
     }),
-    it("be_error", fn() {
+    it("sees a failure", fn() {
       int.parse("eighty")
       |> should()
       |> be_error()
       |> be_equal(Nil)
       |> or_fail_with("Expected Error(Nil)")
     }),
-    it("be_false", fn() {
+    it("sees a false fact", fn() {
       int.is_even(3)
       |> should()
       |> be_false()
       |> or_fail_with("Expected False")
     }),
-    it("be_none", fn() {
+    it("sees a missing value", fn() {
       option.from_result(int.parse("eighty"))
       |> should()
       |> be_none()
       |> or_fail_with("Expected None")
     }),
-    it("be_some", fn() {
+    it("sees a present value", fn() {
       Some(8080)
       |> should()
       |> be_some()
       |> be_equal(8080)
       |> or_fail_with("Expected Some(8080)")
     }),
-    it("be_true", fn() {
+    it("sees a true fact", fn() {
       int.is_even(4)
       |> should()
       |> be_true()
       |> or_fail_with("Expected True")
     }),
-    it("contain", fn() {
+    it("finds an item in a list", fn() {
       ["Ada", "Grace"]
       |> should()
       |> contain("Ada")
       |> or_fail_with("Expected the list to contain Ada")
     }),
-    it("contain_string", fn() {
+    it("finds a word in a text", fn() {
       "Hello, Ada!"
       |> should()
       |> contain_string("Ada")

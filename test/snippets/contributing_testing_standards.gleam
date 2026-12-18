@@ -23,15 +23,15 @@ import matchers/extract_route_params.{extract_route_params}
 
 // ✅ Good - focused tests
 pub fn focused_tests() -> UnitNode {
-  group("find_route", [
-    it("returns route for exact path", fn() {
+  group("finding a route", [
+    it("finds the route of an exact path", fn() {
       let request = test_request.create_request(Get, "/users")
       find_route(create_user_router(), request)
       |> should()
       |> be_some()
       |> or_fail_with("Expected a route for /users")
     }),
-    it("extracts params from path", fn() {
+    it("reads the parameters of a path", fn() {
       let request = test_request.create_request(Get, "/users/42")
       find_route(create_user_router(), request)
       |> should()
@@ -45,7 +45,7 @@ pub fn focused_tests() -> UnitNode {
 
 // ❌ Bad - multiple assertions
 pub fn unfocused_test() -> UnitNode {
-  it("finds route and extracts params", fn() {
+  it("finds a route and reads its parameters", fn() {
     // Two things being tested
     let request = test_request.create_request(Get, "/users/42")
     let route_found =

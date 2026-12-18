@@ -5,8 +5,8 @@ import dream_test/unit.{describe, it}
 import fixtures/request as test_request
 
 pub fn tests() -> TestSuite {
-  describe("request fixture", [
-    it("creates POST request with body", fn() {
+  describe("a request with a body", [
+    it("keeps the body of a request", fn() {
       let request =
         test_request.create_request_with_body(
           Post,

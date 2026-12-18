@@ -56,7 +56,8 @@ Sources: [contributing.md](docs/contributing/contributing.md), [naming-conventio
 Sources: [contributing/testing.md](docs/contributing/testing.md), [guides/testing.md](docs/guides/testing.md), [contributing.md](docs/contributing/contributing.md) ("Testing"), and the [dream_test documentation](https://hexdocs.pm/dream_test/3.0.0/).
 
 - Use [dream_test](https://hexdocs.pm/dream_test/3.0.0/), with `describe` or `group` and `it`. Do not write `_test` functions.
-- Name the `group` for the function. Name each `it` for the result and the condition, for example `it("returns 404 for NotFound", ...)`.
+- Name each `describe`, `group` and `it` for the behavior, not for how it is tested: no function names, constructors or error values. For example `it("answers a missing resource with 404", ...)`.
+- Try to make the code fail: test nothing, the edges, the wrong thing, too much, the wrong order, a broken world and a hostile user.
 - Write each test as Arrange, Act, Assert, with a blank line between the three parts.
 - Put one assertion in each `it`. Do not throw away the result of a matcher with `let _ =`.
 - Assert with the pipe form: `value |> should() |> be_equal(expected) |> or_fail_with("message")`.

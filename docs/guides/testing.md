@@ -66,8 +66,8 @@ import dream_test/unit.{describe, it}
 import snippets/testing_guide_user.{create_user}
 
 pub fn tests() -> TestSuite {
-  describe("users", [
-    it("creates user with valid data", fn() {
+  describe("signing up a user", [
+    it("accepts a user with a name and an email address", fn() {
       create_user("Alice", "alice@example.com")
       |> should()
       |> be_ok()
@@ -125,8 +125,8 @@ import dream_test/unit.{describe, group, it}
 import gleam/string
 
 pub fn tests() -> TestSuite {
-  describe("slug", [
-    group("create_slug", [
+  describe("making a slug", [
+    group("joining words", [
       it("joins lowercase words with dashes", fn() {
         // Arrange
         let title = "Hello World"
@@ -162,68 +162,68 @@ import gleam/list
 import gleam/string
 
 pub fn tests() -> TestSuite {
-  describe("basic matchers", [
+  describe("checking values", [
     // Equality
-    it("equal", fn() {
+    it("sees two equal values", fn() {
       string.length("Alice")
       |> should()
       |> be_equal(5)
       |> or_fail_with("Should have 5 letters")
     }),
     // Boolean
-    it("be_true", fn() {
+    it("sees a true fact", fn() {
       string.is_empty("")
       |> should()
       |> be_true()
       |> or_fail_with("Should be empty")
     }),
-    it("be_false", fn() {
+    it("sees a false fact", fn() {
       list.is_empty([1])
       |> should()
       |> be_false()
       |> or_fail_with("Should not be empty")
     }),
     // Options
-    it("be_some", fn() {
+    it("sees a present value", fn() {
       get_query_param("page=2", "page")
       |> should()
       |> be_some()
       |> or_fail_with("Should find page")
     }),
-    it("be_none", fn() {
+    it("sees a missing value", fn() {
       get_query_param("page=2", "sort")
       |> should()
       |> be_none()
       |> or_fail_with("Should not find sort")
     }),
     // Results
-    it("be_ok", fn() {
+    it("sees a success", fn() {
       int.parse("42")
       |> should()
       |> be_ok()
       |> or_fail_with("Should parse 42")
     }),
-    it("be_error", fn() {
+    it("sees a failure", fn() {
       int.parse("forty-two")
       |> should()
       |> be_error()
       |> or_fail_with("Should not parse words")
     }),
     // Collections
-    it("contain", fn() {
+    it("finds an item in a list", fn() {
       [1, 2, 3]
       |> should()
       |> contain(2)
       |> or_fail_with("Should contain 2")
     }),
-    it("be_empty", fn() {
+    it("sees an empty list", fn() {
       list.filter([1, 2, 3], fn(number) { number > 5 })
       |> should()
       |> be_empty()
       |> or_fail_with("Should find no numbers above 5")
     }),
     // Strings
-    it("contain_string", fn() {
+    it("finds a word in a text", fn() {
       string.uppercase("hello world")
       |> should()
       |> contain_string("WORLD")
@@ -242,7 +242,7 @@ Matchers can be chained to extract and assert:
 ```gleam
 pub fn chaining_tests() -> TestSuite {
   describe("chaining matchers", [
-    it("finds user 1", fn() {
+    it("finds a user by ID", fn() {
       let user = User(id: 1, name: "Alice", email: "alice@example.com")
 
       // Extract from Option then assert
@@ -379,8 +379,8 @@ import dream_test/unit.{describe, it}
 import fixtures/request as test_request
 
 pub fn tests() -> TestSuite {
-  describe("request fixture", [
-    it("creates POST request with body", fn() {
+  describe("a request with a body", [
+    it("keeps the body of a request", fn() {
       let request =
         test_request.create_request_with_body(
           Post,
@@ -414,9 +414,9 @@ import fixtures/request as test_request
 import snippets/testing_guide_users_controller as users_controller
 
 pub fn tests() -> TestSuite {
-  describe("users_controller", [
-    group("index", [
-      it("returns 200 for valid request", fn() {
+  describe("the users page", [
+    group("listing users", [
+      it("answers a request for the list", fn() {
         let request = test_request.create_request(Get, "/users")
         let context = AppContext("test-id")
 
@@ -454,8 +454,8 @@ fn success_handler(_request, _context, _services) {
 }
 
 pub fn tests() -> TestSuite {
-  describe("auth middleware", [
-    it("returns 401 without token", fn() {
+  describe("protecting a page", [
+    it("refuses a visitor who did not sign in", fn() {
       let request = test_request.create_request(Get, "/protected")
       let context = AppContext("test-id")
 
@@ -464,7 +464,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(401)
       |> or_fail_with("Should reject without token")
     }),
-    it("calls next with valid token", fn() {
+    it("lets a signed-in user through", fn() {
       let request =
         Request(..test_request.create_request(Get, "/protected"), headers: [
           Header("Authorization", "Bearer valid"),
@@ -493,15 +493,15 @@ import dream_test/unit.{describe, group, it}
 import snippets/testing_guide_user as user
 
 pub fn tests() -> TestSuite {
-  describe("user", [
-    group("validate_email", [
-      it("accepts valid email", fn() {
+  describe("a user", [
+    group("checking an email address", [
+      it("accepts a complete address", fn() {
         user.validate_email("alice@example.com")
         |> should()
         |> be_ok()
         |> or_fail_with("Should accept valid email")
       }),
-      it("rejects empty email", fn() {
+      it("refuses an empty address", fn() {
         user.validate_email("")
         |> should()
         |> be_error()
@@ -527,7 +527,7 @@ import dream_test/unit.{after_each, before_each, describe, it}
 import gleam/string
 
 pub fn tests() -> TestSuite {
-  describe("record tests", [
+  describe("keeping records", [
     before_each(fn() {
       // Reset test state
       Ok(Nil)
@@ -536,13 +536,13 @@ pub fn tests() -> TestSuite {
       // Cleanup
       Ok(Nil)
     }),
-    it("creates record", fn() {
+    it("keeps a new record", fn() {
       create_record("Alice")
       |> should()
       |> be_ok()
       |> or_fail_with("Should create record")
     }),
-    it("updates record", fn() {
+    it("keeps a change to a record", fn() {
       update_record("Alice", "Alicia")
       |> should()
       |> be_equal(Ok("Alicia"))
@@ -570,7 +570,7 @@ import dream_test/unit.{after_all, before_all, describe, it}
 import fixtures/request as test_request
 
 pub fn tests() -> TestSuite {
-  describe("server tests", [
+  describe("a running server", [
     before_all(fn() {
       // Start shared resources once, such as a server
       Ok(Nil)
@@ -579,7 +579,7 @@ pub fn tests() -> TestSuite {
       // Stop them
       Ok(Nil)
     }),
-    it("responds to GET /", fn() {
+    it("shows the home page", fn() {
       let request = test_request.create_request(Get, "/")
 
       dream.route_request(app_router(), request, Nil, Nil).status
@@ -587,7 +587,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(200)
       |> or_fail_with("Should return 200")
     }),
-    it("responds to GET /users", fn() {
+    it("shows the list of users", fn() {
       let request = test_request.create_request(Get, "/users")
 
       dream.route_request(app_router(), request, Nil, Nil).status
@@ -630,7 +630,7 @@ import simplifile
 const test_directory = "tmp/testing_guide_integration"
 
 pub fn tests() -> TestSuite {
-  describe("file storage integration", [
+  describe("saving users", [
     before_each(fn() {
       // Delete files from earlier runs
       case simplifile.delete_all([test_directory]) {
@@ -638,7 +638,7 @@ pub fn tests() -> TestSuite {
         Error(_) -> Error("Could not delete test files")
       }
     }),
-    it("saves user to disk", fn() {
+    it("keeps a user after the request ends", fn() {
       // Uses the real file system
       save_user(test_directory, "alice", "Alice")
       |> should()
@@ -835,9 +835,9 @@ Test public interfaces, not implementation details:
 
 ```gleam
 pub fn black_box_tests() -> TestSuite {
-  describe("find_user", [
+  describe("finding a user", [
     // ✅ Good - tests observable behavior
-    it("returns user by ID", fn() {
+    it("finds a user by ID", fn() {
       find_user(1)
       |> should()
       |> be_some()
@@ -862,6 +862,21 @@ internal detail: the test breaks when the storage changes, even when
 `find_user` still returns the right user.
 
 
+### Name the Behavior
+
+A test name states the behavior, not how it is tested. Then you can rewrite the code, or test the same behavior in a different way, and the name is still true.
+
+| ❌ Describes the implementation | ✅ States the behavior |
+| --- | --- |
+| `validate_email returns Error for ""` | refuses an empty address |
+| `middleware returns 401 without token` | refuses a visitor who did not sign in |
+
+Leave function names, constructors and error values out of the names of `describe`, `group` and `it`.
+
+### Try to Break the Code
+
+Write the tests as if you want the code to fail. Try nothing (an empty text, an empty list), the edges of each range, the wrong input, too much input, the wrong order, a broken database or network, and a hostile user. A test that finds a bug is a good test: keep it. See [Try to Make the Code Fail](../contributing/testing.md#try-to-make-the-code-fail) for the full list.
+
 ### One Assertion Per Test
 
 Each test should verify one thing:
@@ -871,14 +886,14 @@ Each test should verify one thing:
 ```gleam
 pub fn one_assertion_tests() -> TestSuite {
   // ✅ Good - focused tests
-  describe("create_user", [
-    it("returns created user", fn() {
+  describe("creating a user", [
+    it("accepts a user with a name and an email address", fn() {
       create_user("Alice", "alice@example.com")
       |> should()
       |> be_ok()
       |> or_fail_with("Should create user")
     }),
-    it("sets correct name", fn() {
+    it("keeps the name of the user", fn() {
       create_user("Alice", "alice@example.com")
       |> should()
       |> be_ok()
@@ -891,7 +906,7 @@ pub fn one_assertion_tests() -> TestSuite {
 
 pub fn multiple_assertions_test() -> UnitNode {
   // ❌ Bad - multiple assertions
-  it("creates user correctly", fn() {
+  it("accepts a user and keeps the name", fn() {
     let result = create_user("Alice", "alice@example.com")
     let _ = result |> should() |> be_ok() |> or_fail_with("Should create user")
     // And then another assertion...
@@ -917,7 +932,7 @@ Every test follows AAA with blank lines between sections:
 
 ```gleam
 pub fn arrange_act_assert_test() -> UnitNode {
-  it("uppercases string", fn() {
+  it("changes every letter to uppercase", fn() {
     // Arrange
     let input = "hello"
 

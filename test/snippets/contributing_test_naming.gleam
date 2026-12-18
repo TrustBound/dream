@@ -7,12 +7,12 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
 
 pub fn tests() -> TestSuite {
-  describe("dream/http/error", [to_status_code_tests(), message_tests()])
+  describe("answering an error", [to_status_code_tests(), message_tests()])
 }
 
 fn to_status_code_tests() -> UnitNode {
-  group("to_status_code", [
-    it("returns 404 for NotFound", fn() {
+  group("choosing a status code", [
+    it("answers a missing resource with 404", fn() {
       error.to_status_code(NotFound("User not found"))
       |> should()
       |> be_equal(404)
@@ -22,14 +22,14 @@ fn to_status_code_tests() -> UnitNode {
 }
 
 fn message_tests() -> UnitNode {
-  group("message", [
-    it("returns the message of a BadRequest", fn() {
+  group("telling the client what went wrong", [
+    it("keeps the reason of a bad request", fn() {
       error.get_error_message(BadRequest("Invalid email format"))
       |> should()
       |> be_equal("Invalid email format")
       |> or_fail_with("Expected the BadRequest message")
     }),
-    it("returns the message of an InternalServerError", fn() {
+    it("keeps the reason of a server failure", fn() {
       error.get_error_message(InternalServerError("Database connection failed"))
       |> should()
       |> be_equal("Database connection failed")

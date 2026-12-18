@@ -58,14 +58,26 @@ make test-unit
 
 ### Test Naming
 
-Dream's tests use [dream_test](https://hexdocs.pm/dream_test/3.0.0/), not `_test` functions. Name the `group` for the function, and name each `it` for the result it expects and the condition:
+Dream's tests use [dream_test](https://hexdocs.pm/dream_test/3.0.0/), not `_test` functions. A test name states the behavior, not how it is tested. This is the black-box rule for names.
 
-#### Name a test for its result and condition <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_test_naming.gleam#L13-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+**Why:** the name is then independent of the implementation. You can rewrite the code, or test the same behavior in a different way, and the name is still true. A name changes only when the behavior changes.
+
+| ❌ Describes the implementation | ✅ States the behavior |
+| --- | --- |
+| `create_user_with_empty_name_returns_error_test` | refuses a user with no name |
+| `get_header returns None` | reports a header that is not there |
+| `trim returns Ada for two spaces on each side` | ignores spaces around the name |
+
+Leave function names, constructors, error values and internal steps out of the names of `describe`, `group` and `it`. Be exact: `works` and `returns an error` do not say which behavior the test protects.
+
+See [Naming Convention](testing.md#naming-convention) in the testing guide for a way to check a name. Two examples:
+
+#### Name a test for what a client sees <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_test_naming.gleam#L13-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn to_status_code_tests() -> UnitNode {
-  group("to_status_code", [
-    it("returns 404 for NotFound", fn() {
+  group("choosing a status code", [
+    it("answers a missing resource with 404", fn() {
       error.to_status_code(NotFound("User not found"))
       |> should()
       |> be_equal(404)
@@ -77,18 +89,18 @@ fn to_status_code_tests() -> UnitNode {
 
 Example:
 
-#### Name the tests of one function <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_test_naming.gleam#L24-L39"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Name the tests of one behavior <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_test_naming.gleam#L24-L39"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn message_tests() -> UnitNode {
-  group("message", [
-    it("returns the message of a BadRequest", fn() {
+  group("telling the client what went wrong", [
+    it("keeps the reason of a bad request", fn() {
       error.get_error_message(BadRequest("Invalid email format"))
       |> should()
       |> be_equal("Invalid email format")
       |> or_fail_with("Expected the BadRequest message")
     }),
-    it("returns the message of an InternalServerError", fn() {
+    it("keeps the reason of a server failure", fn() {
       error.get_error_message(InternalServerError("Database connection failed"))
       |> should()
       |> be_equal("Database connection failed")
