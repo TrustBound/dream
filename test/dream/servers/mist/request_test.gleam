@@ -79,6 +79,21 @@ pub fn tests() -> TestSuite {
         |> be_equal(option.None)
         |> or_fail_with("A closed socket has no peer address")
       }),
+      it("reports an IPv4 client in dotted decimal", fn() {
+        // Arrange
+        let factory = mist_connection.start_accepting_factory()
+        let connection = mist_connection.open_connection(<<>>, factory)
+
+        // Act
+        let remote_address = connected_remote_address(connection)
+        mist_connection.stop_factory(factory)
+
+        // Assert
+        remote_address
+        |> should()
+        |> be_equal(option.Some("127.0.0.1"))
+        |> or_fail_with("An IPv4 client is written in dotted decimal")
+      }),
       it("reports a client on the IPv6 loopback as ::1", fn() {
         // Arrange
         let connection = mist_connection.ipv6_connection()
