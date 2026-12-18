@@ -168,6 +168,58 @@ pub fn walk_folder(folder: Folder) -> List(String) {
 
 **Do NOT use when:** Getting one known part of a value (use `get_{noun}` instead).
 
+#### `find_{noun}`
+**Purpose:** Searches a value and gives what matches: one part, or each part that matches.
+
+**Use when:** The function tests the parts of a value and can find nothing. The return type says how many it gives: a `Result` for one, a list for each match. When it gives a list, the noun is plural.
+
+##### Finding a user by email, and each inactive user <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_search.gleam#L13-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn find_user_by_email(
+  users: List(User),
+  email: String,
+) -> Result(User, Nil) {
+  find(users, has_email(_, email))
+}
+
+pub fn find_inactive_users(users: List(User)) -> List(User) {
+  filter(users, is_inactive)
+}
+```
+
+**Do NOT use when:** You know which part it is, by its key or its place (use `get_{noun}` instead). It reads storage (use `load_{noun}` instead). It needs exactly one match and refuses with a reason (use `validate_{noun}` instead).
+
+#### `count_{noun}`
+**Purpose:** Counts the parts of a value that match.
+
+**Use when:** The number is worked out from the parts.
+
+##### Counting the active users <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_search.gleam#L24-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn count_active_users(users: List(User)) -> Int {
+  count(users, is_active)
+}
+```
+
+**Do NOT use when:** The value already holds the number (use `get_{noun}` instead).
+
+#### `compare_{noun}`
+**Purpose:** Gives the order of two values, or how they differ.
+
+**Use when:** The answer is an `Order`, or a list of the differences.
+
+##### Comparing two users by name <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_search.gleam#L28-L30"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn compare_user_names(first: User, second: User) -> Order {
+  compare(first.name, second.name)
+}
+```
+
+**Do NOT use when:** The answer is yes or no (use `is_{adjective}` instead). One side is a pattern (use `match_{noun}` instead).
+
 ---
 
 ### 3. Modification (Immutable)
@@ -215,6 +267,58 @@ pub fn walk_folder(folder: Folder) -> List(String) {
   let headers = header.remove_header(request.headers, "X-Tracking-Id")
   let cookies = cookie.remove_cookie(request.cookies, "tracking")
 ```
+
+#### `omit_{noun}`
+**Purpose:** Gives a value without the parts that match a test. It can leave out none, one or many.
+
+**Use when:** A test decides which parts go, wherever they are.
+
+##### Leaving out the internal headers <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_parts.gleam#L10-L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn omit_internal_headers(headers: List(Header)) -> List(Header) {
+  filter(headers, is_public_header)
+}
+```
+
+**Do NOT use when:** The caller names the one part by its key (use `remove_{noun}` instead). The parts are at the start or the end (use `trim_{noun}` instead).
+
+#### `trim_{noun}`
+**Purpose:** Cuts a known piece off the start or the end of a text or a list.
+
+**Use when:** The piece is at an end, as with `string.trim` in Gleam.
+
+##### Cutting the slash off the end of a path <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_parts.gleam#L14-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn trim_trailing_slash(path: String) -> String {
+  case path != "/" && string.ends_with(path, "/") {
+    True -> string.drop_end(path, 1)
+    False -> path
+  }
+}
+```
+
+**Do NOT use when:** The parts can be anywhere (use `omit_{noun}` instead).
+
+#### `apply_{noun}`
+**Purpose:** Changes a value by a second value that describes the changes: edits, a move, exceptions, a migration.
+
+**Use when:** The caller gives the changes, not the new value.
+
+##### Applying a migration to a schema <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_changes_and_guards.gleam#L30-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn apply_migration(schema: Schema, migration: Migration) -> Schema {
+  case migration {
+    AddTable(name:) -> Schema(tables: [name, ..schema.tables])
+    RemoveTable(name:) ->
+      Schema(tables: filter(schema.tables, is_other(_, name)))
+  }
+}
+```
+
+**Do NOT use when:** You give the new value itself (use `set_{noun}` instead). It only starts work (use `run_{noun}` instead).
 
 ---
 
@@ -303,6 +407,37 @@ pub fn pair_to_header(pair: #(String, String)) -> Header {
 ```
 
 **Do NOT use when:** Converting between external library types (use `convert_{from}_to_{to}` instead).
+
+#### `split_{noun}`
+**Purpose:** Cuts one value into its parts, in order.
+
+**Use when:** The parts keep the type of the value: a text gives texts.
+
+##### Cutting a path into its segments <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_parts.gleam#L21-L24"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn split_path(path: String) -> List(String) {
+  string.split(path, "/")
+  |> filter(is_segment)
+}
+```
+
+**Do NOT use when:** The parts become a type (use `parse_{noun}` instead).
+
+#### `join_{noun}`
+**Purpose:** Puts path parts into one path.
+
+**Use when:** The parts are the segments of a path or a URL.
+
+##### Putting segments into one path <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_parts.gleam#L26-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn join_path(segments: List(String)) -> String {
+  "/" <> string.join(segments, "/")
+}
+```
+
+**Do NOT use when:** It is text for people (use `format_{noun}` instead).
 
 ---
 
@@ -608,6 +743,37 @@ pub fn validate_cookie(cookie: Cookie) -> Result(Cookie, String) {
 
 **Do NOT use when:** Simple boolean checks (use `is_{adjective}` or `has_{noun}` instead).
 
+#### `require_{noun}`
+**Purpose:** Goes on with the next step only when a condition holds, and ends with the error when it does not. It takes the next step as its last argument, for `use`.
+
+**Use when:** The rest of the function must run only when the condition holds, such as a signed-in user.
+
+##### Requiring a signed-in user <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_changes_and_guards.gleam#L38-L56"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn require_user(
+  request: Request,
+  context: Context,
+  next: fn(User) -> Response,
+) -> Response {
+  case get_session_user(request, context) {
+    Some(user) -> next(user)
+    None -> text_response(unauthorized, "Sign in first")
+  }
+}
+
+pub fn handle_profile(
+  request: Request,
+  context: Context,
+  _services,
+) -> Response {
+  use user <- require_user(request, context)
+  text_response(ok, "Hello, " <> user.name)
+}
+```
+
+**Do NOT use when:** It gives the result to the caller and runs no next step (use `validate_{noun}` instead).
+
 ---
 
 ### 10. Lifecycle Management
@@ -831,6 +997,43 @@ pub fn restore_config(
 
 **Do NOT use when:** Loading current data (use `load_{noun}` instead).
 
+#### `delete_{noun}`
+**Purpose:** Removes a value from storage.
+
+**Use when:** The value is in a database, a file or another store that lasts.
+
+##### Deleting a user and an uploaded file <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_storage_changes.gleam#L8-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn delete_user(database: Database, id: Int) -> Database {
+  Database(users: dict.delete(database.users, id))
+}
+
+pub fn delete_upload(path: String) -> Result(Nil, FileError) {
+  simplifile.delete(path)
+}
+```
+
+**Do NOT use when:** The value is in memory (use `remove_{noun}` instead).
+
+#### `copy_{noun}`
+**Purpose:** Copies a value from storage to storage.
+
+**Use when:** The function reads the value from one store and writes it to another, and the caller never holds it.
+
+##### Copying an upload into the archive <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_storage_changes.gleam#L16-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn copy_upload_to_archive(
+  path: String,
+  archive_path: String,
+) -> Result(Nil, FileError) {
+  simplifile.copy_file(at: path, to: archive_path)
+}
+```
+
+**Do NOT use when:** The caller holds the value (use `save_{noun}` instead).
+
 ---
 
 ### 13. Response Builders
@@ -838,7 +1041,7 @@ pub fn restore_config(
 #### `{type}_response`
 **Purpose:** Creates a response of a specific content type.
 
-**Use when:** Constructing HTTP responses with specific content types or formats.
+**Use when:** Constructing HTTP responses with specific content types or formats. The name has no verb because it is named as the value that it gives (section 16).
 
 ##### Making responses of each content type <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_responses.gleam#L8-L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -932,6 +1135,47 @@ pub fn database(url: String) -> Result(Database, String) {
 **Examples that follow the exception:**
 - Factories named for what they make: `router()` makes a router, `server()` makes a server, and `database()` makes a database
 - Standard library patterns: `dict.new()`, `set.new()`, `list.new()`, and the `option.None` constructor
+
+---
+
+### 16. A function named as the value that it gives
+
+A function can have the name of its value, with no verb, when all four are true:
+
+1. **It gives the thing itself.** The return type is one type. It is not a `Result`, an `Option` or a list, so the function cannot fail and cannot give nothing.
+2. **The name says which thing.** The name ends with the last word of the return type: `json_response` gives a `Response`, and `user_decoder` gives a `Decoder(User)`. Or the value holds its own name, and the function has that name in snake case.
+3. **It only makes the value.** Its parameters set the value up. It reads nothing from storage, starts nothing and changes nothing.
+4. **Every function of the package that gives this type has the same form.** A package does not have `json_response` and `create_html_response`.
+
+**Why:** such a function is a named value. A caller lists it next to others of its kind, such as the responses of a controller, and reads the list. `create_` on each line tells the reader nothing that the name does not already say.
+
+`{type}_response` (section 13) is one use of this rule.
+
+#### ✅ Acceptable: a decoder named as the value that it gives <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_value_name.gleam#L13-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn user_decoder() -> Decoder(User) {
+  use id <- decode.field("id", decode.int)
+  use name <- decode.field("name", decode.string)
+  decode.success(User(id:, name:))
+}
+
+pub fn parse_user(text: String) -> Result(User, DecodeError) {
+  json.parse(text, user_decoder())
+}
+```
+
+#### ❌ Not acceptable: the first can fail, so it does work, and the second does not say which thing it gives <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_value_name.gleam#L23-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn decoded_user(text: String) -> Result(User, DecodeError) {
+  json.parse(text, user_decoder())
+}
+
+pub fn strict() -> Decoder(User) {
+  user_decoder()
+}
+```
 
 ---
 
@@ -1053,10 +1297,11 @@ Each name repeats what the types and the function already say. The extra words m
 1. **Always use `{verb}_{noun}` pattern** for function names
 2. **Never prefix with module name** - the module provides the namespace. A short conversion of the module's own type is the one exception
 3. **Each prefix has a distinct purpose** - no overlaps allowed
-4. **Use descriptive verbs**: `create`, `get`, `set`, `add`, `remove`, `convert`, `parse`, `format`, `handle`, `route`, `validate`, `start`, `stop`, etc.
+4. **Use descriptive verbs**: `create`, `get`, `find`, `count`, `compare`, `set`, `add`, `remove`, `omit`, `trim`, `apply`, `convert`, `parse`, `format`, `split`, `join`, `handle`, `route`, `validate`, `require`, `start`, `stop`, `delete`, `copy`, etc.
 5. **Use descriptive nouns**: be specific about what is being acted upon
 6. **Exceptions allowed**: 
    - Builder pattern: Simple verbs in fluent APIs when context is clear
    - Factory functions: `create_{noun}` can be shortened to `{noun}` when context makes it unambiguous what's being created
+   - A function named as the value that it gives, such as `json_response` or `user_decoder`, when the four conditions of section 16 hold
 7. **When no prefix fits**: pick a distinct verb, use it consistently, and propose it to Dream
 8. **Consistency**: Follow these patterns consistently across the codebase

@@ -20,11 +20,15 @@ import gleam/http as gleam_http
 import gleam/json
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/order.{Gt}
 import gleam/result
 import gleam/string
 import simplifile
 import snippets/naming_auth
 import snippets/naming_builder
+import snippets/naming_changes_and_guards.{
+  AddTable, Context, RemoveTable, Schema,
+}
 import snippets/naming_checks
 import snippets/naming_conversion
 import snippets/naming_creation
@@ -33,14 +37,18 @@ import snippets/naming_factory
 import snippets/naming_lifecycle
 import snippets/naming_modification
 import snippets/naming_module_namespace
+import snippets/naming_parts
 import snippets/naming_processing
 import snippets/naming_property_no_verb
 import snippets/naming_responses
 import snippets/naming_retrieval
+import snippets/naming_search
 import snippets/naming_serialization
 import snippets/naming_state
+import snippets/naming_storage_changes
 import snippets/naming_user
 import snippets/naming_validation
+import snippets/naming_value_name
 import snippets/naming_variables
 import snippets/naming_variables_abbreviated
 import snippets/naming_variables_good
@@ -53,19 +61,24 @@ pub fn tests() -> TestSuite {
     module_namespace_tests(),
     creation_tests(),
     retrieval_tests(),
+    search_tests(),
     modification_tests(),
+    part_tests(),
     conversion_tests(),
     check_tests(),
     processing_tests(),
     error_tests(),
     auth_tests(),
     validation_tests(),
+    change_and_guard_tests(),
     lifecycle_tests(),
     serialization_tests(),
     state_tests(),
+    storage_change_tests(),
     response_tests(),
     builder_tests(),
     factory_tests(),
+    value_name_tests(),
     variable_tests(),
   ])
 }
@@ -1000,3 +1013,236 @@ fn variable_tests() -> UnitNode {
 /// Asks the operating system for a free TCP port.
 @external(erlang, "port_ffi", "free_port")
 fn free_port() -> Int
+
+fn search_tests() -> UnitNode {
+  let ada =
+    naming_search.User(
+      id: 1,
+      name: "Ada",
+      email: "ada@example.com",
+      active: True,
+    )
+  let bob =
+    naming_search.User(
+      id: 2,
+      name: "Bob",
+      email: "bob@example.com",
+      active: False,
+    )
+  group("searching, counting and comparing", [
+    it("finds the user with an email, and each inactive user", fn() {
+      // Arrange
+      let users = [ada, bob]
+
+      // Act
+      let found = #(
+        naming_search.find_user_by_email(users, "bob@example.com"),
+        naming_search.find_inactive_users(users),
+      )
+
+      // Assert
+      found
+      |> should()
+      |> be_equal(#(Ok(bob), [bob]))
+      |> or_fail_with("the search should give Bob both times")
+    }),
+    it("counts only the active users", fn() {
+      // Arrange
+      let users = [ada, bob, ada]
+
+      // Act
+      let active = naming_search.count_active_users(users)
+
+      // Assert
+      active
+      |> should()
+      |> be_equal(2)
+      |> or_fail_with("two of the three users are active")
+    }),
+    it("orders two users by name", fn() {
+      // Act
+      let order = naming_search.compare_user_names(bob, ada)
+
+      // Assert
+      order
+      |> should()
+      |> be_equal(Gt)
+      |> or_fail_with("Bob comes after Ada")
+    }),
+  ])
+}
+
+fn part_tests() -> UnitNode {
+  group("parts of a value", [
+    it("leaves out the internal headers", fn() {
+      // Arrange
+      let headers = [
+        Header(name: "Content-Type", value: "text/plain"),
+        Header(name: "X-Internal-Trace", value: "abc"),
+      ]
+
+      // Act
+      let public_headers = naming_parts.omit_internal_headers(headers)
+
+      // Assert
+      public_headers
+      |> should()
+      |> be_equal([Header(name: "Content-Type", value: "text/plain")])
+      |> or_fail_with("only the public header should stay")
+    }),
+    it("cuts the slash off the end of a path, but keeps the root", fn() {
+      // Act
+      let paths = #(
+        naming_parts.trim_trailing_slash("/users/"),
+        naming_parts.trim_trailing_slash("/"),
+      )
+
+      // Assert
+      paths
+      |> should()
+      |> be_equal(#("/users", "/"))
+      |> or_fail_with("the root path is a slash on its own")
+    }),
+    it("cuts a path into its segments", fn() {
+      // Act
+      let segments = naming_parts.split_path("/users//7/")
+
+      // Assert
+      segments
+      |> should()
+      |> be_equal(["users", "7"])
+      |> or_fail_with("empty parts are not segments")
+    }),
+    it("puts segments into one path", fn() {
+      // Act
+      let path = naming_parts.join_path(["users", "7"])
+
+      // Assert
+      path
+      |> should()
+      |> be_equal("/users/7")
+      |> or_fail_with("the path should start with a slash")
+    }),
+  ])
+}
+
+fn change_and_guard_tests() -> UnitNode {
+  group("changes and guards", [
+    it("adds and removes tables by a migration", fn() {
+      // Arrange
+      let schema = Schema(tables: ["users", "sessions"])
+
+      // Act
+      let migrated =
+        schema
+        |> naming_changes_and_guards.apply_migration(AddTable(name: "posts"))
+        |> naming_changes_and_guards.apply_migration(RemoveTable(
+          name: "sessions",
+        ))
+
+      // Assert
+      migrated
+      |> should()
+      |> be_equal(Schema(tables: ["posts", "users"]))
+      |> or_fail_with("posts should be added and sessions removed")
+    }),
+    it("answers a signed-in user, and refuses a request with no session", fn() {
+      // Arrange
+      let context =
+        Context(
+          sessions: dict.from_list([
+            #("abc", naming_changes_and_guards.User(id: 1, name: "Ada")),
+          ]),
+        )
+      let anonymous = test_request.create_request(Get, "/profile")
+      let signed_in =
+        request.Request(..anonymous, cookies: [
+          simple_cookie("session", "abc", False),
+        ])
+
+      // Act
+      let answers = #(
+        naming_changes_and_guards.handle_profile(signed_in, context, Nil),
+        naming_changes_and_guards.handle_profile(anonymous, context, Nil),
+      )
+
+      // Assert
+      #(
+        #({ answers.0 }.status, { answers.0 }.body),
+        #({ answers.1 }.status, { answers.1 }.body),
+      )
+      |> should()
+      |> be_equal(#(#(200, Text("Hello, Ada")), #(401, Text("Sign in first"))))
+      |> or_fail_with("only the signed-in request should reach the profile")
+    }),
+  ])
+}
+
+fn storage_change_tests() -> UnitNode {
+  let ada = naming_state.User(id: 1, name: "Ada")
+  group("deleting and copying stored values", [
+    it("deletes a user and an uploaded file", fn() {
+      // Arrange
+      let database = naming_state.Database(users: dict.from_list([#(1, ada)]))
+      let path = "build/naming_snippets_upload.txt"
+      let _ = simplifile.write(to: path, contents: "photo")
+
+      // Act
+      let remaining = naming_storage_changes.delete_user(database, 1)
+      let deleted = naming_storage_changes.delete_upload(path)
+
+      // Assert
+      #(naming_state.load_user(remaining, 1), deleted, simplifile.is_file(path))
+      |> should()
+      |> be_equal(#(Error(Nil), Ok(Nil), Ok(False)))
+      |> or_fail_with("the user and the file should be gone")
+    }),
+    it("copies an upload into the archive and keeps the upload", fn() {
+      // Arrange
+      let path = "build/naming_snippets_copy_upload.txt"
+      let archive_path = "build/naming_snippets_copy_archive.txt"
+      let _ = simplifile.write(to: path, contents: "photo")
+      let _ = simplifile.delete(archive_path)
+
+      // Act
+      let copied =
+        naming_storage_changes.copy_upload_to_archive(path, archive_path)
+
+      // Assert
+      #(copied, simplifile.read(archive_path), simplifile.read(path))
+      |> should()
+      |> be_equal(#(Ok(Nil), Ok("photo"), Ok("photo")))
+      |> or_fail_with("both files should hold the upload")
+    }),
+  ])
+}
+
+fn value_name_tests() -> UnitNode {
+  let text = "{\"id\":1,\"name\":\"Ada\"}"
+  let ada = naming_value_name.User(id: 1, name: "Ada")
+  group("a function named as the value that it gives", [
+    it("reads a user with the decoder that the function gives", fn() {
+      // Act
+      let user = naming_value_name.parse_user(text)
+
+      // Assert
+      user
+      |> should()
+      |> be_equal(Ok(ada))
+      |> or_fail_with("the decoder should read Ada")
+    }),
+    it("reads the same user with the badly named functions", fn() {
+      // Act
+      let users = #(
+        naming_value_name.decoded_user(text),
+        json.parse(text, naming_value_name.strict()),
+      )
+
+      // Assert
+      users
+      |> should()
+      |> be_equal(#(Ok(ada), Ok(ada)))
+      |> or_fail_with("the names are wrong, not the behavior")
+    }),
+  ])
+}
