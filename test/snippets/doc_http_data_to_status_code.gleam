@@ -9,6 +9,6 @@ pub fn not_found_response() -> Response {
   // Returns 404
   let status = error.to_status_code(not_found)
   let error_json =
-    json.object([#("error", json.string(error.message(not_found)))])
+    json.object([#("error", json.string(error.get_error_message(not_found)))])
   response.json_response(status, json.to_string(error_json))
 }

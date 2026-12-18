@@ -49,7 +49,7 @@ fn create_product(
 fn error_to_response(create_error: Error) -> Response {
   json_response(
     error.to_status_code(create_error),
-    error_json(error.message(create_error)),
+    error_json(error.get_error_message(create_error)),
   )
 }
 

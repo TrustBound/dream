@@ -75,11 +75,11 @@ pub type Header {
 ///
 /// pub fn content_type_name() -> String {
 ///   let content_type = Header("Content-Type", "application/json")
-///   header.header_name(content_type)
+///   header.get_header_name(content_type)
 ///   // "Content-Type"
 /// }
 /// ```
-pub fn header_name(header: Header) -> String {
+pub fn get_header_name(header: Header) -> String {
   case header {
     Header(name, _) -> name
   }
@@ -98,11 +98,11 @@ pub fn header_name(header: Header) -> String {
 ///
 /// pub fn content_type_value() -> String {
 ///   let content_type = Header("Content-Type", "application/json")
-///   header.header_value(content_type)
+///   header.get_header_value(content_type)
 ///   // "application/json"
 /// }
 /// ```
-pub fn header_value(header: Header) -> String {
+pub fn get_header_value(header: Header) -> String {
   case header {
     Header(_, value) -> value
   }
@@ -151,8 +151,8 @@ fn find_header(
 ) -> option.Option(String) {
   case headers {
     [] -> option.None
-    [Header(header_name, value), ..rest] -> {
-      let matches = string.lowercase(header_name) == normalized_name
+    [Header(name, value), ..rest] -> {
+      let matches = string.lowercase(name) == normalized_name
       case matches {
         True -> option.Some(value)
         False -> find_header(rest, normalized_name)
@@ -217,7 +217,7 @@ fn filter_headers_recursive(
   case headers {
     [] -> list.reverse(kept_headers)
     [header, ..rest] -> {
-      let header_normalized = string.lowercase(header_name(header))
+      let header_normalized = string.lowercase(get_header_name(header))
       let should_keep = header_normalized != normalized_name
       case should_keep {
         True ->

@@ -329,7 +329,7 @@ fn json_controller(_request: Request, _context, _services) -> Response {
 }
 
 fn echo_body_controller(request: Request, _context, _services) -> Response {
-  case request.body_as_string(request) {
+  case request.get_body_as_string(request) {
     Ok(body) -> text_response(200, body)
     Error(Nil) -> text_response(400, "Request body is not text")
   }

@@ -198,7 +198,7 @@ fn cookie_tests() -> UnitNode {
         "manual_cookie should be secure with max_age 3600 and path /",
       )
     }),
-    it("cookie_name example returns the name", fn() {
+    it("get_cookie_name example returns the name", fn() {
       // Act
       let name = doc_http_data_cookie_name.session_cookie_name()
 
@@ -206,9 +206,9 @@ fn cookie_tests() -> UnitNode {
       name
       |> should()
       |> be_equal("session_id")
-      |> or_fail_with("cookie_name should return session_id")
+      |> or_fail_with("get_cookie_name should return session_id")
     }),
-    it("cookie_value example returns the value", fn() {
+    it("get_cookie_value example returns the value", fn() {
       // Act
       let value = doc_http_data_cookie_value.session_cookie_value()
 
@@ -216,7 +216,7 @@ fn cookie_tests() -> UnitNode {
       value
       |> should()
       |> be_equal("abc123")
-      |> or_fail_with("cookie_value should return abc123")
+      |> or_fail_with("get_cookie_value should return abc123")
     }),
     it("simple_cookie example builds preference cookies", fn() {
       // Act
@@ -315,7 +315,7 @@ fn cookie_tests() -> UnitNode {
       |> be_equal(Some(cookie.simple_cookie("theme", "dark")))
       |> or_fail_with("THEME should find the theme cookie")
     }),
-    it("get_cookie_value example finds theme and not missing", fn() {
+    it("get_cookie_value_by_name example finds theme and not missing", fn() {
       // Act
       let lookups = doc_http_data_get_cookie_value.lookups()
 
@@ -787,7 +787,7 @@ fn params_tests() -> UnitNode {
       )
       |> or_fail_with("task_priority should reject high")
     }),
-    it("field_optional example reads the description", fn() {
+    it("get_optional_field example reads the description", fn() {
       // Arrange
       let form = [#("description", "Weekly")]
 
@@ -800,7 +800,7 @@ fn params_tests() -> UnitNode {
       |> be_equal(Some("Weekly"))
       |> or_fail_with("task_description should be Weekly")
     }),
-    it("field_optional example treats empty as missing", fn() {
+    it("get_optional_field example treats empty as missing", fn() {
       // Arrange
       let form = [#("description", "")]
 
@@ -964,7 +964,7 @@ fn transaction_tests() -> UnitNode {
         "cache_headers should replace Cache-Control and add X-Custom-Header",
       )
     }),
-    it("transaction cookie_name example returns theme", fn() {
+    it("transaction get_cookie_name example returns theme", fn() {
       // Act
       let name = doc_http_data_transaction_cookie_name.theme_cookie_name()
 
@@ -974,7 +974,7 @@ fn transaction_tests() -> UnitNode {
       |> be_equal("theme")
       |> or_fail_with("the cookie name should be theme")
     }),
-    it("transaction cookie_value example returns dark", fn() {
+    it("transaction get_cookie_value example returns dark", fn() {
       // Act
       let value = doc_http_data_transaction_cookie_value.theme_cookie_value()
 
@@ -1024,7 +1024,7 @@ fn transaction_tests() -> UnitNode {
       ))
       |> or_fail_with("the cookie should be secure")
     }),
-    it("transaction header_name example returns Content-Type", fn() {
+    it("transaction get_header_name example returns Content-Type", fn() {
       // Act
       let name = doc_http_data_transaction_header_name.content_type_name()
 
@@ -1034,7 +1034,7 @@ fn transaction_tests() -> UnitNode {
       |> be_equal("Content-Type")
       |> or_fail_with("the header name should be Content-Type")
     }),
-    it("transaction header_value example returns text/html", fn() {
+    it("transaction get_header_value example returns text/html", fn() {
       // Act
       let value = doc_http_data_transaction_header_value.content_type_value()
 
@@ -1099,7 +1099,7 @@ fn transaction_tests() -> UnitNode {
       )
       |> or_fail_with("the session cookie should be found")
     }),
-    it("transaction get_cookie_value example returns dark", fn() {
+    it("transaction get_cookie_value_by_name example returns dark", fn() {
       // Act
       let value = doc_http_data_transaction_get_cookie_value.theme()
 

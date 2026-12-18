@@ -17,6 +17,7 @@ pub fn show(
 
   case result {
     Ok(body) -> text_response(ok, body)
-    Error(err) -> text_response(error.to_status_code(err), error.message(err))
+    Error(err) ->
+      text_response(error.to_status_code(err), error.get_error_message(err))
   }
 }

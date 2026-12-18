@@ -11,7 +11,7 @@
 //// ### Validate a JSON body <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_validation_module.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
-//// import dream/http/request.{type Request, body_as_string}
+//// import dream/http/request.{type Request, get_body_as_string}
 //// import dream/http/response.{type Response}
 //// import dream/http/status
 //// import dream/http/validation.{type ValidationError}
@@ -31,7 +31,7 @@
 //// }
 ////
 //// pub fn create(request: Request, _context, _services) -> Response {
-////   case body_as_string(request) {
+////   case get_body_as_string(request) {
 ////     Ok(body) -> create_from_json(body)
 ////     Error(Nil) ->
 ////       response.json_response(
@@ -93,7 +93,7 @@
 //// - `found`: What type was actually found
 ////
 //// `validate_json` takes text. A request body can also be `Bytes` or a
-//// `Stream`, so read it with `request.body_as_string` first, as the example
+//// `Stream`, so read it with `request.get_body_as_string` first, as the example
 //// does. When one `BadRequest` with the message is enough, use
 //// `params.require_json`: it reads the body, parses it and decodes it in one
 //// call.
@@ -160,7 +160,7 @@ pub type ValidationError {
 /// ### Create a post from JSON <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_validate_json.gleam#L1-L50"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/request.{type Request, body_as_string}
+/// import dream/http/request.{type Request, get_body_as_string}
 /// import dream/http/response.{type Response, json_response}
 /// import dream/http/status.{bad_request, created}
 /// import dream/http/validation.{type ValidationError, validate_json}
@@ -180,7 +180,7 @@ pub type ValidationError {
 /// }
 ///
 /// pub fn create_post(request: Request, _context, _services) -> Response {
-///   case body_as_string(request) {
+///   case get_body_as_string(request) {
 ///     Ok(body) -> create_post_from_json(body)
 ///     Error(Nil) -> json_response(bad_request, not_text_json())
 ///   }

@@ -15,7 +15,7 @@ pub fn new_cookies() -> List(Cookie) {
 
 pub fn session_status(request: Request) -> String {
   // Get cookie from request
-  case cookie.get_cookie_value(request.cookies, "session_id") {
+  case cookie.get_cookie_value_by_name(request.cookies, "session_id") {
     Some(id) -> "Session " <> id
     None -> "No session cookie"
   }

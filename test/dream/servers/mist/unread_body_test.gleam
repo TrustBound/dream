@@ -135,7 +135,7 @@ fn index(_request: Request, _context, _services) -> Response {
 }
 
 fn echo_body(request: Request, _context, _services) -> Response {
-  case request.body_as_string(request) {
+  case request.get_body_as_string(request) {
     Ok(text) -> text_response(200, text)
     Error(Nil) -> text_response(400, "not text")
   }

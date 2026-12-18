@@ -6,7 +6,7 @@ import dream/http.{
   type Request, type Response, bad_request, created, get_header, json_response,
   ok, text_response, unauthorized,
 }
-import dream/http/request.{Get, Post, body_as_string}
+import dream/http/request.{Get, Post, get_body_as_string}
 import dream/router.{type Router, route, router}
 import gleam/json
 import gleam/list
@@ -93,7 +93,7 @@ fn create_post(
   context: AuthContext,
   _services: Services,
 ) -> Response {
-  case context.user, body_as_string(request) {
+  case context.user, get_body_as_string(request) {
     Some(user), Ok(text) ->
       text_response(created, user.email <> " wrote: " <> text)
     Some(_user), Error(Nil) ->

@@ -71,5 +71,5 @@ fn find_task(tasks: List(Task), id: Int) -> Result(Task, Error) {
 }
 
 fn respond_with_error(failure: Error) -> Response {
-  text_response(error.to_status_code(failure), error.message(failure))
+  text_response(error.to_status_code(failure), error.get_error_message(failure))
 }

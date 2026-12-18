@@ -6,6 +6,7 @@
 
 import dream/dream
 import dream/http/cookie.{type Cookie, Cookie}
+import dream/http/error
 import dream/http/header.{Header}
 import dream/http/request.{Delete, Get, Post, Trace}
 import dream/http/response.{Text}
@@ -33,6 +34,7 @@ import snippets/naming_lifecycle
 import snippets/naming_modification
 import snippets/naming_module_namespace
 import snippets/naming_processing
+import snippets/naming_property_no_verb
 import snippets/naming_responses
 import snippets/naming_retrieval
 import snippets/naming_serialization
@@ -43,6 +45,8 @@ import snippets/naming_variables
 import snippets/naming_variables_abbreviated
 import snippets/naming_variables_good
 import snippets/naming_variables_verbose
+import snippets/naming_walk
+import snippets/upgrading_property_readers
 
 pub fn tests() -> TestSuite {
   describe("naming conventions", [
@@ -219,6 +223,89 @@ fn retrieval_tests() -> UnitNode {
       |> should()
       |> be_equal(["dark", "text/html"])
       |> or_fail_with("list_values should read both values")
+    }),
+    it("tells a cookie's own value from the value of a named cookie", fn() {
+      // Arrange
+      let theme = simple_cookie("theme", "dark", False)
+      let cookies = [theme, simple_cookie("session", "abc123", False)]
+
+      // Act
+      let result = naming_retrieval.read_session(theme, cookies)
+
+      // Assert
+      result
+      |> should()
+      |> be_equal(#("dark", Some("abc123")))
+      |> or_fail_with("read_session should read both values")
+    }),
+    it("reads the same name and value without a verb", fn() {
+      // Act
+      let result = #(
+        naming_property_no_verb.cookie_name(simple_cookie(
+          "theme",
+          "dark",
+          False,
+        )),
+        naming_property_no_verb.header_value(Header("Accept", "text/html")),
+      )
+
+      // Assert
+      result
+      |> should()
+      |> be_equal(#("theme", "text/html"))
+      |> or_fail_with("the counterexample reads the same parts")
+    }),
+    it("reads the parts that Dream 2 read with the old names", fn() {
+      // Arrange
+      let cookies = [simple_cookie("theme", "dark", False)]
+      let header = Header("Accept", "text/html")
+      let form = [#("note", "first")]
+
+      // Act
+      let result =
+        upgrading_property_readers.read_parts(
+          cookies,
+          header,
+          form,
+          error.BadRequest("no id"),
+        )
+
+      // Assert
+      result
+      |> should()
+      |> be_equal(upgrading_property_readers.Parts(
+        theme: Some("dark"),
+        header_name: "Accept",
+        header_value: "text/html",
+        note: Some("first"),
+        message: "no id",
+      ))
+      |> or_fail_with("read_parts should read every part")
+    }),
+    it("visits every file of a folder and of its subfolders", fn() {
+      // Arrange
+      let folder =
+        naming_walk.Folder(name: "docs", files: ["index.md"], folders: [
+          naming_walk.Folder(name: "guides", files: ["a.md", "b.md"], folders: [
+            naming_walk.Folder(name: "old", files: ["c.md"], folders: []),
+          ]),
+        ])
+
+      // Act
+      let result = #(
+        naming_walk.walk_folder(folder),
+        naming_walk.get_folder(folder),
+      )
+
+      // Assert
+      result
+      |> should()
+      |> be_equal(
+        #(["index.md", "a.md", "b.md", "c.md"], [
+          "index.md", "a.md", "b.md", "c.md",
+        ]),
+      )
+      |> or_fail_with("both functions reach every level")
     }),
   ])
 }

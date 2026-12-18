@@ -1,7 +1,8 @@
 //// Tests for dream/http/cookie module.
 
 import dream/http/cookie.{
-  cookie_name, cookie_value, get_cookie_value, secure_cookie, simple_cookie,
+  get_cookie_name, get_cookie_value, get_cookie_value_by_name, secure_cookie,
+  simple_cookie,
 }
 import dream_test/matchers.{be_equal, be_some, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -20,7 +21,7 @@ pub fn tests() -> TestSuite {
 
         // Assert
         cookie
-        |> cookie_name()
+        |> get_cookie_name()
         |> should()
         |> be_equal(name)
         |> or_fail_with("Cookie name should be 'theme'")
@@ -35,7 +36,7 @@ pub fn tests() -> TestSuite {
 
         // Assert
         cookie
-        |> cookie_value()
+        |> get_cookie_value()
         |> should()
         |> be_equal(value)
         |> or_fail_with("Cookie value should be 'dark'")
@@ -47,7 +48,7 @@ pub fn tests() -> TestSuite {
         let cookie = secure_cookie("session", "token123")
 
         // Act
-        let result = get_cookie_value([cookie], "session")
+        let result = get_cookie_value_by_name([cookie], "session")
 
         // Assert
         result

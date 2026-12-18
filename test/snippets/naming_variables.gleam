@@ -6,7 +6,7 @@
 //// too long.
 
 import dream/http.{type Response}
-import dream/http/error.{type Error, NotFound, message, to_status_code}
+import dream/http/error.{type Error, NotFound, get_error_message, to_status_code}
 import gleam/list
 import gleam/result
 
@@ -26,6 +26,7 @@ pub fn find_user(users: List(User), id: Int) -> Result(User, Error) {
 pub fn respond_with_user(user_result: Result(User, Error)) -> Response {
   case user_result {
     Ok(user) -> http.text_response(http.ok, user.name)
-    Error(error) -> http.text_response(to_status_code(error), message(error))
+    Error(error) ->
+      http.text_response(to_status_code(error), get_error_message(error))
   }
 }

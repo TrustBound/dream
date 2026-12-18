@@ -11,7 +11,7 @@
 
 import dream/http/error.{type Error, BadRequest}
 import dream/http/request.{
-  type Request, body_as_string, get_int_param, get_string_param,
+  type Request, get_body_as_string, get_int_param, get_string_param,
 }
 import dream/http/validation.{type ValidationError}
 import gleam/dynamic/decode
@@ -172,7 +172,7 @@ pub fn require_json(
 }
 
 fn require_text_body(request: Request) -> Result(String, Error) {
-  body_as_string(request)
+  get_body_as_string(request)
   |> result.replace_error(BadRequest("Request body is not text"))
 }
 
@@ -282,11 +282,11 @@ fn result_string_to_error(result: Result(a, String)) -> Result(a, Error) {
 /// import gleam/option.{type Option}
 ///
 /// pub fn task_description(form: List(#(String, String))) -> Option(String) {
-///   let description = params.field_optional(form, "description")
+///   let description = params.get_optional_field(form, "description")
 ///   description
 /// }
 /// ```
-pub fn field_optional(
+pub fn get_optional_field(
   form: List(#(String, String)),
   name: String,
 ) -> Option(String) {

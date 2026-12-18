@@ -10,7 +10,7 @@
 //// that the server implementations build upon.
 
 import dream/http/cookie.{type Cookie, simple_cookie}
-import dream/http/header.{type Header, header_name, header_value}
+import dream/http/header.{type Header, get_header_name, get_header_value}
 import dream/http/request.{type Request, set_params}
 import dream/http/response.{type Response}
 import dream/internal/built_in_answer
@@ -625,7 +625,7 @@ pub fn parse_cookies_from_headers(headers: List(Header)) -> List(Cookie) {
 
   case cookie_header {
     Ok(header) -> {
-      let cookie_string = header_value(header)
+      let cookie_string = get_header_value(header)
       parse_cookie_string(cookie_string)
     }
     Error(_) -> []
@@ -633,7 +633,7 @@ pub fn parse_cookies_from_headers(headers: List(Header)) -> List(Cookie) {
 }
 
 fn is_cookie_header(header: Header) -> Bool {
-  string.lowercase(header_name(header)) == "cookie"
+  string.lowercase(get_header_name(header)) == "cookie"
 }
 
 /// Parse a cookie header string into a list of cookies

@@ -474,7 +474,7 @@ fn forecast(
     Ok("broken") -> text_response(500, "The database is down")
     Ok("slow") -> answer_when_released(services.slow_requests)
     Ok(city) -> unknown_city(city)
-    Error(problem) -> text_response(400, error.message(problem))
+    Error(problem) -> text_response(400, error.get_error_message(problem))
   }
 }
 ```

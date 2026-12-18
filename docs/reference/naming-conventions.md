@@ -35,6 +35,10 @@ pub fn show_user_with_module_prefix(id: Int) -> Result(User, Nil) {
 
 `user.user_find(id)` says "user" two times. The module name already says it, so the name `find` is enough.
 
+**One exception:** a short conversion (`{from}_to_{to}`) can start with the module name when its first argument is the module's own type. `vector_to_list(vector)` in `vector.gleam` is correct.
+
+A private function can repeat the module name, because no other module sees it. It still starts with a verb.
+
 ## Prefix Categories
 
 ### 1. Creation & Construction
@@ -88,9 +92,11 @@ pub fn build_cookie(builder: CookieBuilder) -> Cookie {
 ### 2. Retrieval
 
 #### `get_{noun}`
-**Purpose:** Retrieves a value from a collection by identifier/key.
+**Purpose:** Gets a part out of a value: an item from a collection, or a property of one item.
 
-**Use when:** Looking up items in lists, maps, or other collections using a name, key, or identifier.
+**Use when:**
+- Looking up an item in a list, map or other collection by a name, key or identifier.
+- Reading one property of a single item, such as a name, a path or a count. The noun names the item and the property.
 
 ##### Getting a header, a cookie and a query parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_retrieval.gleam#L18-L20"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -100,55 +106,67 @@ pub fn build_cookie(builder: CookieBuilder) -> Cookie {
   let page = http.get_query_param(request.query, "page")
 ```
 
-**Do NOT use when:** Extracting a property from a single item (use `{noun}_name` or `{noun}_value` instead).
-
-#### `{noun}_name`
-**Purpose:** Gets the name property of a single item.
-
-**Use when:** Extracting the name field from a single record/type instance.
-
-##### Reading the name of a cookie and a header <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_retrieval.gleam#L25-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Reading the name and the value of a cookie and a header <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_retrieval.gleam#L25-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-  let cookie_name = http.cookie_name(cookie)
-  let header_name = http.header_name(header)
+  let cookie_name = http.get_cookie_name(cookie)
+  let header_name = http.get_header_name(header)
+  [cookie_name, header_name]
+}
+
+pub fn list_values(cookie: Cookie, header: Header) -> List(String) {
+  let cookie_value = http.get_cookie_value(cookie)
+  let header_value = http.get_header_value(header)
 ```
-
-**Do NOT use when:** Searching for an item in a collection (use `get_{noun}` instead).
-
-#### `{noun}_value`
-**Purpose:** Gets the value property of a single item.
-
-**Use when:** Extracting the value field from a single record/type instance.
-
-##### Reading the value of a cookie and a header <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_retrieval.gleam#L31-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-
-```gleam
-  let cookie_value = http.cookie_value(cookie)
-  let header_value = http.header_value(header)
-```
-
-**Do NOT use when:** Searching for an item in a collection (use `get_{noun}` instead).
-
----
-
-#### `{noun}_{property}`
-**Purpose:** Gets any other property of a single item, when the property is not its name or its value.
-
-**Use when:** Extracting one field from a single record/type instance, such as a path, a line, a state or a count. The noun is the thing the property belongs to; the property is what is read.
 
 ##### Reading a property of an error <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_property.gleam#L11-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-  let constraint = constraint_name(error)
-  let state = sql_state(error)
-  let path = migration_path(migrate_error)
-  let line = line_number(migrate_error)
+  let constraint = get_constraint_name(error)
+  let state = get_sql_state(error)
+  let path = get_migration_path(migrate_error)
+  let line = get_line_number(migrate_error)
 ```
 
-**Do NOT use when:**
-- Searching for an item in a collection (use `get_{noun}` instead).
-- The noun would repeat the module name (`error.error_path`); name the thing the property belongs to instead.
+When a lookup and a property would have the same name, the lookup says what it searches by:
+
+##### The value of one cookie, and the value of the cookie named session <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_retrieval.gleam#L40-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+  let value = http.get_cookie_value(cookie)
+  let session = http.get_cookie_value_by_name(cookies, "session")
+```
+
+❌ **Bad:** a property name with no verb.
+
+##### Property readers with no verb <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_property_no_verb.gleam#L6-L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn cookie_name(cookie: Cookie) -> String {
+  http.get_cookie_name(cookie)
+}
+
+pub fn header_value(header: Header) -> String {
+  http.get_header_value(header)
+}
+```
+
+**Do NOT use when:** Reading from storage, such as a file or a database (use `load_{noun}` instead).
+
+#### `walk_{noun}`
+**Purpose:** Visits every part of a nested value or a folder, at every level.
+
+**Use when:** The function must reach each level, such as the files in a folder and in its subfolders, or each node of a tree.
+
+##### Visiting every file of a folder and its subfolders <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_walk.gleam#L11-L13"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn walk_folder(folder: Folder) -> List(String) {
+  list.append(folder.files, list.flat_map(folder.folders, walk_folder))
+}
+```
+
+**Do NOT use when:** Getting one known part of a value (use `get_{noun}` instead).
 
 ---
 
@@ -345,7 +363,7 @@ pub fn has_cookie(cookies: List(Cookie), name: String) -> Bool {
 
 **Use when:** Implementing request handlers, middleware, or response processors that contain logic.
 
-##### Handling a request, an error and authentication <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_processing.gleam#L16-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Handling a request, an error and authentication <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_processing.gleam#L18-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn handle_request(request: Request) -> Response {
@@ -356,7 +374,7 @@ pub fn handle_request(request: Request) -> Response {
 }
 
 pub fn handle_error(error: Error) -> Response {
-  http.text_response(to_status_code(error), message(error))
+  http.text_response(to_status_code(error), get_error_message(error))
 }
 
 pub fn handle_authentication(request: Request) -> Result(Request, Error) {
@@ -374,7 +392,7 @@ pub fn handle_authentication(request: Request) -> Result(Request, Error) {
 
 **Use when:** Finding and dispatching requests to handlers based on path, method, or other criteria.
 
-##### Routing a request to its controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_processing.gleam#L34-L39"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Routing a request to its controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_processing.gleam#L36-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn respond(request: Request) -> Response {
@@ -392,7 +410,7 @@ pub fn respond(request: Request) -> Response {
 
 **Use when:** Testing if a value matches a pattern, path template, or condition.
 
-##### Matching a method and a path <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_processing.gleam#L41-L55"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Matching a method and a path <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_processing.gleam#L43-L57"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn match_method(allowed: List(Method), method: Method) -> Bool {
@@ -917,6 +935,50 @@ pub fn database(url: String) -> Result(Database, String) {
 
 ---
 
+## When No Prefix Fits
+
+Pick a new verb, use it now, and propose it to Dream. Do not force a listed prefix onto a job that it does not have, and do not stop the work to wait for an answer.
+
+1. **Make sure that nothing fits.** Say in one sentence what the function does. Compare that sentence with the purpose of each prefix on this page.
+2. **Look for a verb in use.** Search the other `dream_*` packages and the open pull requests of Dream. If one of them already has a verb for this job, use that verb.
+3. **Pick a verb.** Use a plain, exact word whose job is clearly different from the job of every listed prefix. Words such as `process`, `do` and `manage` say nothing, so they are not allowed.
+4. **Use it the same way everywhere.** Until Dream decides, every function in the package that does this job has this verb, and the verb does no other job.
+5. **Open a pull request to Dream** that adds the prefix to this page. Give its purpose, when to use it, examples, and when not to use it. For work in the Dream repo itself, add the entry in the pull request that first uses the prefix.
+6. **Follow the outcome:**
+
+| Outcome | When | What you do |
+| --- | --- | --- |
+| Adopted | The prefix has a new, clear job | Nothing. The names are already correct |
+| Changed, then adopted | Dream wants a different word or a different limit | Rename to match, everywhere in one change |
+| Rejected | A listed prefix already does this job | Rename to that prefix, everywhere in one change |
+
+**Releasing before Dream decides.** An open proposal does not block a release.
+
+- **Only private functions use the new prefix:** release. A later rename changes nothing for users.
+- **A public function uses it:** wait for the answer if you can. If you cannot wait, release. If Dream then picks a different word, the rename is a breaking change, so it needs a major version.
+
+**For maintainers:** reject a new prefix only when a listed prefix already does the job, and name that prefix in the answer. If no listed prefix does the job, adopt the proposal, or change it and then adopt it.
+
+**Example:** `walk_{noun}` became a listed prefix this way. A function visited every file in a folder and in the folders below it, and no listed prefix meant "visit each one".
+
+### ❌ Bad: `get_` does not say that the function goes through the whole tree <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_walk.gleam#L15-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn get_folder(folder: Folder) -> List(String) {
+  walk_folder(folder)
+}
+```
+
+### ✅ Good: a new verb with one clear job, proposed to Dream and then adopted <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_walk.gleam#L11-L13"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn walk_folder(folder: Folder) -> List(String) {
+  list.append(folder.files, list.flat_map(folder.folders, walk_folder))
+}
+```
+
+---
+
 ## Variable and Parameter Naming
 
 Variables and parameters must use full, descriptive names without abbreviations, but should remain concise. Context provides meaning - don't encode everything in the variable name.
@@ -989,11 +1051,12 @@ Each name repeats what the types and the function already say. The extra words m
 ## Summary
 
 1. **Always use `{verb}_{noun}` pattern** for function names
-2. **Never prefix with module name** - the module provides the namespace
+2. **Never prefix with module name** - the module provides the namespace. A short conversion of the module's own type is the one exception
 3. **Each prefix has a distinct purpose** - no overlaps allowed
 4. **Use descriptive verbs**: `create`, `get`, `set`, `add`, `remove`, `convert`, `parse`, `format`, `handle`, `route`, `validate`, `start`, `stop`, etc.
 5. **Use descriptive nouns**: be specific about what is being acted upon
 6. **Exceptions allowed**: 
    - Builder pattern: Simple verbs in fluent APIs when context is clear
    - Factory functions: `create_{noun}` can be shortened to `{noun}` when context makes it unambiguous what's being created
-7. **Consistency**: Follow these patterns consistently across the codebase
+7. **When no prefix fits**: pick a distinct verb, use it consistently, and propose it to Dream
+8. **Consistency**: Follow these patterns consistently across the codebase

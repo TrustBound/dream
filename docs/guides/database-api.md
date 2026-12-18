@@ -1218,7 +1218,7 @@ pub fn create_and_add_to_task(
 
 The controller is thin:
 
-- It reads the task ID and the tag name with `require_int`, `require_form` and `require_field`. Each one returns a `Result`. For a form field that can be missing, use `field_optional`, which returns an `Option`.
+- It reads the task ID and the tag name with `require_int`, `require_form` and `require_field`. Each one returns a `Result`. For a form field that can be missing, use `get_optional_field`, which returns an `Option`.
 - It calls the operation, which returns `dream.Error` on failure.
 - It sends every error to `response_helpers.handle_error`.
 - It builds the response.
@@ -1331,7 +1331,7 @@ readable.
 All errors from the parameters and from the operation (which returns
 `Result(_, Error)`) flow into the final `case result`.
 `respond_with_error` turns each one into an HTTP response with
-`error.to_status_code` and `error.message`.
+`error.to_status_code` and `error.get_error_message`.
 
 The important shift is:
 

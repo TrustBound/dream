@@ -42,12 +42,14 @@
 ////
 //// ## Converting to Responses
 ////
-//// Use `to_status_code()` and `message()` to convert errors to HTTP responses:
+//// Use `to_status_code()` and `get_error_message()` to convert errors to HTTP responses:
 ////
 //// ### Convert an error to a response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_error_response.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
-//// import dream/http/error.{type Error, message, to_status_code}
+//// //// Example for the module doc of `dream/http/error`: errors to responses.
+////
+//// import dream/http/error.{type Error, get_error_message, to_status_code}
 //// import dream/http/response.{type Response, json_response}
 //// import gleam/json
 ////
@@ -64,7 +66,8 @@
 //// }
 ////
 //// fn create_error_response(error: Error) -> Response {
-////   let error_json = json.object([#("error", json.string(message(error)))])
+////   let error_json =
+////     json.object([#("error", json.string(get_error_message(error)))])
 ////   json_response(to_status_code(error), json.to_string(error_json))
 //// }
 //// ```
@@ -298,7 +301,7 @@ pub type Error {
 ///   // Returns 404
 ///   let status = error.to_status_code(not_found)
 ///   let error_json =
-///     json.object([#("error", json.string(error.message(not_found)))])
+///     json.object([#("error", json.string(error.get_error_message(not_found)))])
 ///   response.json_response(status, json.to_string(error_json))
 /// }
 /// ```
@@ -330,7 +333,7 @@ pub fn to_status_code(error: Error) -> Int {
 /// pub fn bad_request_json() -> json.Json {
 ///   let bad_request = BadRequest("Invalid email format")
 ///   // Returns "Invalid email format"
-///   let error_message = error.message(bad_request)
+///   let error_message = error.get_error_message(bad_request)
 ///
 ///   // Build JSON error response
 ///   json.object([
@@ -339,7 +342,7 @@ pub fn to_status_code(error: Error) -> Int {
 ///   ])
 /// }
 /// ```
-pub fn message(error: Error) -> String {
+pub fn get_error_message(error: Error) -> String {
   case error {
     BadRequest(message) -> message
     Unauthorized(message) -> message

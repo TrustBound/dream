@@ -75,5 +75,5 @@ fn task_ids_to_json(tasks: List(Task)) -> String {
 }
 
 fn respond_with_error(failure: Error) -> Response {
-  text_response(error.to_status_code(failure), error.message(failure))
+  text_response(error.to_status_code(failure), error.get_error_message(failure))
 }
