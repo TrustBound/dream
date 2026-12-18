@@ -1,19 +1,19 @@
-//// Doc comment example: dream/servers/mist/server.new, with context and
+//// Doc comment example: dream/servers/mist/new, with context and
 //// services.
 
 import dream/http.{ok, text_response}
 import dream/http/request.{Get}
-import dream/router.{type Router, route, router}
-import dream/servers/mist/server
+import dream/router.{type Router, route}
+import dream/servers/mist/server.{context, listen, router, server, services}
 import gleam/option.{None}
 
 pub fn main() {
   let assert Ok(Nil) =
-    server.new()
-    |> server.context(MyContext(request_id: "", user: None))
-    |> server.services(my_services())
-    |> server.router(my_router())
-    |> server.listen(3000)
+    server()
+    |> context(MyContext(request_id: "", user: None))
+    |> services(my_services())
+    |> router(my_router())
+    |> listen(3000)
 }
 
 pub type MyContext {
@@ -29,7 +29,7 @@ pub fn my_services() -> Services {
 }
 
 pub fn my_router() -> Router(MyContext, Services) {
-  router()
+  router.router()
   |> route(method: Get, path: "/", controller: index, middleware: [])
 }
 

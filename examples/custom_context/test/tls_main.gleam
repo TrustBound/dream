@@ -4,7 +4,9 @@
 //// Custom context example - demonstrating authentication and authorization
 
 import context as app_context
-import dream/servers/mist/server.{bind, context, listen, router, services, tls} as dream
+import dream/servers/mist/server.{
+  bind, context, listen, router, server, services, tls,
+}
 import gleam/io
 import gleam/option
 import router as app_router
@@ -16,7 +18,7 @@ pub fn main() {
 
   // Start the server
   let assert Ok(Nil) =
-    dream.new()
+    server()
     |> context(app_context.AuthContext(request_id: "", user: option.None))
     |> services(app_services)
     |> router(app_router.create_router())

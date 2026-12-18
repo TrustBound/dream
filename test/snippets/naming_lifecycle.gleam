@@ -6,7 +6,9 @@
 import dream/http.{ok, text_response}
 import dream/http/request.{Get}
 import dream/router
-import dream/servers/mist/server
+import dream/servers/mist/server.{
+  type ServerHandle, listen_with_handle, router, server, stop,
+}
 import gleam/result
 
 pub type DatabaseConfig {
@@ -22,13 +24,13 @@ pub type Services {
 }
 
 pub fn start_server(port: Int) {
-  server.new()
-  |> server.router(app_router())
-  |> server.listen_with_handle(port)
+  server()
+  |> router(app_router())
+  |> listen_with_handle(port)
 }
 
-pub fn stop_server(handle: server.ServerHandle) -> Nil {
-  server.stop(handle)
+pub fn stop_server(handle: ServerHandle) -> Nil {
+  stop(handle)
 }
 
 pub fn init_database(config: DatabaseConfig) -> Result(Database, String) {

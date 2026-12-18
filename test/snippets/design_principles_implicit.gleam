@@ -5,8 +5,8 @@
 
 import dream/http.{type Request, type Response, ok, text_response}
 import dream/http/request.{Get}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{bind, listen, router, server, services}
 
 pub type Services {
   Services(database_url: String)
@@ -19,17 +19,17 @@ pub fn main() {
 pub fn start() {
   let assert Ok(Nil) =
     configure_server()
-    |> server.listen(8080)
+    |> listen(8080)
 }
 
 pub fn configure_server() {
-  server.new()
-  |> server.services(Services(database_url: "postgres://localhost/app"))
-  |> server.router(
-    router()
+  server()
+  |> services(Services(database_url: "postgres://localhost/app"))
+  |> router(
+    router.router()
     |> route(method: Get, path: "/", controller: show_home, middleware: []),
   )
-  |> server.bind("0.0.0.0")
+  |> bind("0.0.0.0")
 }
 
 fn show_home(_request: Request, _context, _services: Services) -> Response {

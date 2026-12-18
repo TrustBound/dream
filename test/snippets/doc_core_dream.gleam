@@ -10,8 +10,10 @@ import dream/http/header.{Header}
 import dream/http/request.{type Request, Get}
 import dream/http/response.{type Response, text_response}
 import dream/http/status
-import dream/router.{type EmptyServices, type Router, route, router}
-import dream/servers/mist/server
+import dream/router.{type EmptyServices, type Router, route}
+import dream/servers/mist/server.{
+  bind, context, max_body_size, router, server, services,
+}
 import gleam/option.{type Option, None, Some}
 import mist.{type Connection, type ResponseData}
 
@@ -28,7 +30,7 @@ fn home(_request, _context, _services) {
 }
 
 pub fn my_router() {
-  router()
+  router.router()
   |> route(method: Get, path: "/", controller: home, middleware: [])
 }
 
@@ -44,31 +46,31 @@ pub fn raw_server(app) -> mist.Builder(Connection, ResponseData) {
 }
 
 pub fn configured_router() -> Router(EmptyContext, EmptyServices) {
-  let app = server.new() |> server.router(my_router())
-  // Returns the router; before router(), get_router returns NoRouter
+  let app = server() |> router(my_router())
+  // Returns the router; before router.router(), get_router returns NoRouter
   dream.get_router(app)
 }
 
 pub fn configured_context() -> MyContext {
-  let app = server.new() |> server.context(MyContext(user: None))
+  let app = server() |> context(MyContext(user: None))
   let context = dream.get_context(app)
   context
 }
 
 pub fn configured_services() -> MyServices {
-  let app = server.new() |> server.services(my_services())
+  let app = server() |> services(my_services())
   // Returns my_services(); without services(), it returns EmptyServices
   dream.get_services(app)
 }
 
 pub fn configured_max_body_size() -> Int {
-  let app = server.new() |> server.max_body_size(5_000_000)
+  let app = server() |> max_body_size(5_000_000)
   dream.get_max_body_size(app)
   // Returns 5_000_000
 }
 
 pub fn bind_status() -> String {
-  let app = server.new() |> server.bind("0.0.0.0")
+  let app = server() |> bind("0.0.0.0")
   case dream.get_bind_interface(app) {
     Some(interface) -> "Will bind to " <> interface
     None -> "Will use the default interface"

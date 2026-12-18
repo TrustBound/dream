@@ -10,9 +10,9 @@ import dream/http/cookie.{simple_cookie}
 import dream/http/header.{type Header, Header}
 import dream/http/request.{type Method, type Request, Delete, Get, Post, Request}
 import dream/http/response.{type Response, text_response}
-import dream/router.{find_route, router}
+import dream/router.{find_route}
 import dream/router/trie.{ExtensionPattern, Literal, Match, MultiWildcard, Param}
-import dream/servers/mist/server
+import dream/servers/mist/server.{context, router, server}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
@@ -151,7 +151,7 @@ fn dream_module_tests() -> UnitNode {
     }),
     it("get_server example returns the Mist builder of the app", fn() {
       // Arrange
-      let app = server.new()
+      let app = server()
 
       // Act
       let mist_server = doc_core_dream.raw_server(app)
@@ -358,7 +358,7 @@ fn context_module_tests() -> UnitNode {
   group("dream/context", [
     it("default context is EmptyContext", fn() {
       // Arrange
-      let app = server.new() |> server.router(router())
+      let app = server() |> router(router.router())
 
       // Act
       let context = dream.get_context(app)
@@ -371,7 +371,7 @@ fn context_module_tests() -> UnitNode {
     }),
     it("explicit EmptyContext is kept", fn() {
       // Arrange
-      let app = server.new() |> server.context(EmptyContext)
+      let app = server() |> context(EmptyContext)
 
       // Act
       let context = dream.get_context(app)
@@ -384,7 +384,7 @@ fn context_module_tests() -> UnitNode {
     }),
     it("AppContext is kept", fn() {
       // Arrange
-      let app = server.new() |> server.context(AppContext(request_id: ""))
+      let app = server() |> context(AppContext(request_id: ""))
 
       // Act
       let context = dream.get_context(app)
@@ -398,8 +398,8 @@ fn context_module_tests() -> UnitNode {
     it("custom context starts with an empty session", fn() {
       // Arrange
       let app =
-        server.new()
-        |> server.context(
+        server()
+        |> context(
           doc_core_context_custom.MyContext(
             request_id: "",
             user: None,
@@ -557,7 +557,7 @@ fn router_module_tests() -> UnitNode {
     }),
     it("route example wildcard captures the asset path", fn() {
       // Arrange
-      let app_router = doc_core_router.add_routes(router())
+      let app_router = doc_core_router.add_routes(router.router())
 
       // Act
       let response = send(app_router, Get, "/assets/css/app.css")
@@ -571,7 +571,7 @@ fn router_module_tests() -> UnitNode {
     }),
     it("stream_route example makes a streaming route", fn() {
       // Arrange
-      let app_router = doc_core_router.add_upload_routes(router())
+      let app_router = doc_core_router.add_upload_routes(router.router())
       let request = test_request.create_request(Post, "/upload")
 
       // Act
@@ -590,7 +590,7 @@ fn router_module_tests() -> UnitNode {
       let request = test_request.create_request(Get, "/users/123")
 
       // Act
-      let params = doc_core_router.find_user_params(router(), request)
+      let params = doc_core_router.find_user_params(router.router(), request)
 
       // Assert
       params
@@ -598,7 +598,7 @@ fn router_module_tests() -> UnitNode {
       |> be_equal([#("id", "123")])
       |> or_fail_with("params should be [#(\"id\", \"123\")]")
     }),
-    it("allowed_methods example gives the methods of the path", fn() {
+    it("get_allowed_methods example gives the methods of the path", fn() {
       // Arrange
       let request = test_request.create_request(Post, "/items/7")
 
@@ -611,7 +611,7 @@ fn router_module_tests() -> UnitNode {
       |> be_equal([Delete, Get])
       |> or_fail_with("POST /items/7 should give [Delete, Get]")
     }),
-    it("allowed_methods example gives no methods for an unknown path", fn() {
+    it("get_allowed_methods example gives no methods for an unknown path", fn() {
       // Arrange
       let request = test_request.create_request(Post, "/users")
 

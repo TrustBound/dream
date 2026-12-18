@@ -3,7 +3,7 @@
 //// certificate that `integration/run-scenarios.sh` writes.
 
 import clock.{SystemClock}
-import dream/servers/mist/server.{bind, listen, router, services, tls} as dream
+import dream/servers/mist/server.{bind, listen, router, server, services, tls}
 import gleam/io
 import router.{create_router}
 import services.{type Services, start_services}
@@ -24,7 +24,7 @@ pub fn main() -> Nil {
 
 fn start_server(app_services: Services) -> Nil {
   let assert Ok(Nil) =
-    dream.new()
+    server()
     |> services(app_services)
     |> router(create_router())
     |> bind("localhost")

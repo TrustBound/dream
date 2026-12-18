@@ -4,8 +4,8 @@ import dream/dream
 import dream/http/header.{Header}
 import dream/http/request.{type Request, Get, Post, Put, Request}
 import dream/http/response.{type Response, Bytes, Stream, Text}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{bind, listen_with_handle, router, server, stop}
 import dream/servers/mist/sse
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -257,7 +257,7 @@ fn signatures_tests() -> UnitNode {
       // Arrange
       let app_router =
         streaming_api_signatures.stream_route(
-          router(),
+          router.router(),
           Post,
           "/upload",
           streaming_api_routing.upload,
@@ -282,7 +282,7 @@ fn signatures_tests() -> UnitNode {
       // Arrange
       let app_router =
         streaming_api_signatures.route(
-          router(),
+          router.router(),
           Get,
           "/report",
           streaming_api_routing.replace_file,
@@ -302,7 +302,7 @@ fn signatures_tests() -> UnitNode {
     }),
     it("max_body_size sets the limit", fn() {
       // Act
-      let app = streaming_api_signatures.max_body_size(server.new(), 5000)
+      let app = streaming_api_signatures.max_body_size(server(), 5000)
 
       // Assert
       dream.get_max_body_size(app)
@@ -652,7 +652,7 @@ fn sse_tests() -> UnitNode {
     it("handle_events sends two tick events", fn() {
       // Arrange
       let app_router =
-        router()
+        router.router()
         |> route(
           method: Get,
           path: "/events",
@@ -714,10 +714,10 @@ fn echo_request_stream(request: Request, _context, _services) -> Response {
 /// holds two complete events.
 fn request_events(app_router, port: Int) -> Result(String, String) {
   let started =
-    server.new()
-    |> server.router(app_router)
-    |> server.bind("127.0.0.1")
-    |> server.listen_with_handle(port)
+    server()
+    |> router(app_router)
+    |> bind("127.0.0.1")
+    |> listen_with_handle(port)
   case started {
     Ok(handle) -> {
       let body =
@@ -727,7 +727,7 @@ fn request_events(app_router, port: Int) -> Result(String, String) {
           2,
           2000,
         )
-      server.stop(handle)
+      stop(handle)
       body
     }
     Error(_start_error) -> Error("server did not start")

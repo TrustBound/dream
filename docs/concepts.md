@@ -131,12 +131,12 @@ pub fn initialize_services() -> Services {
 
 Then give it to the server in `main`:
 
-### Passing services to the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/main.gleam#L15-L23"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Passing services to the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/main.gleam#L17-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn main() {
   let assert Ok(Nil) =
-    dream.new()
+    server()
     |> context(db_context.context)
     |> services(initialize_services())
     |> router(create_router())
@@ -176,7 +176,7 @@ pub type EmptyContext {
 }
 ```
 
-This is the default when you call `server.new()`. For apps that need request tracking, Dream also provides `AppContext`:
+This is the default when you call `server()`. For apps that need request tracking, Dream also provides `AppContext`:
 
 ### AppContext <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/context.gleam#L152-L154"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 

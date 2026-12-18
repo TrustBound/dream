@@ -92,7 +92,7 @@ fn processes_output() -> String {
   let arrivals = process.new_subject()
   let port = free_port()
   let assert Ok(handle) =
-    server.new()
+    server.server()
     |> server.services(beam_guide_processes.Services(arrivals: arrivals))
     |> server.router(beam_guide_processes.app_router())
     |> server.listen_with_handle(port)
@@ -590,7 +590,7 @@ fn process_dictionary_output() -> String {
   let services =
     beam_guide_process_dictionary.Services(visits: beam_guide_cache.new_table())
   let assert Ok(handle) =
-    server.new()
+    server.server()
     |> server.services(services)
     |> server.router(beam_guide_process_dictionary.app_router())
     |> server.listen_with_handle(port)

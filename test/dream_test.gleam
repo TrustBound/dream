@@ -51,6 +51,7 @@ import guides_sse_websockets_rest_snippets_test
 import learning_snippets_test
 import module_snippets_test
 import naming_snippets_test
+import reference_rules_snippets_test
 import reference_snippets_test
 import security_snippets_test
 import snippets/streaming_api_test
@@ -102,6 +103,7 @@ pub fn main() {
     doc_server_snippets_test.tests(),
     doc_core_snippets_test.tests(),
     naming_snippets_test.tests(),
+    reference_rules_snippets_test.tests(),
     reference_snippets_test.tests(),
     security_snippets_test.tests(),
     streaming_api_test.tests(),

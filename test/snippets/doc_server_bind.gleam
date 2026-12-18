@@ -1,18 +1,18 @@
-//// Doc comment example: dream/servers/mist/server.bind
+//// Doc comment example: dream/servers/mist/bind
 
 import dream/http.{ok, text_response}
 import dream/http/request.{Get}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{bind, listen, router, server, services}
 
 pub fn main() {
   // Only accept local connections
   let assert Ok(Nil) =
-    server.new()
-    |> server.services(my_services())
-    |> server.router(my_router())
-    |> server.bind("localhost")
-    |> server.listen(3000)
+    server()
+    |> services(my_services())
+    |> router(my_router())
+    |> bind("localhost")
+    |> listen(3000)
 }
 
 pub type Services {
@@ -24,7 +24,7 @@ pub fn my_services() -> Services {
 }
 
 pub fn my_router() {
-  router()
+  router.router()
   |> route(method: Get, path: "/", controller: index, middleware: [])
 }
 

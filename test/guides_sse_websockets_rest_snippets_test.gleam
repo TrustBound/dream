@@ -1007,7 +1007,7 @@ fn start_server(
   services: services,
   port: Int,
 ) -> Result(server.ServerHandle, String) {
-  server.new()
+  server.server()
   |> server.services(services)
   |> server.router(app_router)
   |> server.bind("127.0.0.1")

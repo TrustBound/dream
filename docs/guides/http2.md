@@ -31,16 +31,12 @@ You need Dream, and a certificate and key as PEM files. Read [Build your first D
 ### The HTTPS start of the simple example <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/test/tls_main.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-//// Starts the example over HTTPS, for the HTTP/2 run of the integration
-//// tests. It is the same server as `main`, plus `tls()` with the test
-//// certificate that `integration/run-scenarios.sh` writes.
-
-import dream/servers/mist/server.{bind, listen, router, tls} as dream
+import dream/servers/mist/server.{bind, listen, router, server, tls}
 import router.{create_router}
 
 pub fn main() {
   let assert Ok(Nil) =
-    dream.new()
+    server()
     |> router(create_router())
     |> bind("localhost")
     |> tls(
@@ -83,21 +79,21 @@ Pass the paths to your certificate and key (PEM files) to `server.tls()`.
 ```gleam
 import dream/http.{ok, text_response}
 import dream/http/request.{Get}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{listen_with_handle, router, server, tls}
 
 fn index(_request, _context, _services) {
   text_response(ok, "Hello over HTTPS")
 }
 
 pub fn start(certfile: String, keyfile: String, port: Int) {
-  server.new()
-  |> server.router(
-    router()
+  server()
+  |> router(
+    router.router()
     |> route(method: Get, path: "/", controller: index, middleware: []),
   )
-  |> server.tls(certfile:, keyfile:)
-  |> server.listen_with_handle(port)
+  |> tls(certfile:, keyfile:)
+  |> listen_with_handle(port)
 }
 ```
 

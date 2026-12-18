@@ -87,14 +87,12 @@ A normal route reads the whole body into memory before the controller runs, so D
 ### Set the body limit <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/src/main.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-//// main.gleam
-
-import dream/servers/mist/server.{bind, listen, max_body_size, router} as dream
+import dream/servers/mist/server.{bind, listen, max_body_size, router, server}
 import router.{create_router}
 
 pub fn main() {
   let assert Ok(Nil) =
-    dream.new()
+    server()
     |> router(create_router())
     |> bind("localhost")
     // Refuse a buffered request body over 1 MB
@@ -162,8 +160,8 @@ Routes made with `stream_route` aren't limited: the controller reads the body ch
 import dream/http/request.{Get}
 import dream/http/response.{text_response}
 import dream/http/status
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{listen_with_handle, router, server, stop}
 import dream_http_client/client
 import gleam/http
 import gleam/result
@@ -171,9 +169,9 @@ import gleam/result
 pub fn test_server(port: Int) -> Result(String, String) {
   // Start server and get handle
   let started =
-    server.new()
-    |> server.router(test_router())
-    |> server.listen_with_handle(port)
+    server()
+    |> router(test_router())
+    |> listen_with_handle(port)
 
   case started {
     Ok(handle) -> {
@@ -187,7 +185,7 @@ pub fn test_server(port: Int) -> Result(String, String) {
         |> client.send()
 
       // Stop the server
-      server.stop(handle)
+      stop(handle)
       response_body(response)
     }
     Error(_start_error) -> Error("server did not start")
@@ -197,25 +195,26 @@ pub fn test_server(port: Int) -> Result(String, String) {
 
 `stop` doesn't wait for running requests: a request that runs when you call it gets no response. To let running requests finish, call `stop_gracefully` with the longest time to wait, in milliseconds:
 
-### Stop a server gracefully <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_stop_gracefully.gleam#L3-L18"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Stop a server gracefully <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_stop_gracefully.gleam#L3-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/http.{ok, text_response}
 import dream/http/request.{Get}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{
+  listen_with_handle, router, server, stop_gracefully,
+}
 import gleam/otp/actor
 import gleam/result
 
 pub fn serve_then_stop(port: Int) -> Result(Nil, actor.StartError) {
   let started =
-    server.new()
-    |> server.router(app_router())
-    |> server.listen_with_handle(port)
+    server()
+    |> router(app_router())
+    |> listen_with_handle(port)
 
   // Let running requests finish, but wait at most 30 seconds
-  result.map(started, server.stop_gracefully(_, within: 30_000))
-}
+  result.map(started, stop_gracefully(_, within: 30_000))
 ```
 
 `stop_gracefully` closes the listening socket at once, so a new connection is refused. It closes each idle keep-alive connection at once. Each running request gets its full response, with `connection: close`. When the requests are done, or when the time ends, it closes the connections that remain and returns. The tests of `stop_gracefully` check each of these steps with a real server.
@@ -233,18 +232,18 @@ On `SIGTERM`, a server that `listen` started drains before the VM stops, as `sto
 ```gleam
 import dream/http.{ok, text_response}
 import dream/http/request.{Get}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{listen, router, server, shutdown_timeout}
 
 pub fn main() {
-  let assert Ok(Nil) = server.listen(app(), 3000)
+  let assert Ok(Nil) = listen(app(), 3000)
 }
 
 pub fn app() {
-  server.new()
-  |> server.router(my_router())
+  server()
+  |> router(my_router())
   // Docker waits 10 seconds after SIGTERM before it kills the app
-  |> server.shutdown_timeout(8000)
+  |> shutdown_timeout(8000)
 }
 ```
 
@@ -266,8 +265,10 @@ Start errors are values with `listen_with_handle`, so a test can check them. Thi
 import dream/http/request.{Get}
 import dream/http/response.{text_response}
 import dream/http/status
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{
+  type ServerHandle, bind, listen_with_handle, router, server, stop,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
@@ -280,21 +281,21 @@ fn index(_request, _context, _services) {
   text_response(status.ok, "Hello")
 }
 
-fn start() -> Result(server.ServerHandle, actor.StartError) {
-  server.new()
-  |> server.router(
-    router()
+fn start() -> Result(ServerHandle, actor.StartError) {
+  server()
+  |> router(
+    router.router()
     |> route(method: Get, path: "/", controller: index, middleware: []),
   )
-  |> server.bind("localhost")
-  |> server.listen_with_handle(port)
+  |> bind("localhost")
+  |> listen_with_handle(port)
 }
 
 // Starts a server, tries a second one on the same port, and stops the first
 fn second_start_error() -> Result(Nil, actor.StartError) {
   use first <- result.try(start())
   let second = start()
-  server.stop(first)
+  stop(first)
   result.map(second, fn(_handle) { Nil })
 }
 

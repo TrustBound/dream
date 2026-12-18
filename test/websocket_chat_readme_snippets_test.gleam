@@ -323,7 +323,7 @@ fn websocket_round_trip(
 ) -> Result(#(Int, BitArray), String) {
   let port = free_port()
   let started =
-    server.new()
+    server.server()
     |> server.services(services)
     |> server.router(app_router)
     |> server.bind("127.0.0.1")

@@ -8,7 +8,7 @@ import dream/http/request.{type Request, Get}
 import dream/http/response.{type Response, text_response}
 import dream/http/status
 import dream/router.{type EmptyServices, type Router, route}
-import dream/servers/mist/server.{bind, listen, max_body_size}
+import dream/servers/mist/server.{bind, listen, max_body_size, router, server}
 
 pub fn main() {
   let assert Ok(Nil) =
@@ -17,8 +17,8 @@ pub fn main() {
 }
 
 pub fn create_server() {
-  server.new()
-  |> server.router(create_router())
+  server()
+  |> router(create_router())
   // 100MB for buffered routes (default is 10MB)
   |> max_body_size(100_000_000)
   |> bind("localhost")

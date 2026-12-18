@@ -8,9 +8,11 @@
 import dream/dream
 import dream/http/request.{type Method, type Request, Get, Post, Put}
 import dream/http/response.{type Response, Stream}
-import dream/router.{type Router, route, router}
+import dream/router.{type Router, route}
 import dream/servers/mist/handler
-import dream/servers/mist/server
+import dream/servers/mist/server.{
+  type ServerHandle, bind, listen_with_handle, router, server, services, stop,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
@@ -556,7 +558,7 @@ fn guide_sse_tests() -> TestSuite {
       // Arrange
       let port = free_port()
       let app_router =
-        router()
+        router.router()
         |> route(
           method: Get,
           path: "/events",
@@ -564,10 +566,10 @@ fn guide_sse_tests() -> TestSuite {
           middleware: [],
         )
       let started =
-        server.new()
-        |> server.router(app_router)
-        |> server.bind("127.0.0.1")
-        |> server.listen_with_handle(port)
+        server()
+        |> router(app_router)
+        |> bind("127.0.0.1")
+        |> listen_with_handle(port)
 
       // Act
       let received = request_raw(started, port, "/events")
@@ -582,7 +584,7 @@ fn guide_sse_tests() -> TestSuite {
       // Arrange
       let port = free_port()
       let app_router =
-        router()
+        router.router()
         |> route(
           method: Get,
           path: "/progress",
@@ -590,10 +592,10 @@ fn guide_sse_tests() -> TestSuite {
           middleware: [],
         )
       let started =
-        server.new()
-        |> server.router(app_router)
-        |> server.bind("127.0.0.1")
-        |> server.listen_with_handle(port)
+        server()
+        |> router(app_router)
+        |> bind("127.0.0.1")
+        |> listen_with_handle(port)
 
       // Act
       let received = request_raw(started, port, "/progress")
@@ -1446,7 +1448,7 @@ fn quick_sse_tests() -> TestSuite {
       // Arrange
       let port = free_port()
       let app_router =
-        router()
+        router.router()
         |> route(
           method: Get,
           path: "/events",
@@ -1454,11 +1456,11 @@ fn quick_sse_tests() -> TestSuite {
           middleware: [],
         )
       let started =
-        server.new()
-        |> server.services(QuickEventServices(events: ["first", "second"]))
-        |> server.router(app_router)
-        |> server.bind("127.0.0.1")
-        |> server.listen_with_handle(port)
+        server()
+        |> services(QuickEventServices(events: ["first", "second"]))
+        |> router(app_router)
+        |> bind("127.0.0.1")
+        |> listen_with_handle(port)
 
       // Act
       let received = request_raw(started, port, "/events")
@@ -1473,7 +1475,7 @@ fn quick_sse_tests() -> TestSuite {
       // Arrange
       let port = free_port()
       let app_router =
-        router()
+        router.router()
         |> route(
           method: Get,
           path: "/progress",
@@ -1481,10 +1483,10 @@ fn quick_sse_tests() -> TestSuite {
           middleware: [],
         )
       let started =
-        server.new()
-        |> server.router(app_router)
-        |> server.bind("127.0.0.1")
-        |> server.listen_with_handle(port)
+        server()
+        |> router(app_router)
+        |> bind("127.0.0.1")
+        |> listen_with_handle(port)
 
       // Act
       let received = request_raw(started, port, "/progress")
@@ -1605,7 +1607,7 @@ fn run_streaming_controller(
   services: services,
 ) -> http_response.Response(mist.ResponseData) {
   let app_router =
-    router()
+    router.router()
     |> router.stream_route(
       method: Post,
       path: "/upload",
@@ -1647,7 +1649,7 @@ fn find_streaming_flag(
 /// the server closes the socket or 1 second passes with no data, stops the
 /// server and returns the bytes after the response headers.
 fn request_raw(
-  started: Result(server.ServerHandle, actor.StartError),
+  started: Result(ServerHandle, actor.StartError),
   port: Int,
   path: String,
 ) -> Result(String, String) {
@@ -1656,7 +1658,7 @@ fn request_raw(
       let payload = "GET " <> path <> " HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
       let received =
         request_until_closed(port, bit_array.from_string(payload), 1000)
-      server.stop(handle)
+      stop(handle)
       received_body(received)
     }
     Error(_start_error) -> Error("server did not start")

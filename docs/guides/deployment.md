@@ -102,7 +102,7 @@ Start the server with the port from `Config`. `start_server` keeps running until
 
 ```gleam
 pub fn create_server(services: Services) {
-  server.new()
+  server.server()
   |> server.services(services)
   |> server.router(create_router())
   // Listen on all interfaces

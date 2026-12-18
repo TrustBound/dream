@@ -3,7 +3,9 @@
 //// missing or wrong.
 
 import dream/context.{EmptyContext}
-import dream/servers/mist/server.{bind, context, listen, router, services} as dream
+import dream/servers/mist/server.{
+  bind, context, listen, router, server, services,
+}
 import gleam/io
 import links/configuration.{type Configuration}
 import links/router as links_router
@@ -19,7 +21,7 @@ pub fn main() {
 fn start(settings: Configuration) {
   io.println("Starting with " <> configuration.describe(settings))
   let assert Ok(Nil) =
-    dream.new()
+    server()
     |> context(EmptyContext)
     |> services(links_services.from_configuration(settings))
     |> router(links_router.create_router())

@@ -8,8 +8,10 @@ import dream/http/request.{type Request, Get, Post}
 import dream/http/response.{
   type Response, json_response, stream_response, text_response,
 }
-import dream/router.{type Router, route, router}
-import dream/servers/mist/server.{type ServerHandle}
+import dream/router.{type Router, route}
+import dream/servers/mist/server.{
+  type ServerHandle, context, listen_with_handle, router, server, services,
+}
 import gleam/dynamic/decode
 import gleam/erlang/process.{type Subject}
 import gleam/json
@@ -28,16 +30,16 @@ pub fn start(
   port: Int,
   slow_requests: Subject(Subject(Nil)),
 ) -> Result(ServerHandle, String) {
-  server.new()
-  |> server.context(EmptyContext)
-  |> server.services(FakeServices(slow_requests:))
-  |> server.router(fake_router())
-  |> server.listen_with_handle(port)
+  server()
+  |> context(EmptyContext)
+  |> services(FakeServices(slow_requests:))
+  |> router(fake_router())
+  |> listen_with_handle(port)
   |> result.map_error(string.inspect)
 }
 
 fn fake_router() -> Router(EmptyContext, FakeServices) {
-  router()
+  router.router()
   |> route(
     method: Get,
     path: "/v1/forecasts/:city",

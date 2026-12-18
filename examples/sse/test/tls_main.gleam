@@ -3,7 +3,7 @@
 //// certificate that `integration/run-scenarios.sh` writes.
 
 import dream/context.{EmptyContext}
-import dream/servers/mist/server
+import dream/servers/mist/server.{context, listen, router, server, services, tls}
 import router
 import services
 
@@ -11,13 +11,13 @@ pub fn main() {
   let app_services = services.initialize()
 
   let assert Ok(Nil) =
-    server.new()
-    |> server.context(EmptyContext)
-    |> server.services(app_services)
-    |> server.router(router.create())
-    |> server.tls(
+    server()
+    |> context(EmptyContext)
+    |> services(app_services)
+    |> router(router.create())
+    |> tls(
       certfile: "build/test_tls/cert.pem",
       keyfile: "build/test_tls/key.pem",
     )
-    |> server.listen(8081)
+    |> listen(8081)
 }

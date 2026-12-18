@@ -7,8 +7,10 @@
 
 import dream/http/request.{type Request, Get, Post}
 import dream/http/response.{type Response, json_response, text_response}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{
+  type ServerHandle, listen_with_handle, router, server, stop,
+}
 import dream_http_client/client.{Http2Only, ResponseError}
 import dream_test/suite.{type TestSuite}
 import dream_test/types.{
@@ -36,7 +38,7 @@ pub fn tests() -> TestSuite {
         h2c_request("/h2c/hello", port)
         |> client.send()
 
-      server.stop(handle)
+      stop(handle)
 
       case result {
         Ok(resp) -> {
@@ -68,7 +70,7 @@ pub fn tests() -> TestSuite {
         h2c_request("/h2c/echo/test-value", port)
         |> client.send()
 
-      server.stop(handle)
+      stop(handle)
 
       case result {
         Ok(resp) -> {
@@ -100,7 +102,7 @@ pub fn tests() -> TestSuite {
         h2c_request("/h2c/json", port)
         |> client.send()
 
-      server.stop(handle)
+      stop(handle)
 
       case result {
         Ok(resp) -> {
@@ -141,7 +143,7 @@ pub fn tests() -> TestSuite {
         h2c_request("/h2c/nonexistent", port)
         |> client.send()
 
-      server.stop(handle)
+      stop(handle)
 
       case result {
         Error(ResponseError(response: client.HttpResponse(status: 404, ..))) ->
@@ -175,7 +177,7 @@ pub fn tests() -> TestSuite {
         |> client.body(payload)
         |> client.send()
 
-      server.stop(handle)
+      stop(handle)
 
       case result {
         Ok(resp) -> {
@@ -237,7 +239,7 @@ pub fn tests() -> TestSuite {
       let r2 = process.receive(subject2, 10_000)
       let r3 = process.receive(subject3, 10_000)
 
-      server.stop(handle)
+      stop(handle)
 
       case r1, r2, r3 {
         Ok(Ok(resp1)), Ok(Ok(resp2)), Ok(Ok(resp3)) -> {
@@ -284,7 +286,7 @@ fn h2c_request(path: String, port: Int) -> client.ClientRequest {
 }
 
 fn h2c_router() {
-  router()
+  router.router()
   |> route(
     method: Get,
     path: "/h2c/hello",
@@ -335,12 +337,12 @@ fn echo_body_controller(request: Request, _context, _services) -> Response {
 
 fn with_h2c_server(
   port: Int,
-  test_fn: fn(server.ServerHandle) -> Result(AssertionResult, String),
+  test_fn: fn(ServerHandle) -> Result(AssertionResult, String),
 ) -> Result(AssertionResult, String) {
   let result =
-    server.new()
-    |> server.router(h2c_router())
-    |> server.listen_with_handle(port)
+    server()
+    |> router(h2c_router())
+    |> listen_with_handle(port)
 
   case result {
     Ok(handle) -> test_fn(handle)

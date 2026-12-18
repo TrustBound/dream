@@ -12,14 +12,14 @@
 //// ```gleam
 //// import dream/http.{ok, text_response}
 //// import dream/http/request.{Get}
-//// import dream/router.{route, router}
-//// import dream/servers/mist/server
+//// import dream/router.{route}
+//// import dream/servers/mist/server.{listen, router, server}
 ////
 //// pub fn main() {
 ////   let assert Ok(Nil) =
-////     server.new()
-////     |> server.router(create_router())
-////     |> server.listen(3000)
+////     server()
+////     |> router(create_router())
+////     |> listen(3000)
 //// }
 //// ```
 ////
@@ -47,13 +47,13 @@
 //// By default, Dream uses `EmptyContext` (no per-request data) and `EmptyServices` (no shared
 //// dependencies). For most production apps, you'll want to define your own types:
 ////
-//// ### Use your own context and services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_custom_context.gleam#L4-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Use your own context and services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_custom_context.gleam#L4-L20"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// import dream/http.{ok, text_response}
 //// import dream/http/request.{Get}
-//// import dream/router.{type Router, route, router}
-//// import dream/servers/mist/server
+//// import dream/router.{type Router, route}
+//// import dream/servers/mist/server.{context, listen, router, server, services}
 //// import gleam/option.{None}
 ////
 //// pub type MyContext {
@@ -62,16 +62,11 @@
 ////
 //// pub fn main() {
 ////   let assert Ok(Nil) =
-////     server.new()
-////     |> server.context(MyContext(
-////       request_id: "",
-////       user: None,
-////       session: empty_session(),
-////     ))
-////     |> server.services(initialize_services())
-////     |> server.router(create_router())
-////     |> server.listen(3000)
-//// }
+////     server()
+////     |> context(MyContext(request_id: "", user: None, session: empty_session()))
+////     |> services(initialize_services())
+////     |> router(create_router())
+////     |> listen(3000)
 //// ```
 ////
 //// The type system ensures your controllers receive the correct context type.
@@ -115,14 +110,14 @@ pub opaque type ServerHandle {
 /// ```gleam
 /// import dream/http.{ok, text_response}
 /// import dream/http/request.{Get}
-/// import dream/router.{route, router}
-/// import dream/servers/mist/server
+/// import dream/router.{route}
+/// import dream/servers/mist/server.{listen, router, server}
 ///
 /// pub fn main() {
 ///   let assert Ok(Nil) =
-///     server.new()
-///     |> server.router(my_router())
-///     |> server.listen(3000)
+///     server()
+///     |> router(my_router())
+///     |> listen(3000)
 /// }
 /// ```
 ///
@@ -133,22 +128,22 @@ pub opaque type ServerHandle {
 /// ```gleam
 /// import dream/http.{ok, text_response}
 /// import dream/http/request.{Get}
-/// import dream/router.{type Router, route, router}
-/// import dream/servers/mist/server
+/// import dream/router.{type Router, route}
+/// import dream/servers/mist/server.{context, listen, router, server, services}
 /// import gleam/option.{None}
 ///
 /// pub fn main() {
 ///   let assert Ok(Nil) =
-///     server.new()
-///     |> server.context(MyContext(request_id: "", user: None))
-///     |> server.services(my_services())
-///     |> server.router(my_router())
-///     |> server.listen(3000)
+///     server()
+///     |> context(MyContext(request_id: "", user: None))
+///     |> services(my_services())
+///     |> router(my_router())
+///     |> listen(3000)
 /// }
 /// ```
 ///
 /// Guide: [Build your first Dream server](https://hexdocs.pm/dream/3.0.0/guides/getting-started.html).
-pub fn new() -> dream.Dream(
+pub fn server() -> dream.Dream(
   mist.Builder(Connection, ResponseData),
   EmptyContext,
   EmptyServices,
@@ -185,8 +180,8 @@ pub fn new() -> dream.Dream(
 /// ```gleam
 /// import dream/http.{ok, text_response}
 /// import dream/http/request.{Get}
-/// import dream/router.{type Router, route, router}
-/// import dream/servers/mist/server
+/// import dream/router.{type Router, route}
+/// import dream/servers/mist/server.{context, listen, router, server, services}
 /// import gleam/option.{type Option, None}
 ///
 /// pub type MyContext {
@@ -195,11 +190,11 @@ pub fn new() -> dream.Dream(
 ///
 /// pub fn main() {
 ///   let assert Ok(Nil) =
-///     server.new()
-///     |> server.context(MyContext(request_id: "", user: None))
-///     |> server.services(my_services())
-///     |> server.router(my_router())
-///     |> server.listen(3000)
+///     server()
+///     |> context(MyContext(request_id: "", user: None))
+///     |> services(my_services())
+///     |> router(my_router())
+///     |> listen(3000)
 /// }
 /// ```
 ///
@@ -249,8 +244,8 @@ pub fn context(
 /// ```gleam
 /// import dream/http.{ok, text_response}
 /// import dream/http/request.{Get}
-/// import dream/router.{type Router, route, router}
-/// import dream/servers/mist/server
+/// import dream/router.{type Router, route}
+/// import dream/servers/mist/server.{listen, router, server, services}
 ///
 /// pub type Services {
 ///   Services(database: Connection, cache: Cache)
@@ -264,10 +259,10 @@ pub fn context(
 ///
 /// pub fn main() {
 ///   let assert Ok(Nil) =
-///     server.new()
-///     |> server.services(initialize_services())
-///     |> server.router(my_router())
-///     |> server.listen(3000)
+///     server()
+///     |> services(initialize_services())
+///     |> router(my_router())
+///     |> listen(3000)
 /// }
 /// ```
 ///
@@ -317,11 +312,11 @@ pub fn services(
 /// ```gleam
 /// import dream/http.{ok, text_response}
 /// import dream/http/request.{type Request, Get, get_string_param}
-/// import dream/router.{type Router, route, router}
-/// import dream/servers/mist/server
+/// import dream/router.{type Router, route}
+/// import dream/servers/mist/server.{context, listen, router, server, services}
 ///
 /// pub fn create_router() -> Router(MyContext, Services) {
-///   router()
+///   router.router()
 ///   |> route(method: Get, path: "/", controller: index, middleware: [])
 ///   |> route(
 ///     method: Get,
@@ -333,11 +328,11 @@ pub fn services(
 ///
 /// pub fn main() {
 ///   let assert Ok(Nil) =
-///     server.new()
-///     |> server.context(MyContext(request_id: ""))
-///     |> server.services(initialize_services())
-///     |> server.router(create_router())
-///     |> server.listen(3000)
+///     server()
+///     |> context(MyContext(request_id: ""))
+///     |> services(initialize_services())
+///     |> router(create_router())
+///     |> listen(3000)
 /// }
 /// ```
 ///
@@ -383,17 +378,17 @@ pub fn router(
 /// ```gleam
 /// import dream/http.{ok, text_response}
 /// import dream/http/request.{Get}
-/// import dream/router.{route, router}
-/// import dream/servers/mist/server
+/// import dream/router.{route}
+/// import dream/servers/mist/server.{bind, listen, router, server, services}
 ///
 /// pub fn main() {
 ///   // Only accept local connections
 ///   let assert Ok(Nil) =
-///     server.new()
-///     |> server.services(my_services())
-///     |> server.router(my_router())
-///     |> server.bind("localhost")
-///     |> server.listen(3000)
+///     server()
+///     |> services(my_services())
+///     |> router(my_router())
+///     |> bind("localhost")
+///     |> listen(3000)
 /// }
 /// ```
 ///
@@ -439,23 +434,24 @@ pub fn bind(
 ///
 /// ## Example
 ///
-/// ### Limit the body size <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_max_body_size.gleam#L3-L16"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Limit the body size <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_max_body_size.gleam#L3-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream/http.{bad_request, ok, text_response}
 /// import dream/http/request.{type Request, Post, body_as_string}
-/// import dream/router.{route, router}
-/// import dream/servers/mist/server
+/// import dream/router.{route}
+/// import dream/servers/mist/server.{
+///   listen, max_body_size, router, server, services,
+/// }
 ///
 /// pub fn main() {
 ///   // Limit request bodies to 10MB
 ///   let assert Ok(Nil) =
-///     server.new()
-///     |> server.services(my_services())
-///     |> server.router(my_router())
-///     |> server.max_body_size(10_000_000)
-///     |> server.listen(3000)
-/// }
+///     server()
+///     |> services(my_services())
+///     |> router(my_router())
+///     |> max_body_size(10_000_000)
+///     |> listen(3000)
 /// ```
 ///
 /// Guide: [Start, stop and troubleshoot the server](https://hexdocs.pm/dream/3.0.0/guides/operating.html).
@@ -508,18 +504,18 @@ pub fn max_body_size(
 /// ```gleam
 /// import dream/http.{ok, text_response}
 /// import dream/http/request.{Get}
-/// import dream/router.{route, router}
-/// import dream/servers/mist/server
+/// import dream/router.{route}
+/// import dream/servers/mist/server.{listen, router, server, shutdown_timeout}
 ///
 /// pub fn main() {
-///   let assert Ok(Nil) = server.listen(app(), 3000)
+///   let assert Ok(Nil) = listen(app(), 3000)
 /// }
 ///
 /// pub fn app() {
-///   server.new()
-///   |> server.router(my_router())
+///   server()
+///   |> router(my_router())
 ///   // Docker waits 10 seconds after SIGTERM before it kills the app
-///   |> server.shutdown_timeout(8000)
+///   |> shutdown_timeout(8000)
 /// }
 /// ```
 ///
@@ -558,21 +554,21 @@ pub fn shutdown_timeout(
 /// ```gleam
 /// import dream/http.{ok, text_response}
 /// import dream/http/request.{Get}
-/// import dream/router.{route, router}
-/// import dream/servers/mist/server
+/// import dream/router.{route}
+/// import dream/servers/mist/server.{listen_with_handle, router, server, tls}
 ///
 /// fn index(_request, _context, _services) {
 ///   text_response(ok, "Hello over HTTPS")
 /// }
 ///
 /// pub fn start(certfile: String, keyfile: String, port: Int) {
-///   server.new()
-///   |> server.router(
-///     router()
+///   server()
+///   |> router(
+///     router.router()
 ///     |> route(method: Get, path: "/", controller: index, middleware: []),
 ///   )
-///   |> server.tls(certfile:, keyfile:)
-///   |> server.listen_with_handle(port)
+///   |> tls(certfile:, keyfile:)
+///   |> listen_with_handle(port)
 /// }
 /// ```
 ///
@@ -623,15 +619,15 @@ pub fn tls(
 /// ```gleam
 /// import dream/http.{ok, text_response}
 /// import dream/http/request.{Get}
-/// import dream/router.{type Router, route, router}
-/// import dream/servers/mist/server
+/// import dream/router.{type Router, route}
+/// import dream/servers/mist/server.{listen, router, server, services}
 ///
 /// pub fn main() {
 ///   let assert Ok(Nil) =
-///     server.new()
-///     |> server.services(initialize_services())
-///     |> server.router(create_router())
-///     |> server.listen(3000)
+///     server()
+///     |> services(initialize_services())
+///     |> router(create_router())
+///     |> listen(3000)
 /// }
 /// ```
 ///
@@ -664,8 +660,8 @@ pub fn listen(
 /// import dream/http/request.{Get}
 /// import dream/http/response.{text_response}
 /// import dream/http/status
-/// import dream/router.{route, router}
-/// import dream/servers/mist/server
+/// import dream/router.{route}
+/// import dream/servers/mist/server.{listen_with_handle, router, server, stop}
 /// import dream_http_client/client
 /// import gleam/http
 /// import gleam/result
@@ -673,9 +669,9 @@ pub fn listen(
 /// pub fn test_server(port: Int) -> Result(String, String) {
 ///   // Start server and get handle
 ///   let started =
-///     server.new()
-///     |> server.router(test_router())
-///     |> server.listen_with_handle(port)
+///     server()
+///     |> router(test_router())
+///     |> listen_with_handle(port)
 ///
 ///   case started {
 ///     Ok(handle) -> {
@@ -689,7 +685,7 @@ pub fn listen(
 ///         |> client.send()
 ///
 ///       // Stop the server
-///       server.stop(handle)
+///       stop(handle)
 ///       response_body(response)
 ///     }
 ///     Error(_start_error) -> Error("server did not start")
@@ -739,21 +735,21 @@ pub fn listen_with_handle(
 /// ```gleam
 /// import dream/http.{ok, text_response}
 /// import dream/http/request.{Get}
-/// import dream/router.{route, router}
-/// import dream/servers/mist/server
+/// import dream/router.{route}
+/// import dream/servers/mist/server.{listen_with_handle, router, server, stop}
 /// import gleam/otp/actor
 /// import gleam/result
 ///
 /// pub fn test_server(port: Int) -> Result(Nil, actor.StartError) {
 ///   let started =
-///     server.new()
-///     |> server.router(test_router())
-///     |> server.listen_with_handle(port)
+///     server()
+///     |> router(test_router())
+///     |> listen_with_handle(port)
 ///
 ///   // ... use server ...
 ///
 ///   // Optional - server will be cleaned up automatically when test exits
-///   result.map(started, server.stop)
+///   result.map(started, stop)
 /// }
 /// ```
 ///
@@ -780,25 +776,26 @@ pub fn stop(handle: ServerHandle) -> Nil {
 ///
 /// ## Example
 ///
-/// ### Stop a server gracefully <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_stop_gracefully.gleam#L3-L18"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Stop a server gracefully <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_stop_gracefully.gleam#L3-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream/http.{ok, text_response}
 /// import dream/http/request.{Get}
-/// import dream/router.{route, router}
-/// import dream/servers/mist/server
+/// import dream/router.{route}
+/// import dream/servers/mist/server.{
+///   listen_with_handle, router, server, stop_gracefully,
+/// }
 /// import gleam/otp/actor
 /// import gleam/result
 ///
 /// pub fn serve_then_stop(port: Int) -> Result(Nil, actor.StartError) {
 ///   let started =
-///     server.new()
-///     |> server.router(app_router())
-///     |> server.listen_with_handle(port)
+///     server()
+///     |> router(app_router())
+///     |> listen_with_handle(port)
 ///
 ///   // Let running requests finish, but wait at most 30 seconds
-///   result.map(started, server.stop_gracefully(_, within: 30_000))
-/// }
+///   result.map(started, stop_gracefully(_, within: 30_000))
 /// ```
 ///
 /// Guide: [Start, stop and troubleshoot the server](https://hexdocs.pm/dream/3.0.0/guides/operating.html).

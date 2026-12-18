@@ -1,7 +1,9 @@
 //// Multi-format example - demonstrating JSON, HTML, HTMX, CSV, and streaming responses
 
 import context.{AppContext}
-import dream/servers/mist/server.{bind, context, listen, router, services} as dream
+import dream/servers/mist/server.{
+  bind, context, listen, router, server, services,
+}
 import gleam/io
 import router as app_router
 import services as app_services
@@ -12,7 +14,7 @@ pub fn main() {
 
   // Start the server
   let assert Ok(Nil) =
-    dream.new()
+    server()
     |> context(AppContext(request_id: ""))
     |> services(app_services)
     |> router(app_router.create_router())

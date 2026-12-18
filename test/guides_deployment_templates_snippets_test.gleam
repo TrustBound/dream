@@ -10,7 +10,7 @@ import dream/http/header.{Header}
 import dream/http/request.{type Request, Get, Post, Request}
 import dream/http/response.{type Response}
 import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/servers/mist/server.{listen_with_handle, stop}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
@@ -370,7 +370,7 @@ fn deployment_tests() -> UnitNode {
 fn request_health_over_tcp(port: Int) -> Result(String, String) {
   let started =
     deployment_guide_app.create_server(healthy_services())
-    |> server.listen_with_handle(port)
+    |> listen_with_handle(port)
   case started {
     Ok(handle) -> {
       let reply =
@@ -381,7 +381,7 @@ fn request_health_over_tcp(port: Int) -> Result(String, String) {
           >>,
           2000,
         )
-      server.stop(handle)
+      stop(handle)
       extract_http_body(reply)
     }
     Error(_start_error) -> Error("server did not start")

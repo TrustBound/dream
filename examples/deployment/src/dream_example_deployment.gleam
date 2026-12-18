@@ -36,7 +36,7 @@ fn start() -> Result(Nil, String) {
   use port <- result.try(read_port())
   use connection <- result.try(connect(database_url))
   let services = Services(check_database: fn() { check_database(connection) })
-  server.new()
+  server.server()
   |> server.services(services)
   |> server.router(create_router())
   // Listen on all interfaces, so that the container's port reaches the app

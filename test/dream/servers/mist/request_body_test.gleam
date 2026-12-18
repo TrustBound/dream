@@ -9,8 +9,10 @@ import dream/http/request.{
   type BodyReadError, type Request, Bytes, Post, Stream, Text,
 }
 import dream/http/response.{type Response, binary_response}
-import dream/router.{route, router, stream_route}
-import dream/servers/mist/server
+import dream/router.{route, stream_route}
+import dream/servers/mist/server.{
+  type ServerHandle, listen_with_handle, router, server, stop,
+}
 import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
@@ -114,7 +116,7 @@ fn append_item(
 }
 
 fn echo_router() {
-  router()
+  router.router()
   |> route(
     method: Post,
     path: "/buffered",
@@ -142,15 +144,15 @@ fn post_and_read_body(
   let port = free_port()
   use handle <- result.try(start_server(port))
   let received = send_post(port, path, body)
-  server.stop(handle)
+  stop(handle)
   received
 }
 
-fn start_server(port: Int) -> Result(server.ServerHandle, String) {
+fn start_server(port: Int) -> Result(ServerHandle, String) {
   let started =
-    server.new()
-    |> server.router(echo_router())
-    |> server.listen_with_handle(port)
+    server()
+    |> router(echo_router())
+    |> listen_with_handle(port)
 
   case started {
     Ok(handle) -> Ok(handle)

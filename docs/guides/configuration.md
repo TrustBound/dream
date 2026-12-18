@@ -242,7 +242,7 @@ pub fn describe(configuration: Configuration) -> String {
 
 `main` loads the configuration before it does anything else. With a configuration, it starts the server. With an error, it prints the message on standard error and stops the VM with exit status 1:
 
-### Start or stop <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/main.gleam#L12-L38"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start or stop <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/main.gleam#L14-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn main() {
@@ -255,7 +255,7 @@ pub fn main() {
 fn start(settings: Configuration) {
   io.println("Starting with " <> configuration.describe(settings))
   let assert Ok(Nil) =
-    dream.new()
+    server()
     |> context(EmptyContext)
     |> services(links_services.from_configuration(settings))
     |> router(links_router.create_router())

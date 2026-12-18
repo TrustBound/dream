@@ -2,8 +2,10 @@
 
 import dream/http/request.{type Request, Get}
 import dream/http/response.{type Response}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{
+  type ServerHandle, listen_with_handle, router, server, stop,
+}
 import dream/servers/mist/sse
 import dream_test/suite.{type TestSuite}
 import dream_test/types.{
@@ -119,7 +121,7 @@ fn upgrade_tests() -> UnitNode {
 
       // Act
       let result = read_events(port, http_request, 1, 2000)
-      server.stop(handle)
+      stop(handle)
 
       // Assert
       case result {
@@ -185,12 +187,12 @@ fn send_message_as_event(
 
 fn with_selector_server(
   port: Int,
-  test_fn: fn(server.ServerHandle) -> Result(AssertionResult, String),
+  test_fn: fn(ServerHandle) -> Result(AssertionResult, String),
 ) -> Result(AssertionResult, String) {
   let result =
-    server.new()
-    |> server.router(
-      router()
+    server()
+    |> router(
+      router.router()
       |> route(
         method: Get,
         path: "/events",
@@ -198,7 +200,7 @@ fn with_selector_server(
         middleware: [],
       ),
     )
-    |> server.listen_with_handle(port)
+    |> listen_with_handle(port)
 
   case result {
     Ok(handle) -> test_fn(handle)

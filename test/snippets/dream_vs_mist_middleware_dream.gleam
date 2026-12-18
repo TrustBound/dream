@@ -8,8 +8,8 @@ import dream/http.{
 }
 import dream/http/header.{get_header}
 import dream/http/request.{Get, Post}
-import dream/router.{type Router, route, router}
-import dream/servers/mist/server
+import dream/router.{type Router, route}
+import dream/servers/mist/server.{context, listen, router, server, services}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -68,7 +68,7 @@ pub fn create_post(
 }
 
 pub fn create_router() -> Router(Context, Services) {
-  router()
+  router.router()
   // Public
   |> route(method: Get, path: "/", controller: show_home, middleware: [])
   // Protected
@@ -83,9 +83,9 @@ pub fn initialize_services() -> Services {
 
 pub fn main() {
   let assert Ok(Nil) =
-    server.new()
-    |> server.context(Context(request_id: "", user: None))
-    |> server.services(initialize_services())
-    |> server.router(create_router())
-    |> server.listen(3000)
+    server()
+    |> context(Context(request_id: "", user: None))
+    |> services(initialize_services())
+    |> router(create_router())
+    |> listen(3000)
 }

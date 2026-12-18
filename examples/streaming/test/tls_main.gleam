@@ -6,7 +6,7 @@
 //// This example demonstrates how to use the Dream HTTP client
 //// for both streaming and non-streaming requests.
 
-import dream/servers/mist/server.{bind, listen, router, tls} as dream
+import dream/servers/mist/server.{bind, listen, router, server, tls}
 import dream_mock_server/server as mock_server
 import router.{create_router}
 
@@ -16,7 +16,7 @@ pub fn main() {
 
   // Start main example server
   let assert Ok(Nil) =
-    dream.new()
+    server()
     |> router(create_router())
     |> bind("localhost")
     |> tls(

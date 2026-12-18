@@ -4,7 +4,9 @@ import dream/http/header.{Header}
 import dream/http/request.{Delete, Get, Post, Put, get_param, get_string_param}
 import dream/http/response.{type Response, Response, text_response}
 import dream/http/status
-import dream/router.{allowed_methods, find_route, route, router, stream_route}
+import dream/router.{
+  find_route, get_allowed_methods, route, router, stream_route,
+}
 import gleam/option.{None, Some}
 
 pub fn parameter_router() {
@@ -134,7 +136,7 @@ pub fn item_methods(request) {
     )
 
   // POST /items/7 gives [Delete, Get], and POST /users gives []
-  allowed_methods(app_router, request)
+  get_allowed_methods(app_router, request)
 }
 
 // Controllers and middleware for the examples above

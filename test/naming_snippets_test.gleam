@@ -9,7 +9,7 @@ import dream/http/cookie.{type Cookie, Cookie}
 import dream/http/header.{Header}
 import dream/http/request.{Delete, Get, Post, Trace}
 import dream/http/response.{Text}
-import dream/servers/mist/server
+import dream/servers/mist/server.{stop}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
@@ -615,7 +615,7 @@ fn lifecycle_tests() -> UnitNode {
     it("start_server starts a server", fn() {
       // Act
       let started = naming_lifecycle.start_server(free_port())
-      let result = result.map(started, server.stop)
+      let result = result.map(started, stop)
 
       // Assert
       result
@@ -811,7 +811,7 @@ fn builder_tests() -> UnitNode {
     it("the server builder binds and listens", fn() {
       // Act
       let started = naming_builder.start(free_port())
-      let result = result.map(started, server.stop)
+      let result = result.map(started, stop)
 
       // Assert
       result

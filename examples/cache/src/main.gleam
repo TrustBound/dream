@@ -27,7 +27,7 @@ pub fn main() -> Nil {
 
 fn start_server(services: Services) -> Nil {
   let assert Ok(Nil) =
-    server.new()
+    server.server()
     |> server.services(services)
     |> server.router(create_router())
     |> server.bind("localhost")

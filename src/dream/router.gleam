@@ -48,7 +48,7 @@
 //// Routes with different parameter names at the same position are supported.
 //// Each route extracts parameters using its own declared parameter names:
 ////
-//// ### Different parameter names <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L10-L24"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Different parameter names <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L12-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// pub fn parameter_router() {
@@ -86,7 +86,7 @@
 ////
 //// Middleware run before (and optionally after) your controller:
 ////
-//// ### Add middleware <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L26-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Add middleware <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L28-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// pub fn admin_router() {
@@ -213,7 +213,7 @@ pub type Route(context, services) {
 pub opaque type Router(context, services) {
   Router(
     trie: trie_module.RadixTrie(RouteHandler(context, services)),
-    /// Each method that a route has, once. `allowed_methods` tries them when
+    /// Each method that a route has, once. `get_allowed_methods` tries them when
     /// no route matches a request.
     methods: List(Method),
   )
@@ -253,7 +253,7 @@ pub type EmptyServices {
 ///
 /// ## Example
 ///
-/// ### Build a router <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L36-L45"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Build a router <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L38-L47"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn app_router() {
@@ -283,7 +283,7 @@ pub fn router() -> Router(context, services) {
 ///
 /// ## Examples
 ///
-/// ### Add routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L47-L86"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L49-L88"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn add_routes(router) {
@@ -375,7 +375,7 @@ pub fn route(
 ///
 /// ## Example
 ///
-/// ### Add streaming routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L88-L102"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add streaming routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L90-L104"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn add_upload_routes(router) {
@@ -500,7 +500,7 @@ pub fn stream_route(
 /// - **Streaming.** A route that `stream_route` added stays a streaming
 ///   route.
 /// - **No match.** Routes from a scope give `404` and `405` (with `Allow`)
-///   as other routes do, and `allowed_methods` lists their methods.
+///   as other routes do, and `get_allowed_methods` lists their methods.
 /// - **The same method and path.** The route added last replaces the other,
 ///   as with `route`. A route from a scope replaces an earlier route of this
 ///   router, and a later `route` call replaces a route from a scope.
@@ -620,7 +620,7 @@ fn enter_scope(
 ///
 /// ## Example
 ///
-/// ### Find a route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L104-L123"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Find a route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L106-L125"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn find_user_params(router, request) {
@@ -692,7 +692,7 @@ pub fn find_route(
 ///
 /// ## Example
 ///
-/// ### Find the methods of a path <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L125-L138"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Find the methods of a path <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L127-L140"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn item_methods(request) {
@@ -707,10 +707,10 @@ pub fn find_route(
 ///     )
 ///
 ///   // POST /items/7 gives [Delete, Get], and POST /users gives []
-///   allowed_methods(app_router, request)
+///   get_allowed_methods(app_router, request)
 /// }
 /// ```
-pub fn allowed_methods(
+pub fn get_allowed_methods(
   router_value: Router(context, services),
   request: Request,
 ) -> List(Method) {

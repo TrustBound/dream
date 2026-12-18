@@ -6,8 +6,10 @@
 
 import dream/http/request.{type Request, Get}
 import dream/http/response.{type Response}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{
+  type ServerHandle, bind, listen_with_handle, router, server, services, stop,
+}
 import dream/servers/mist/websocket
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -32,7 +34,7 @@ pub fn tests() -> TestSuite {
         use handle <- result.try(start_server(port, close_results))
         let reply =
           binary_exchange(port, "/socket", <<1, 2, 3>>, socket_timeout_ms)
-        server.stop(handle)
+        stop(handle)
         reply
       }
 
@@ -56,7 +58,7 @@ pub fn tests() -> TestSuite {
             process.receive(close_results, socket_timeout_ms)
             |> result.replace_error("on_close did not run")
           })
-        server.stop(handle)
+        stop(handle)
         send_result
       }
 
@@ -79,12 +81,12 @@ type CloseResults =
 fn start_server(
   port: Int,
   close_results: CloseResults,
-) -> Result(server.ServerHandle, String) {
+) -> Result(ServerHandle, String) {
   let started =
-    server.new()
-    |> server.services(close_results)
-    |> server.router(
-      router()
+    server()
+    |> services(close_results)
+    |> router(
+      router.router()
       |> route(
         method: Get,
         path: "/socket",
@@ -92,8 +94,8 @@ fn start_server(
         middleware: [],
       ),
     )
-    |> server.bind("127.0.0.1")
-    |> server.listen_with_handle(port)
+    |> bind("127.0.0.1")
+    |> listen_with_handle(port)
 
   result.map_error(started, fn(start_error) {
     "Failed to start server on port "

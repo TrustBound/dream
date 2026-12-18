@@ -1,19 +1,19 @@
-//// Doc comment example: dream/servers/mist/server.new, simple example.
+//// Doc comment example: dream/servers/mist/new, simple example.
 
 import dream/http.{ok, text_response}
 import dream/http/request.{Get}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{listen, router, server}
 
 pub fn main() {
   let assert Ok(Nil) =
-    server.new()
-    |> server.router(my_router())
-    |> server.listen(3000)
+    server()
+    |> router(my_router())
+    |> listen(3000)
 }
 
 pub fn my_router() {
-  router()
+  router.router()
   |> route(method: Get, path: "/", controller: index, middleware: [])
 }
 

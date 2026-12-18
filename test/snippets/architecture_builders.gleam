@@ -8,8 +8,8 @@ import dream/dream.{type Dream}
 import dream/http/request.{type Request, Get}
 import dream/http/response.{type Response, text_response}
 import dream/http/status.{ok}
-import dream/router.{type EmptyServices, type Router, route, router}
-import dream/servers/mist/server
+import dream/router.{type EmptyServices, type Router, route}
+import dream/servers/mist/server.{bind, router, server}
 import dream_http_client/client.{
   type ClientRequest, type HttpResponse, type SendError,
 }
@@ -39,14 +39,14 @@ pub fn create_server() -> Dream(
   EmptyServices,
   Router(EmptyContext, EmptyServices),
 ) {
-  server.new()
-  |> server.router(create_router())
-  |> server.bind("localhost")
+  server()
+  |> router(create_router())
+  |> bind("localhost")
 }
 
 // Router
 pub fn create_router() -> Router(EmptyContext, EmptyServices) {
-  router()
+  router.router()
   |> route(method: Get, path: "/", controller: show_home, middleware: [])
   |> route(method: Get, path: "/about", controller: show_about, middleware: [])
 }

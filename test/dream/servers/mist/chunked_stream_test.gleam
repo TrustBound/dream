@@ -8,8 +8,10 @@
 
 import dream/http/request.{type Request, Post}
 import dream/http/response.{type Response, stream_response, text_response}
-import dream/router.{router, stream_route}
-import dream/servers/mist/server
+import dream/router.{stream_route}
+import dream/servers/mist/server.{
+  type ServerHandle, listen_with_handle, router, server, stop,
+}
 import dream_test/suite.{type TestSuite}
 import dream_test/types.{
   type AssertionResult, AssertionFailed, AssertionFailure, AssertionOk,
@@ -55,7 +57,7 @@ pub fn tests() -> TestSuite {
           )
           |> list.reverse
 
-        server.stop(handle)
+        stop(handle)
 
         case failures {
           [] -> Ok(AssertionOk)
@@ -156,7 +158,7 @@ fn echo_stream_controller(request: Request, _context, _services) -> Response {
 }
 
 fn echo_router() {
-  router()
+  router.router()
   |> stream_route(
     method: Post,
     path: "/echo",
@@ -167,12 +169,12 @@ fn echo_router() {
 
 fn with_echo_server(
   port: Int,
-  test_fn: fn(server.ServerHandle) -> Result(AssertionResult, String),
+  test_fn: fn(ServerHandle) -> Result(AssertionResult, String),
 ) -> Result(AssertionResult, String) {
   let result =
-    server.new()
-    |> server.router(echo_router())
-    |> server.listen_with_handle(port)
+    server()
+    |> router(echo_router())
+    |> listen_with_handle(port)
 
   case result {
     Ok(handle) -> test_fn(handle)

@@ -802,7 +802,7 @@ fn start_s3_recorder() -> recorder.Recorder {
   let assert Ok(s3_recorder) =
     recorder.new()
     |> recorder.directory("test/snippets/file_uploads_guide_recordings")
-    |> recorder.mode("playback")
+    |> recorder.mode(recorder.Playback)
     |> recorder.start()
   s3_recorder
 }

@@ -1,11 +1,11 @@
 //// main.gleam
 
-import dream/servers/mist/server.{bind, listen, max_body_size, router} as dream
+import dream/servers/mist/server.{bind, listen, max_body_size, router, server}
 import router.{create_router}
 
 pub fn main() {
   let assert Ok(Nil) =
-    dream.new()
+    server()
     |> router(create_router())
     |> bind("localhost")
     // Refuse a buffered request body over 1 MB

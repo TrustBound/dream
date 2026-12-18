@@ -1,18 +1,20 @@
-//// Doc comment example: dream/servers/mist/server.max_body_size
+//// Doc comment example: dream/servers/mist/max_body_size
 
 import dream/http.{bad_request, ok, text_response}
 import dream/http/request.{type Request, Post, body_as_string}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{
+  listen, max_body_size, router, server, services,
+}
 
 pub fn main() {
   // Limit request bodies to 10MB
   let assert Ok(Nil) =
-    server.new()
-    |> server.services(my_services())
-    |> server.router(my_router())
-    |> server.max_body_size(10_000_000)
-    |> server.listen(3000)
+    server()
+    |> services(my_services())
+    |> router(my_router())
+    |> max_body_size(10_000_000)
+    |> listen(3000)
 }
 
 pub type Services {
@@ -24,7 +26,7 @@ pub fn my_services() -> Services {
 }
 
 pub fn my_router() {
-  router()
+  router.router()
   |> route(method: Post, path: "/upload", controller: upload, middleware: [])
 }
 

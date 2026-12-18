@@ -60,7 +60,7 @@ Dream provides a Mist HTTP server adapter. Mist is the underlying BEAM web serve
 
 `Dream(server, context, services, router)` is an opaque type. You build it with the functions in `dream/servers/mist/server`. The `router` parameter is `NoRouter` until you call `router()`, and then it is the `Router(context, services)` you gave. With no context or services, the type of an app with a router is `Dream(Builder(Connection, ResponseData), EmptyContext, EmptyServices, Router(EmptyContext, EmptyServices))`:
 
-#### Server with no context or services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L49-L58"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Server with no context or services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L51-L59"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_simple_server() -> Dream(
@@ -69,15 +69,14 @@ pub fn create_simple_server() -> Dream(
   EmptyServices,
   Router(EmptyContext, EmptyServices),
 ) {
-  server.new()
-  |> server.router(create_router())
-  |> server.bind("localhost")
-}
+  server()
+  |> router(create_router())
+  |> bind("localhost")
 ```
 
 **Builder pattern:** call `context()` and `services()` before `router()`, then `listen()`. The compiler enforces this order. A router's type includes the context and services types, so `context()` and `services()` accept only an app that has no router yet. `listen()` accepts only an app that has a router.
 
-#### Server with context and services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L71-L82"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Server with context and services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L73-L83"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_custom_server() -> Dream(
@@ -86,12 +85,11 @@ pub fn create_custom_server() -> Dream(
   Services,
   Router(MyContext, Services),
 ) {
-  server.new()
-  |> server.context(MyContext(request_id: "", user: None))
-  |> server.services(initialize_services())
-  |> server.router(create_router())
-  |> server.bind("localhost")
-}
+  server()
+  |> context(MyContext(request_id: "", user: None))
+  |> services(initialize_services())
+  |> router(create_router())
+  |> bind("localhost")
 ```
 
 The `dream/dream` module has functions that read the settings of a `Dream` value. A server adapter uses them to start the server: `get_server`, `get_router`, `get_context`, `get_services`, `get_max_body_size`, `get_bind_interface` and `get_tls`. `set_tls` sets the certificate and key files. In your application, use `server.tls()` in place of `set_tls`. Before the server starts, the Mist adapter calls `port_probe.is_in_use` from `dream/servers/mist/port_probe` to check if the port is free. Each function has an example in its doc comment on [HexDocs](https://hexdocs.pm/dream/3.0.0/dream/dream.html).
@@ -159,7 +157,7 @@ Context holds per-request data that middleware can modify.
 
 Dream uses `EmptyContext` until you set a context. Dream also provides `AppContext(request_id: String)` in `dream/context`:
 
-#### Use AppContext <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L60-L69"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Use AppContext <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L62-L70"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_app_context_server() -> Dream(
@@ -168,10 +166,9 @@ pub fn create_app_context_server() -> Dream(
   EmptyServices,
   Router(AppContext, EmptyServices),
 ) {
-  server.new()
-  |> server.context(AppContext(request_id: ""))
-  |> server.router(create_router())
-}
+  server()
+  |> context(AppContext(request_id: ""))
+  |> router(create_router())
 ```
 
 **Custom context:**
@@ -196,7 +193,7 @@ Services are application-level dependencies injected at startup.
 
 **Pattern:**
 
-#### Services built once <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L23-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Services built once <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L25-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Database {
@@ -215,7 +212,7 @@ pub fn initialize_services() -> Services {
 
 Injected once in `main()`, used everywhere:
 
-#### Inject services at startup <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L71-L88"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Inject services at startup <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L73-L89"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_custom_server() -> Dream(
@@ -224,18 +221,17 @@ pub fn create_custom_server() -> Dream(
   Services,
   Router(MyContext, Services),
 ) {
-  server.new()
-  |> server.context(MyContext(request_id: "", user: None))
-  |> server.services(initialize_services())
-  |> server.router(create_router())
-  |> server.bind("localhost")
+  server()
+  |> context(MyContext(request_id: "", user: None))
+  |> services(initialize_services())
+  |> router(create_router())
+  |> bind("localhost")
 }
 
 pub fn main() {
   let assert Ok(Nil) =
     create_custom_server()
-    |> server.listen(3000)
-}
+    |> listen(3000)
 ```
 
 #### Singleton / Global Services
@@ -279,14 +275,14 @@ pub fn create_server() -> Dream(
   EmptyServices,
   Router(EmptyContext, EmptyServices),
 ) {
-  server.new()
-  |> server.router(create_router())
-  |> server.bind("localhost")
+  server()
+  |> router(create_router())
+  |> bind("localhost")
 }
 
 // Router
 pub fn create_router() -> Router(EmptyContext, EmptyServices) {
-  router()
+  router.router()
   |> route(method: Get, path: "/", controller: show_home, middleware: [])
   |> route(method: Get, path: "/about", controller: show_about, middleware: [])
 }
@@ -668,18 +664,18 @@ pub fn describe_user_name(
 #### Index a document with dream_opensearch <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_opensearch.gleam#L5-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_opensearch/client.{type Client}
+import dream_opensearch/client.{type Client, type OpenSearchError}
 import dream_opensearch/document
 import gleam/json
 
-pub fn create_client() -> Client {
+pub fn create_client() -> Result(Client, OpenSearchError) {
   client.new("http://localhost:9200")
 }
 
 pub fn index_log_entry(
   opensearch: Client,
   message: String,
-) -> Result(String, String) {
+) -> Result(String, OpenSearchError) {
   let document_json =
     json.object([#("message", json.string(message))])
     |> json.to_string()
@@ -784,7 +780,7 @@ dream = ">= 3.0.0 and < 4.0.0"
 
 The `database` example adds `dream_postgres` and `dream_postgres_client` next to `dream`. This is its `dream_postgres_client` line:
 
-#### dream_postgres_client in the database example <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/gleam.toml#L11"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### dream_postgres_client in the database example <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/gleam.toml#L10"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
 dream_postgres_client = ">= 1.0.0 and < 2.0.0"

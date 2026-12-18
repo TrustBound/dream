@@ -7,8 +7,8 @@ import dream/context.{type EmptyContext}
 import dream/http/request.{type Request, Get}
 import dream/http/response.{type Response, text_response}
 import dream/http/status
-import dream/router.{type EmptyServices, type Router, route, router}
-import dream/servers/mist/server
+import dream/router.{type EmptyServices, type Router, route}
+import dream/servers/mist/server.{bind, listen, router, server}
 
 /// The controller of GET / - returns "Hello, World!"
 pub fn index(
@@ -21,15 +21,15 @@ pub fn index(
 
 /// The routes of the app. Public, so a test can send requests through them.
 pub fn app_router() -> Router(EmptyContext, EmptyServices) {
-  router()
+  router.router()
   |> route(method: Get, path: "/", controller: index, middleware: [])
 }
 
 /// Starts the server on localhost, port 3000
 pub fn main() {
   let assert Ok(Nil) =
-    server.new()
-    |> server.router(app_router())
-    |> server.bind("localhost")
-    |> server.listen(3000)
+    server()
+    |> router(app_router())
+    |> bind("localhost")
+    |> listen(3000)
 }

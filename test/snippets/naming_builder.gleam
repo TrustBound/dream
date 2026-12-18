@@ -6,13 +6,13 @@
 import dream/http.{ok, text_response}
 import dream/http/request.{Get}
 import dream/router
-import dream/servers/mist/server
+import dream/servers/mist/server.{bind, listen_with_handle, router, server}
 
 pub fn start(port: Int) {
-  server.new()
-  |> server.router(app_router())
-  |> server.bind("localhost")
-  |> server.listen_with_handle(port)
+  server()
+  |> router(app_router())
+  |> bind("localhost")
+  |> listen_with_handle(port)
 }
 
 fn app_router() {

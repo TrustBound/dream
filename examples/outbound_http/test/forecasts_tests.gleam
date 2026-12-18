@@ -3,7 +3,9 @@
 //// sends real HTTP requests to the app.
 
 import dream/context.{EmptyContext}
-import dream/servers/mist/server.{type ServerHandle}
+import dream/servers/mist/server.{
+  type ServerHandle, context, listen_with_handle, router, server, services, stop,
+}
 import dream_http_client/client
 import dream_test/context as test_context
 import dream_test/matchers.{be_equal, or_fail_with, should}
@@ -152,7 +154,7 @@ fn answer_while_slow() -> Result(#(String, String), String) {
     run_with_app(19_883, test_services(19_882), fn() {
       ask_while_slow(19_883, slow_requests)
     })
-  server.stop(service)
+  stop(service)
   answers
 }
 
@@ -192,15 +194,15 @@ fn start_servers() -> Result(Servers, String) {
   case start_app(app_port, test_services(service_port)) {
     Ok(app) -> Ok(Servers(service:, app:))
     Error(reason) -> {
-      server.stop(service)
+      stop(service)
       Error(reason)
     }
   }
 }
 
 fn stop_servers(servers: Servers) -> Result(Nil, String) {
-  server.stop(servers.app)
-  server.stop(servers.service)
+  stop(servers.app)
+  stop(servers.service)
   Ok(Nil)
 }
 
@@ -211,7 +213,7 @@ fn run_with_app(
 ) -> Result(a, String) {
   use app <- result.try(start_app(port, app_services))
   let answer = run()
-  server.stop(app)
+  stop(app)
   answer
 }
 
@@ -220,11 +222,11 @@ pub fn start_app(
   port: Int,
   app_services: Services,
 ) -> Result(ServerHandle, String) {
-  server.new()
-  |> server.context(EmptyContext)
-  |> server.services(app_services)
-  |> server.router(router.create_router())
-  |> server.listen_with_handle(port)
+  server()
+  |> context(EmptyContext)
+  |> services(app_services)
+  |> router(router.create_router())
+  |> listen_with_handle(port)
   |> result.map_error(string.inspect)
 }
 

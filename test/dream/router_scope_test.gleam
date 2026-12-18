@@ -11,8 +11,8 @@ import dream/http/response.{
   type Response, type ResponseBody, Text, text_response,
 }
 import dream/router.{
-  type EmptyServices, type Router, EmptyServices, allowed_methods, find_route,
-  route, router, scope, stream_route,
+  type EmptyServices, type Router, EmptyServices, find_route,
+  get_allowed_methods, route, router, scope, stream_route,
 }
 import dream_test/matchers.{be_equal, be_some, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -422,7 +422,7 @@ fn no_match_tests() -> UnitNode {
       let request = test_request.create_request(Delete, "/admin/users")
 
       // Act
-      let result = allowed_methods(app_router, request)
+      let result = get_allowed_methods(app_router, request)
 
       // Assert
       result

@@ -4,8 +4,10 @@
 import dream/http/request.{Get}
 import dream/http/response.{text_response}
 import dream/http/status
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{
+  bind, context, max_body_size, router, server, services,
+}
 
 pub type MyContext {
   MyContext
@@ -20,15 +22,15 @@ fn home(_request, _context, _services) {
 }
 
 pub fn my_router() {
-  router()
+  router.router()
   |> route(method: Get, path: "/", controller: home, middleware: [])
 }
 
 pub fn create_server() {
-  server.new()
-  |> server.context(MyContext)
-  |> server.services(MyServices)
-  |> server.router(my_router())
-  |> server.max_body_size(10_000_000)
-  |> server.bind("0.0.0.0")
+  server()
+  |> context(MyContext)
+  |> services(MyServices)
+  |> router(my_router())
+  |> max_body_size(10_000_000)
+  |> bind("0.0.0.0")
 }

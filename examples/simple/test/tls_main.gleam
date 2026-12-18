@@ -2,12 +2,12 @@
 //// tests. It is the same server as `main`, plus `tls()` with the test
 //// certificate that `integration/run-scenarios.sh` writes.
 
-import dream/servers/mist/server.{bind, listen, router, tls} as dream
+import dream/servers/mist/server.{bind, listen, router, server, tls}
 import router.{create_router}
 
 pub fn main() {
   let assert Ok(Nil) =
-    dream.new()
+    server()
     |> router(create_router())
     |> bind("localhost")
     |> tls(

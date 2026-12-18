@@ -1,11 +1,11 @@
-//// Tests for the blocking `server.listen`, the placeholder handler of
-//// `server.new`, and the stop helper in dream_mist_server_ffi.erl.
+//// Tests for the blocking `listen`, the placeholder handler of
+//// `new`, and the stop helper in dream_mist_server_ffi.erl.
 
 import dream/dream
 import dream/http/request.{type Request, Get}
 import dream/http/response.{type Response, text_response}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{bind, listen, router, server}
 import dream_test/matchers.{be_equal, be_false, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
@@ -20,7 +20,7 @@ import mist
 const socket_timeout_ms = 2000
 
 pub fn tests() -> TestSuite {
-  describe("server.listen", [
+  describe("listen", [
     listen_tests(),
     placeholder_handler_tests(),
     stop_supervisor_tests(),
@@ -34,10 +34,10 @@ fn listen_tests() -> UnitNode {
       let port = free_port()
       let listener =
         spawn_watched(fn() {
-          server.new()
-          |> server.router(hello_router())
-          |> server.bind("127.0.0.1")
-          |> server.listen(port)
+          server()
+          |> router(hello_router())
+          |> bind("127.0.0.1")
+          |> listen(port)
         })
       let blocked = await_blocked(listener, socket_timeout_ms)
 
@@ -55,12 +55,12 @@ fn listen_tests() -> UnitNode {
       // Arrange
       let #(port, held) = hold_port()
       let app =
-        server.new()
-        |> server.router(hello_router())
-        |> server.bind("127.0.0.1")
+        server()
+        |> router(hello_router())
+        |> bind("127.0.0.1")
 
       // Act
-      let result = server.listen(app, port)
+      let result = listen(app, port)
       release_port(held)
 
       // Assert
@@ -82,12 +82,12 @@ fn listen_tests() -> UnitNode {
       // reason shutdown, which gleam_otp gives as InitFailed("shutdown").
       let port = free_port()
       let app =
-        server.new()
-        |> server.router(hello_router())
-        |> server.bind("192.0.2.1")
+        server()
+        |> router(hello_router())
+        |> bind("192.0.2.1")
 
       // Act
-      let result = call_trapping_exits(fn() { server.listen(app, port) })
+      let result = call_trapping_exits(fn() { listen(app, port) })
 
       // Assert
       result
@@ -101,12 +101,12 @@ fn listen_tests() -> UnitNode {
 }
 
 fn placeholder_handler_tests() -> UnitNode {
-  group("server.new placeholder handler", [
+  group("new placeholder handler", [
     it("answers 404 when the mist builder runs without a router", fn() {
       // Arrange
       let port = free_port()
       let builder =
-        server.new()
+        server()
         |> dream.get_server(risks_understood: dream.RisksUnderstood)
         |> mist.bind("127.0.0.1")
         |> mist.port(port)
@@ -154,7 +154,7 @@ fn stop_supervisor_tests() -> UnitNode {
 // ============================================================================
 
 fn hello_router() {
-  router()
+  router.router()
   |> route(method: Get, path: "/", controller: hello, middleware: [])
 }
 

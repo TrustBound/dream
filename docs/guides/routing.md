@@ -167,7 +167,7 @@ connection: keep-alive
 Method not allowed
 ```
 
-The `allow` header names the methods in alphabetical order. A path can match more than one route: a `GET` route of `/users/new` and a `POST` route of `/users/:id` both match `/users/new`, so a `DELETE` to it gets `allow: GET, POST`. `HEAD` and `OPTIONS` are methods like the others: a path with only a `GET` route answers them with `405` and `allow: GET`, unless you add a route for them. `router.allowed_methods` gives the same list for your own code.
+The `allow` header names the methods in alphabetical order. A path can match more than one route: a `GET` route of `/users/new` and a `POST` route of `/users/:id` both match `/users/new`, so a `DELETE` to it gets `allow: GET, POST`. `HEAD` and `OPTIONS` are methods like the others: a path with only a `GET` route answers them with `405` and `allow: GET`, unless you add a route for them. `router.get_allowed_methods` gives the same list for your own code.
 
 ## Step 3: Give each request a context
 
@@ -196,7 +196,7 @@ pub const context = AuthContext(request_id: "", user: option.None)
 
 The server gets the starting value of the context, and its services, before the router:
 
-### Start the server with a context <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/custom_context/src/main.gleam#L10-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start the server with a context <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/custom_context/src/main.gleam#L12-L23"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn main() {
@@ -205,7 +205,7 @@ pub fn main() {
 
   // Start the server
   let assert Ok(Nil) =
-    dream.new()
+    server()
     |> context(app_context.AuthContext(request_id: "", user: option.None))
     |> services(app_services)
     |> router(app_router.create_router())

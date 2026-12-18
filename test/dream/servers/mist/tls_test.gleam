@@ -1,6 +1,6 @@
 //// Tests for HTTPS through dream's full server stack.
 ////
-//// Starts a real dream server with `server.tls()` and a test certificate,
+//// Starts a real dream server with `tls()` and a test certificate,
 //// then sends requests over TLS that offer HTTP/2 or HTTP/1.1 in the TLS
 //// handshake (ALPN). Each test asserts which protocol the server agreed to and
 //// the exact response.
@@ -8,8 +8,10 @@
 import dream/dream
 import dream/http/request.{type Request, Get}
 import dream/http/response.{type Response, text_response}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{
+  bind, listen_with_handle, max_body_size, router, server, stop, tls,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
@@ -25,15 +27,15 @@ pub fn tests() -> TestSuite {
       let port = free_port()
       let #(certfile, keyfile) = write_certificate("build/test_tls")
       use handle <- with_server(port, fn() {
-        server.new()
-        |> server.router(tls_router())
-        |> server.tls(certfile:, keyfile:)
-        |> server.listen_with_handle(port)
+        server()
+        |> router(tls_router())
+        |> tls(certfile:, keyfile:)
+        |> listen_with_handle(port)
       })
 
       // Act
       let result = request(port, atom.create("http2"), "/tls/hello")
-      server.stop(handle)
+      stop(handle)
 
       // Assert
       result
@@ -46,15 +48,15 @@ pub fn tests() -> TestSuite {
       let port = free_port()
       let #(certfile, keyfile) = write_certificate("build/test_tls")
       use handle <- with_server(port, fn() {
-        server.new()
-        |> server.router(tls_router())
-        |> server.tls(certfile:, keyfile:)
-        |> server.listen_with_handle(port)
+        server()
+        |> router(tls_router())
+        |> tls(certfile:, keyfile:)
+        |> listen_with_handle(port)
       })
 
       // Act
       let result = request(port, atom.create("http"), "/tls/hello")
-      server.stop(handle)
+      stop(handle)
 
       // Assert
       result
@@ -67,17 +69,17 @@ pub fn tests() -> TestSuite {
       let port = free_port()
       let #(certfile, keyfile) = write_certificate("build/test_tls")
       use handle <- with_server(port, fn() {
-        server.new()
-        |> server.tls(certfile:, keyfile:)
-        |> server.router(tls_router())
-        |> server.bind("localhost")
-        |> server.max_body_size(1000)
-        |> server.listen_with_handle(port)
+        server()
+        |> tls(certfile:, keyfile:)
+        |> router(tls_router())
+        |> bind("localhost")
+        |> max_body_size(1000)
+        |> listen_with_handle(port)
       })
 
       // Act
       let result = request(port, atom.create("http2"), "/tls/hello")
-      server.stop(handle)
+      stop(handle)
 
       // Assert
       result
@@ -87,11 +89,11 @@ pub fn tests() -> TestSuite {
     }),
     it("tls stores the certificate and key files", fn() {
       // Arrange
-      let dream_instance = server.new()
+      let dream_instance = server()
 
       // Act
       let configured =
-        server.tls(dream_instance, certfile: "cert.pem", keyfile: "key.pem")
+        tls(dream_instance, certfile: "cert.pem", keyfile: "key.pem")
 
       // Assert
       dream.get_tls(configured)
@@ -101,7 +103,7 @@ pub fn tests() -> TestSuite {
     }),
     it("new serves plain HTTP", fn() {
       // Arrange
-      let dream_instance = server.new()
+      let dream_instance = server()
 
       // Act
       let tls = dream.get_tls(dream_instance)
@@ -119,10 +121,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        server.new()
-        |> server.router(tls_router())
-        |> server.tls(certfile: "build/test_tls/missing.pem", keyfile:)
-        |> server.listen_with_handle(port)
+        server()
+        |> router(tls_router())
+        |> tls(certfile: "build/test_tls/missing.pem", keyfile:)
+        |> listen_with_handle(port)
 
       // Assert
       result
@@ -136,7 +138,7 @@ pub fn tests() -> TestSuite {
 }
 
 fn tls_router() {
-  router()
+  router.router()
   |> route(
     method: Get,
     path: "/tls/hello",

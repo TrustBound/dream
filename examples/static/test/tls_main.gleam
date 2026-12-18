@@ -2,7 +2,7 @@
 //// tests. It is the same server as `main`, plus `tls()` with the test
 //// certificate that `integration/run-scenarios.sh` writes.
 
-import dream/servers/mist/server.{bind, listen, router, tls} as dream
+import dream/servers/mist/server.{bind, listen, router, server, tls}
 import gleam/io
 import router as app_router
 import simplifile
@@ -31,7 +31,7 @@ pub fn main() {
   io.println("=== STARTING SERVER ON PORT 3000 ===")
 
   let assert Ok(Nil) =
-    dream.new()
+    server()
     |> router(router_instance)
     |> bind("localhost")
     |> tls(

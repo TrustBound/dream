@@ -1,10 +1,13 @@
-//// Tests for `server.stop_gracefully`, the plain `server.stop`, and the drain
+//// Tests for `stop_gracefully`, the plain `stop`, and the drain
 //// on `SIGTERM`, against a real server on a free port.
 
 import dream/http.{type Request, type Response, ok, text_response}
 import dream/http/request.{Get}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{
+  type ServerHandle, bind, listen_with_handle, router, server, services,
+  shutdown_timeout, stop, stop_gracefully,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
@@ -104,7 +107,7 @@ fn stop_gracefully_tests() -> UnitNode {
 
       // Act
       let started = now_ms()
-      server.stop_gracefully(handle, within: 300)
+      stop_gracefully(handle, within: 300)
       let elapsed = now_ms() - started
 
       // Assert
@@ -122,7 +125,7 @@ fn stop_gracefully_tests() -> UnitNode {
 
       // Act
       let started = now_ms()
-      server.stop_gracefully(handle, within: timeout_ms)
+      stop_gracefully(handle, within: timeout_ms)
       let elapsed = now_ms() - started
 
       // Assert
@@ -135,10 +138,10 @@ fn stop_gracefully_tests() -> UnitNode {
       // Arrange
       let port = free_port()
       let assert Ok(handle) = start(port, process.new_subject())
-      server.stop(handle)
+      stop(handle)
 
       // Act
-      let result = server.stop_gracefully(handle, within: 300)
+      let result = stop_gracefully(handle, within: 300)
 
       // Assert
       result
@@ -161,7 +164,7 @@ fn stop_tests() -> UnitNode {
 
       // Act
       let started = now_ms()
-      server.stop(handle)
+      stop(handle)
       let elapsed = now_ms() - started
 
       // Assert
@@ -253,7 +256,7 @@ fn sigterm_tests() -> UnitNode {
       notify(manager, atom.create("sigusr2"))
       let signal = process.receive(signals, 1000) |> result.map(atom.to_string)
       stop_signal_manager(manager)
-      server.stop(handle)
+      stop(handle)
 
       // Assert
       signal
@@ -297,17 +300,17 @@ fn fast(_request: Request, _context, _events: Subject(Event)) -> Response {
 }
 
 fn start(port: Int, events: Subject(Event)) {
-  server.new()
-  |> server.services(events)
-  |> server.router(
-    router()
+  server()
+  |> services(events)
+  |> router(
+    router.router()
     |> route(method: Get, path: "/", controller: fast, middleware: [])
     |> route(method: Get, path: "/slow", controller: slow, middleware: [])
     |> route(method: Get, path: "/endless", controller: endless, middleware: []),
   )
-  |> server.bind("127.0.0.1")
-  |> server.shutdown_timeout(timeout_ms)
-  |> server.listen_with_handle(port)
+  |> bind("127.0.0.1")
+  |> shutdown_timeout(timeout_ms)
+  |> listen_with_handle(port)
 }
 
 /// True when a controller tells the test that its request started
@@ -345,12 +348,12 @@ fn request_in_background(port: Int, request: String) -> Subject(BitArray) {
 }
 
 fn stop_gracefully_in_background(
-  handle: server.ServerHandle,
+  handle: ServerHandle,
   within: Int,
 ) -> Subject(Nil) {
   let stopped = process.new_subject()
   process.spawn_unlinked(fn() {
-    server.stop_gracefully(handle, within:)
+    stop_gracefully(handle, within:)
     process.send(stopped, Nil)
   })
   stopped
@@ -414,7 +417,7 @@ fn drain_on_sigterm(manager: Manager, server: Pid) -> Nil {
 }
 
 @external(erlang, "graceful_stop_ffi", "server_pid")
-fn server_pid(handle: server.ServerHandle) -> Pid
+fn server_pid(handle: ServerHandle) -> Pid
 
 @external(erlang, "port_ffi", "free_port")
 fn free_port() -> Int

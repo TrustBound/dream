@@ -7,8 +7,8 @@
 import dream/dream
 import dream/http/request.{Get}
 import dream/http/response.{type Response, Stream}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{bind, listen_with_handle, router, server, stop}
 import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
@@ -219,7 +219,7 @@ fn chat_round_trip(
   text: String,
 ) -> Result(String, String) {
   let app_router =
-    router()
+    router.router()
     |> route(
       method: Get,
       path: "/chat",
@@ -227,14 +227,14 @@ fn chat_round_trip(
       middleware: [],
     )
   let started =
-    server.new()
-    |> server.router(app_router)
-    |> server.bind("127.0.0.1")
-    |> server.listen_with_handle(port)
+    server()
+    |> router(app_router)
+    |> bind("127.0.0.1")
+    |> listen_with_handle(port)
   case started {
     Ok(handle) -> {
       let reply = send_text_and_receive(port, path, text, 2000)
-      server.stop(handle)
+      stop(handle)
       reply
     }
     Error(_start_error) -> Error("server did not start")
@@ -261,7 +261,7 @@ fn server_tls_tests() -> UnitNode {
 
       // Act
       let result = tls_request(port, atom.create("http2"), "/")
-      server.stop(handle)
+      stop(handle)
 
       // Assert
       result

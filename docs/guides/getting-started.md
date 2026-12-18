@@ -73,8 +73,8 @@ import dream/context.{type EmptyContext}
 import dream/http/request.{type Request, Get}
 import dream/http/response.{type Response, text_response}
 import dream/http/status
-import dream/router.{type EmptyServices, type Router, route, router}
-import dream/servers/mist/server
+import dream/router.{type EmptyServices, type Router, route}
+import dream/servers/mist/server.{bind, listen, router, server}
 
 /// The controller of GET / - returns "Hello, World!"
 pub fn index(
@@ -87,17 +87,17 @@ pub fn index(
 
 /// The routes of the app. Public, so a test can send requests through them.
 pub fn app_router() -> Router(EmptyContext, EmptyServices) {
-  router()
+  router.router()
   |> route(method: Get, path: "/", controller: index, middleware: [])
 }
 
 /// Starts the server on localhost, port 3000
 pub fn main() {
   let assert Ok(Nil) =
-    server.new()
-    |> server.router(app_router())
-    |> server.bind("localhost")
-    |> server.listen(3000)
+    server()
+    |> router(app_router())
+    |> bind("localhost")
+    |> listen(3000)
 }
 ```
 
@@ -105,7 +105,7 @@ There are three pieces, and every Dream app has them:
 
 - **A controller.** `index` is a plain function. It gets the `Request`, the context and the services, and returns a `Response`. This one doesn't need any of its arguments yet, so their names start with `_`. `text_response(status.ok, ...)` builds a `200 OK` with a `text/plain` body.
 - **A router.** `router()` makes an empty router, and `route(...)` adds one route: the method, the path, the controller, and a list of middleware (none yet). The `|>` pipe passes the value on its left as the first argument of the call on its right, so read it as "then".
-- **The server.** `server.new()` makes a server with the default context and services. `server.router` gives it the routes, `server.bind("localhost")` keeps it on your machine, and `server.listen(3000)` starts it and blocks forever.
+- **The server.** `server()` makes a server with the default context and services. `server.router` gives it the routes, `server.bind("localhost")` keeps it on your machine, and `server.listen(3000)` starts it and blocks forever.
 
 `app_router` is public on purpose: a test can call it and send requests through the same routes the server uses. You'll do that at the end.
 
@@ -200,24 +200,24 @@ Gleam infers types, so a small server can leave out its type annotations. This v
 
 import dream/http.{ok, text_response}
 import dream/http/request.{Get}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{bind, listen, router, server}
 
 fn index(_request, _context, _services) {
   text_response(ok, "Hello, world!")
 }
 
 pub fn app_router() {
-  router()
+  router.router()
   |> route(method: Get, path: "/", controller: index, middleware: [])
 }
 
 pub fn main() {
   let assert Ok(Nil) =
-    server.new()
-    |> server.router(app_router())
-    |> server.bind("localhost")
-    |> server.listen(3000)
+    server()
+    |> router(app_router())
+    |> bind("localhost")
+    |> listen(3000)
 }
 ```
 

@@ -2,6 +2,8 @@
 //// runs the test suite of a guide snippet, formats its report as the bdd
 //// reporter prints it (with every duration set to 0, so it is the same on
 //// every run), and compares it with the output file that the guide shows.
+//// The "Run it alone:" line of a failed test is left out: Dream Test prints
+//// it only when CI is set, and the guides do not show it.
 //// It also checks that the app module of a snippet is the code of its
 //// example.
 
@@ -107,6 +109,16 @@ fn report_of(suite: TestSuite) -> String {
     reporter_crashes: types.report_reporter_crashes(report),
   )
   |> bdd.format()
+  |> without_run_alone_lines()
+}
+
+fn without_run_alone_lines(report: String) -> String {
+  report
+  |> string.split("\n")
+  |> list.filter(fn(line) {
+    !string.starts_with(string.trim_start(line), "Run it alone: ")
+  })
+  |> string.join("\n")
 }
 
 fn without_duration(result: TestResult) -> TestResult {

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- `server.new()` is now `server()`, with no alias. With the builder
+  functions imported unqualified, a server starts as
+  `server() |> router(app_router()) |> listen(3000)`. See the Migration
+  Guide in `releases/release-3.0.0.md`.
 - `Request.body` is now a `RequestBody`: `Text(String)`, `Bytes(BitArray)`
   or `Stream(Yielder(Result(BitArray, BodyReadError)))`, and the
   `Request.stream` field is gone. On
@@ -35,7 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fails deeper down, so a wildcard route can now receive requests that got a
   404 before.
 - The `Dream` type has a fourth type parameter, `router`: `NoRouter` before
-  `server.router()`, and the `Router(context, services)` after it. The
+  `router()`, and the `Router(context, services)` after it. The
   compiler now enforces the builder order: `context()` and `services()` come
   before `router()`, and `listen()` and `listen_with_handle()` need a router.
   In Dream 2, `context()` and `services()` after `router()` dropped the router
@@ -98,7 +102,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `error.Conflict(String)` for `409 Conflict`: a request that clashes with
   the current state of a resource, such as a unique value that is already
   taken or an edit against a stale version.
-- `router.allowed_methods(router, request)` gives the methods of the routes
+- `router.get_allowed_methods(router, request)` gives the methods of the routes
   that match the path of a request, in alphabetical order.
 
 - `require_json(request, decoder)` reads a JSON body, decodes it and returns

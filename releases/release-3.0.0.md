@@ -50,23 +50,27 @@ The full list, one line per change, is in the [changelog of the server package](
 #### Serve HTTPS <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/server_tls.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
+//// Doc comment example: dream/servers/mist/tls
+////
+//// A server that serves HTTPS, with HTTP/2 for clients that ask for it.
+
 import dream/http.{ok, text_response}
 import dream/http/request.{Get}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{listen_with_handle, router, server, tls}
 
 fn index(_request, _context, _services) {
   text_response(ok, "Hello over HTTPS")
 }
 
 pub fn start(certfile: String, keyfile: String, port: Int) {
-  server.new()
-  |> server.router(
-    router()
+  server()
+  |> router(
+    router.router()
     |> route(method: Get, path: "/", controller: index, middleware: []),
   )
-  |> server.tls(certfile:, keyfile:)
-  |> server.listen_with_handle(port)
+  |> tls(certfile:, keyfile:)
+  |> listen_with_handle(port)
 }
 ```
 
@@ -245,7 +249,7 @@ A buffered body over `max_body_size` got `400 Bad Request` with an empty body, t
 
 ### A Known Path With Another Method Gets 405
 
-A request whose path matches a route, but with a method that no route of that path has, got `404 Route not found`, the same answer as a path with no route. It now gets `405 Method Not Allowed` with an `Allow` header that lists the methods of the routes that match the path, in alphabetical order, and the plain-text body `Method not allowed` (RFC 9110, sections 15.5.6 and 10.2.1). `DELETE /` on a router with `GET /` and `POST /` gets `Allow: GET, POST`. A path that no route matches still gets `404`. `HEAD` and `OPTIONS` are methods like any other: a path with only a `GET` route gets `405` for them, as it got `404` before. The server and `dream.route_request` give the same answer, and the new `router.allowed_methods` gives the list. A route lookup that finds a route costs the same as before: the methods are looked up only when no route matched.
+A request whose path matches a route, but with a method that no route of that path has, got `404 Route not found`, the same answer as a path with no route. It now gets `405 Method Not Allowed` with an `Allow` header that lists the methods of the routes that match the path, in alphabetical order, and the plain-text body `Method not allowed` (RFC 9110, sections 15.5.6 and 10.2.1). `DELETE /` on a router with `GET /` and `POST /` gets `Allow: GET, POST`. A path that no route matches still gets `404`. `HEAD` and `OPTIONS` are methods like any other: a path with only a `GET` route gets `405` for them, as it got `404` before. The server and `dream.route_request` give the same answer, and the new `router.get_allowed_methods` gives the list. A route lookup that finds a route costs the same as before: the methods are looked up only when no route matched.
 
 ### A Body the Server Did Not Read Is Never Read as a Request
 

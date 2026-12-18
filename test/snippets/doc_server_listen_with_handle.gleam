@@ -1,10 +1,10 @@
-//// Doc comment example: dream/servers/mist/server.listen_with_handle
+//// Doc comment example: dream/servers/mist/listen_with_handle
 
 import dream/http/request.{Get}
 import dream/http/response.{text_response}
 import dream/http/status
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{listen_with_handle, router, server, stop}
 import dream_http_client/client
 import gleam/http
 import gleam/result
@@ -12,9 +12,9 @@ import gleam/result
 pub fn test_server(port: Int) -> Result(String, String) {
   // Start server and get handle
   let started =
-    server.new()
-    |> server.router(test_router())
-    |> server.listen_with_handle(port)
+    server()
+    |> router(test_router())
+    |> listen_with_handle(port)
 
   case started {
     Ok(handle) -> {
@@ -28,7 +28,7 @@ pub fn test_server(port: Int) -> Result(String, String) {
         |> client.send()
 
       // Stop the server
-      server.stop(handle)
+      stop(handle)
       response_body(response)
     }
     Error(_start_error) -> Error("server did not start")
@@ -47,7 +47,7 @@ fn response_body(
 }
 
 fn test_router() {
-  router()
+  router.router()
   |> route(method: Get, path: "/test", controller: index, middleware: [])
 }
 

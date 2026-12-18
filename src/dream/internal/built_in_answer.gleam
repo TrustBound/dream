@@ -6,7 +6,7 @@
 import dream/http/header.{Header}
 import dream/http/request.{type Method, type Request, method_to_string}
 import dream/http/response.{type Response, Response, Text}
-import dream/router.{type Router, allowed_methods}
+import dream/router.{type Router, get_allowed_methods}
 import gleam/list
 import gleam/option
 import gleam/string
@@ -30,7 +30,7 @@ pub fn no_route(
   router: Router(context, services),
   request: Request,
 ) -> Response {
-  case allowed_methods(router, request) {
+  case get_allowed_methods(router, request) {
     [] -> plain_text(404, "Route not found")
     methods -> method_not_allowed(methods)
   }

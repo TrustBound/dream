@@ -4,8 +4,8 @@ import dream/http.{
 }
 import dream/http/error.{type Error, NotFound}
 import dream/http/request.{Get}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{listen, router, server, services}
 import gleam/json
 import gleam/list
 import gleam/result
@@ -50,7 +50,7 @@ pub fn initialize_services() -> Services {
 }
 
 pub fn create_router() {
-  router()
+  router.router()
   |> route(
     method: Get,
     path: "/users/:id",
@@ -61,8 +61,8 @@ pub fn create_router() {
 
 pub fn main() {
   let assert Ok(Nil) =
-    server.new()
-    |> server.services(initialize_services())
-    |> server.router(create_router())
-    |> server.listen(3000)
+    server()
+    |> services(initialize_services())
+    |> router(create_router())
+    |> listen(3000)
 }

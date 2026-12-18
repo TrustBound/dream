@@ -212,7 +212,7 @@ fn status_line(after_version: String) -> String {
 }
 
 fn start_server(port: Int) -> Result(server.ServerHandle, String) {
-  server.new()
+  server.server()
   |> server.router(app_router())
   |> server.max_body_size(max_body_size)
   |> server.listen_with_handle(port)

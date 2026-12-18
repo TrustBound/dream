@@ -7,8 +7,10 @@ import dream/context.{type AppContext, type EmptyContext, AppContext}
 import dream/dream.{type Dream}
 import dream/http.{type Request, type Response, ok, text_response}
 import dream/http/request.{Get}
-import dream/router.{type EmptyServices, type Router, route, router}
-import dream/servers/mist/server
+import dream/router.{type EmptyServices, type Router, route}
+import dream/servers/mist/server.{
+  bind, context, listen, router, server, services,
+}
 import gleam/option.{type Option, None}
 import mist.{type Builder, type Connection, type ResponseData}
 
@@ -42,7 +44,7 @@ fn show_home(
 }
 
 pub fn create_router() -> Router(context, services) {
-  router()
+  router.router()
   |> route(method: Get, path: "/", controller: show_home, middleware: [])
 }
 
@@ -52,9 +54,9 @@ pub fn create_simple_server() -> Dream(
   EmptyServices,
   Router(EmptyContext, EmptyServices),
 ) {
-  server.new()
-  |> server.router(create_router())
-  |> server.bind("localhost")
+  server()
+  |> router(create_router())
+  |> bind("localhost")
 }
 
 pub fn create_app_context_server() -> Dream(
@@ -63,9 +65,9 @@ pub fn create_app_context_server() -> Dream(
   EmptyServices,
   Router(AppContext, EmptyServices),
 ) {
-  server.new()
-  |> server.context(AppContext(request_id: ""))
-  |> server.router(create_router())
+  server()
+  |> context(AppContext(request_id: ""))
+  |> router(create_router())
 }
 
 pub fn create_custom_server() -> Dream(
@@ -74,15 +76,15 @@ pub fn create_custom_server() -> Dream(
   Services,
   Router(MyContext, Services),
 ) {
-  server.new()
-  |> server.context(MyContext(request_id: "", user: None))
-  |> server.services(initialize_services())
-  |> server.router(create_router())
-  |> server.bind("localhost")
+  server()
+  |> context(MyContext(request_id: "", user: None))
+  |> services(initialize_services())
+  |> router(create_router())
+  |> bind("localhost")
 }
 
 pub fn main() {
   let assert Ok(Nil) =
     create_custom_server()
-    |> server.listen(3000)
+    |> listen(3000)
 }

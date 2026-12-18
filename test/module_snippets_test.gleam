@@ -9,6 +9,7 @@
 //// tests need no database: they check the config that the snippets make,
 //// that the pool starts, and how query results become values.
 
+import dream_http_client/client.{get_host, get_port}
 import dream_opensearch/client as opensearch_client
 import dream_postgres_client
 import dream_test/matchers.{be_equal, or_fail_with, should}
@@ -140,12 +141,16 @@ fn architecture_opensearch_tests() -> UnitNode {
       let opensearch = architecture_opensearch.create_client()
 
       // Act
-      let base_url = opensearch.base_url
+      let address =
+        result.map(opensearch, fn(client) {
+          let request = opensearch_client.base_request(client)
+          #(get_host(request), get_port(request))
+        })
 
       // Assert
-      base_url
+      address
       |> should()
-      |> be_equal("http://localhost:9200")
+      |> be_equal(Ok(#("localhost", Some(9200))))
       |> or_fail_with("create_client should use localhost 9200")
     }),
     it("index_log_entry sends PUT to the document path", fn() {
@@ -155,7 +160,11 @@ fn architecture_opensearch_tests() -> UnitNode {
         opensearch_client.new(one_shot_http_server.base_url(server))
 
       // Act
-      let _ = architecture_opensearch.index_log_entry(opensearch, "Started")
+      let _ =
+        result.try(opensearch, architecture_opensearch.index_log_entry(
+          _,
+          "Started",
+        ))
 
       // Assert
       one_shot_http_server.await_request(server)
@@ -171,7 +180,11 @@ fn architecture_opensearch_tests() -> UnitNode {
         opensearch_client.new(one_shot_http_server.base_url(server))
 
       // Act
-      let _ = architecture_opensearch.index_log_entry(opensearch, "Started")
+      let _ =
+        result.try(opensearch, architecture_opensearch.index_log_entry(
+          _,
+          "Started",
+        ))
 
       // Assert
       one_shot_http_server.await_request(server)
@@ -188,7 +201,10 @@ fn architecture_opensearch_tests() -> UnitNode {
 
       // Act
       let result =
-        architecture_opensearch.index_log_entry(opensearch, "Started")
+        result.try(opensearch, architecture_opensearch.index_log_entry(
+          _,
+          "Started",
+        ))
 
       // Assert
       result

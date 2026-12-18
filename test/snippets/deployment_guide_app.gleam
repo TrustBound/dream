@@ -36,7 +36,7 @@ pub fn create_router() -> Router(EmptyContext, Services) {
 }
 
 pub fn create_server(services: Services) {
-  server.new()
+  server.server()
   |> server.services(services)
   |> server.router(create_router())
   // Listen on all interfaces

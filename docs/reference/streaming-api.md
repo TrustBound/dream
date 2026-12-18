@@ -450,14 +450,13 @@ Set maximum buffered body size in bytes. Import it from
 
 **For streaming routes:** This limit doesn't apply (streams can be unlimited)
 
-#### Raise the body size limit <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_routing.gleam#L154-L158"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Raise the body size limit <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_routing.gleam#L154-L157"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_large_payload_server() {
-  server.new()
+  server()
   // 100MB for large JSON payloads
-  |> server.max_body_size(100_000_000)
-}
+  |> max_body_size(100_000_000)
 ```
 
 Add a router to this server and call `server.listen` to start it.
@@ -1062,7 +1061,7 @@ import dream/http/request.{type Request, Get}
 import dream/http/response.{type Response, text_response}
 import dream/http/status
 import dream/router.{type EmptyServices, type Router, route}
-import dream/servers/mist/server.{bind, listen, max_body_size}
+import dream/servers/mist/server.{bind, listen, max_body_size, router, server}
 
 pub fn main() {
   let assert Ok(Nil) =
@@ -1071,8 +1070,8 @@ pub fn main() {
 }
 
 pub fn create_server() {
-  server.new()
-  |> server.router(create_router())
+  server()
+  |> router(create_router())
   // 100MB for buffered routes (default is 10MB)
   |> max_body_size(100_000_000)
   |> bind("localhost")

@@ -1,12 +1,12 @@
-//// Doc comment example: dream/servers/mist/server.router
+//// Doc comment example: dream/servers/mist/router
 
 import dream/http.{ok, text_response}
 import dream/http/request.{type Request, Get, get_string_param}
-import dream/router.{type Router, route, router}
-import dream/servers/mist/server
+import dream/router.{type Router, route}
+import dream/servers/mist/server.{context, listen, router, server, services}
 
 pub fn create_router() -> Router(MyContext, Services) {
-  router()
+  router.router()
   |> route(method: Get, path: "/", controller: index, middleware: [])
   |> route(
     method: Get,
@@ -18,11 +18,11 @@ pub fn create_router() -> Router(MyContext, Services) {
 
 pub fn main() {
   let assert Ok(Nil) =
-    server.new()
-    |> server.context(MyContext(request_id: ""))
-    |> server.services(initialize_services())
-    |> server.router(create_router())
-    |> server.listen(3000)
+    server()
+    |> context(MyContext(request_id: ""))
+    |> services(initialize_services())
+    |> router(create_router())
+    |> listen(3000)
 }
 
 pub type MyContext {

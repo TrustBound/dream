@@ -64,23 +64,23 @@ pub fn main() {
 ```gleam
 import dream/http.{type Request, type Response, ok, text_response}
 import dream/http/request.{Get}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{listen, router, server}
 
 fn show_home(_request: Request, _context, _services) -> Response {
   text_response(ok, "Hello, World!")
 }
 
 pub fn create_router() {
-  router()
+  router.router()
   |> route(method: Get, path: "/", controller: show_home, middleware: [])
 }
 
 pub fn main() {
   let assert Ok(Nil) =
-    server.new()
-    |> server.router(create_router())
-    |> server.listen(3000)
+    server()
+    |> router(create_router())
+    |> listen(3000)
 }
 ```
 
@@ -144,8 +144,8 @@ import dream/http.{
 }
 import dream/http/error.{type Error, NotFound}
 import dream/http/request.{Get}
-import dream/router.{route, router}
-import dream/servers/mist/server
+import dream/router.{route}
+import dream/servers/mist/server.{listen, router, server, services}
 import gleam/json
 import gleam/list
 import gleam/result
@@ -190,7 +190,7 @@ pub fn initialize_services() -> Services {
 }
 
 pub fn create_router() {
-  router()
+  router.router()
   |> route(
     method: Get,
     path: "/users/:id",
@@ -201,10 +201,10 @@ pub fn create_router() {
 
 pub fn main() {
   let assert Ok(Nil) =
-    server.new()
-    |> server.services(initialize_services())
-    |> server.router(create_router())
-    |> server.listen(3000)
+    server()
+    |> services(initialize_services())
+    |> router(create_router())
+    |> listen(3000)
 }
 ```
 
@@ -272,7 +272,7 @@ fn create_post(
 
 ### With Dream
 
-#### Dream: auth middleware on one route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/dream_vs_mist_middleware_dream.gleam#L29-L91"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Dream: auth middleware on one route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/dream_vs_mist_middleware_dream.gleam#L29-L90"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn auth_middleware(
@@ -317,7 +317,7 @@ pub fn create_post(
 }
 
 pub fn create_router() -> Router(Context, Services) {
-  router()
+  router.router()
   // Public
   |> route(method: Get, path: "/", controller: show_home, middleware: [])
   // Protected
@@ -332,12 +332,11 @@ pub fn initialize_services() -> Services {
 
 pub fn main() {
   let assert Ok(Nil) =
-    server.new()
-    |> server.context(Context(request_id: "", user: None))
-    |> server.services(initialize_services())
-    |> server.router(create_router())
-    |> server.listen(3000)
-}
+    server()
+    |> context(Context(request_id: "", user: None))
+    |> services(initialize_services())
+    |> router(create_router())
+    |> listen(3000)
 ```
 
 **Dream provides:**
@@ -394,7 +393,7 @@ pub fn create_post(
 }
 
 pub fn create_router() -> Router(Context, Services) {
-  router()
+  router.router()
   // Public
   |> route(method: Get, path: "/", controller: show_home, middleware: [])
   // Protected

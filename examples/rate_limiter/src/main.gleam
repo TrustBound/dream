@@ -5,7 +5,7 @@
 ////   for i in {1..11}; do curl -i http://localhost:3000/api; done
 
 import clock.{SystemClock}
-import dream/servers/mist/server.{bind, listen, router, services} as dream
+import dream/servers/mist/server.{bind, listen, router, server, services}
 import gleam/io
 import router.{create_router}
 import services.{type Services, start_services}
@@ -26,7 +26,7 @@ pub fn main() -> Nil {
 
 fn start_server(app_services: Services) -> Nil {
   let assert Ok(Nil) =
-    dream.new()
+    server()
     |> services(app_services)
     |> router(create_router())
     |> bind("localhost")

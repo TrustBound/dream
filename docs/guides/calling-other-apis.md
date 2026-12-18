@@ -405,7 +405,7 @@ The client that waits is the problem, not the app. The timeout of Step 1 sets th
 
 The example proves the first part with a test. The fake service holds the request for the city `slow` until the test lets it go. While it holds it, the test asks for `oslo` on another connection:
 
-### Ask for a fast city while a slow one waits <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/test/forecasts_tests.gleam#L159-L181"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Ask for a fast city while a slow one waits <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/test/forecasts_tests.gleam#L161-L183"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 // Sends a request for the slow city, and waits until it reaches the
@@ -441,7 +441,7 @@ If each request must call the service, and the service is slow for all of them, 
 
 The tests start a fake forecast service and the app on localhost, each on its own port. Then they send real HTTP requests to the app. The only difference from production is the services. They point the base request at the fake service, and set a short timeout:
 
-### The services of the tests <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/test/forecasts_tests.gleam#L34-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The services of the tests <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/test/forecasts_tests.gleam#L36-L43"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The services of the app in the tests: the fake service on `port`, and
@@ -458,7 +458,7 @@ pub fn test_services(port: Int) -> Services {
 
 The fake service is a small Dream app with one city for each answer:
 
-### The fake forecast service <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/test/fake_forecast_service.gleam#L61-L76"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The fake forecast service <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/test/fake_forecast_service.gleam#L63-L78"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn forecast(
@@ -481,7 +481,7 @@ fn forecast(
 
 The setup of the suite starts both servers, and the teardown stops them, also when a test fails:
 
-### Start the fake service and the app <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/test/forecasts_tests.gleam#L187-L205"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start the fake service and the app <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/test/forecasts_tests.gleam#L189-L207"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn start_servers() -> Result(Servers, String) {
@@ -492,15 +492,15 @@ fn start_servers() -> Result(Servers, String) {
   case start_app(app_port, test_services(service_port)) {
     Ok(app) -> Ok(Servers(service:, app:))
     Error(reason) -> {
-      server.stop(service)
+      stop(service)
       Error(reason)
     }
   }
 }
 
 fn stop_servers(servers: Servers) -> Result(Nil, String) {
-  server.stop(servers.app)
-  server.stop(servers.service)
+  stop(servers.app)
+  stop(servers.service)
   Ok(Nil)
 }
 ```

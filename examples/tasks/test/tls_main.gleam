@@ -11,7 +11,9 @@
 
 import config
 import context
-import dream/servers/mist/server
+import dream/servers/mist/server.{
+  bind, context, listen, router, server, services, tls,
+}
 import gleam/int
 import gleam/io
 import router
@@ -29,14 +31,14 @@ pub fn main() {
   )
 
   let assert Ok(Nil) =
-    server.new()
-    |> server.context(context.new())
-    |> server.services(svc)
-    |> server.router(router.create_router())
-    |> server.bind(cfg.host)
-    |> server.tls(
+    server()
+    |> context(context.new())
+    |> services(svc)
+    |> router(router.create_router())
+    |> bind(cfg.host)
+    |> tls(
       certfile: "build/test_tls/cert.pem",
       keyfile: "build/test_tls/key.pem",
     )
-    |> server.listen(cfg.port)
+    |> listen(cfg.port)
 }

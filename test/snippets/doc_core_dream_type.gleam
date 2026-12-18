@@ -4,8 +4,8 @@ import dream/dream.{type Dream}
 import dream/http/request.{Get}
 import dream/http/response.{text_response}
 import dream/http/status
-import dream/router.{type Router, route, router}
-import dream/servers/mist/server
+import dream/router.{type Router, route}
+import dream/servers/mist/server.{context, router, server, services}
 import gleam/option.{type Option, None}
 import mist.{type Connection, type ResponseData}
 
@@ -25,13 +25,13 @@ pub fn create_server() -> Dream(
   Services,
   Router(MyContext, Services),
 ) {
-  server.new()
-  |> server.context(MyContext(request_id: "", user: None))
-  |> server.services(Services(
+  server()
+  |> context(MyContext(request_id: "", user: None))
+  |> services(Services(
     database_url: "postgres://localhost/app",
     cache_size: 100,
   ))
-  |> server.router(my_router())
+  |> router(my_router())
 }
 
 pub type User {
@@ -43,6 +43,6 @@ fn home(_request, _context, _services) {
 }
 
 pub fn my_router() -> Router(MyContext, Services) {
-  router()
+  router.router()
   |> route(method: Get, path: "/", controller: home, middleware: [])
 }

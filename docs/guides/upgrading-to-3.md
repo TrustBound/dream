@@ -375,7 +375,7 @@ pub opaque type Dream(server, context, services) {
 
 In Dream 3 the router is a type parameter:
 
-### The `Dream` type in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/dream.gleam#L98-L109"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The `Dream` type in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/dream.gleam#L97-L108"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub opaque type Dream(server, context, services, router) {
@@ -408,7 +408,7 @@ The accessors in `dream/dream` follow the new shape. `get_router` returns `NoRou
 - If the build fails with a type mismatch between `NoRouter` and `Router(...)`, move `context()` and `services()` above `router()`, and make sure that `router()` comes before `listen()`.
 - If you write the `Dream` type, add the fourth parameter. This app has its own context and services, in the right order:
 
-### Context, services, router, in that order <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_type.gleam#L22-L35"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Context, services, router, in that order <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_type.gleam#L22-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_server() -> Dream(
@@ -417,14 +417,13 @@ pub fn create_server() -> Dream(
   Services,
   Router(MyContext, Services),
 ) {
-  server.new()
-  |> server.context(MyContext(request_id: "", user: None))
-  |> server.services(Services(
+  server()
+  |> context(MyContext(request_id: "", user: None))
+  |> services(Services(
     database_url: "postgres://localhost/app",
     cache_size: 100,
   ))
-  |> server.router(my_router())
-}
+  |> router(my_router())
 ```
 
 - If you use `dream.get_router` or `dream.get_services`, remove the `Some` and `None` cases.
@@ -594,7 +593,7 @@ pub fn listen(
 }
 ```
 
-### `listen` in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/servers/mist/server.gleam#L639-L647"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### `listen` in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/servers/mist/server.gleam#L635-L643"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn listen(
@@ -636,7 +635,7 @@ pub fn main() {
 ```gleam
 pub fn main() {
   let assert Ok(Nil) =
-    dream.new()
+    server()
     |> router(create_router())
     |> bind("localhost")
     // Refuse a buffered request body over 1 MB
@@ -668,7 +667,7 @@ pub fn get_server(
 }
 ```
 
-### `get_server` in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/dream.gleam#L242-L247"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### `get_server` in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/dream.gleam#L240-L245"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn get_server(
@@ -679,7 +678,7 @@ pub fn get_server(
 }
 ```
 
-### The `RisksUnderstood` type <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/dream.gleam#L189-L191"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The `RisksUnderstood` type <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/dream.gleam#L187-L189"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type RisksUnderstood {

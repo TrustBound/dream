@@ -19,7 +19,7 @@ You're not locked into Dream's choices. Use the router with your own server. Use
 
 If something happens, it should be visible in your code.
 
-#### Bad: a start helper hides the configuration <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/design_principles_implicit.gleam#L15-L33"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Bad: a start helper hides the configuration <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/design_principles_implicit.gleam#L15-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn main() {
@@ -29,33 +29,31 @@ pub fn main() {
 pub fn start() {
   let assert Ok(Nil) =
     configure_server()
-    |> server.listen(8080)
+    |> listen(8080)
 }
 
 pub fn configure_server() {
-  server.new()
-  |> server.services(Services(database_url: "postgres://localhost/app"))
-  |> server.router(
-    router()
+  server()
+  |> services(Services(database_url: "postgres://localhost/app"))
+  |> router(
+    router.router()
     |> route(method: Get, path: "/", controller: show_home, middleware: []),
   )
-  |> server.bind("0.0.0.0")
-}
+  |> bind("0.0.0.0")
 ```
 
 `main` only calls `start()`. To find the port, the bind address, the services and the routes, you must read `start` and then `configure_server`.
 
-#### Good: main shows the configuration <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/design_principles_explicit.gleam#L14-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Good: main shows the configuration <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/design_principles_explicit.gleam#L14-L20"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn main() {
   let assert Ok(Nil) =
-    server.new()
-    |> server.services(initialize_services())
-    |> server.router(create_router())
-    |> server.bind("localhost")
-    |> server.listen(3000)
-}
+    server()
+    |> services(initialize_services())
+    |> router(create_router())
+    |> bind("localhost")
+    |> listen(3000)
 ```
 
 Everything your app does is right there. No hidden configuration.
@@ -181,24 +179,23 @@ Exceptions are for exceptional circumstances (out of memory, etc.). Business log
 
 Server, router, HTTP client—all use the builder pattern:
 
-#### Configure the server step by step <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/design_principles_builder.gleam#L15-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Configure the server step by step <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/design_principles_builder.gleam#L15-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn configure_server() {
-  server.new()
-  |> server.router(
-    router()
+  server()
+  |> router(
+    router.router()
     |> route(method: Get, path: "/", controller: show_home, middleware: []),
   )
-  |> server.bind("localhost")
-  |> server.max_body_size(1_000_000)
+  |> bind("localhost")
+  |> max_body_size(1_000_000)
 }
 
 pub fn main() {
   let assert Ok(Nil) =
     configure_server()
-    |> server.listen(3000)
-}
+    |> listen(3000)
 ```
 
 **Why?**

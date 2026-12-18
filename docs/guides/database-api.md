@@ -76,14 +76,14 @@ a dev dependency with `gleam add --dev dream_sql_generator`. Then add
 the `[tools.dream_sql_generator]` table to `gleam.toml`. In
 `examples/database` they are these lines of `gleam.toml`:
 
-#### The dependencies <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/gleam.toml#L11-L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The dependencies <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/gleam.toml#L10-L11"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
 dream_postgres_client = ">= 1.0.0 and < 2.0.0"
 cigogne = ">= 5.0.0 and < 6.0.0"
 ```
 
-#### The dev dependency <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/gleam.toml#L19-L23"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The dev dependency <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/gleam.toml#L18-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
 [dev-dependencies]
@@ -852,17 +852,19 @@ Type safety across your entire app.
 
 Update `src/main.gleam`:
 
-### The main function <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/main.gleam#L10-L23"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The main function <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/main.gleam#L10-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import context as db_context
-import dream/servers/mist/server.{bind, context, listen, router, services} as dream
+import dream/servers/mist/server.{
+  bind, context, listen, router, server, services,
+}
 import router.{create_router}
 import services.{initialize_services}
 
 pub fn main() {
   let assert Ok(Nil) =
-    dream.new()
+    server()
     |> context(db_context.context)
     |> services(initialize_services())
     |> router(create_router())

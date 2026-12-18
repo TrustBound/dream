@@ -1,9 +1,12 @@
 //// Tests for dream/servers/mist/server module.
 
 import dream/dream
-import dream/router.{router}
+import dream/router
 import dream/servers/mist/port_probe
-import dream/servers/mist/server
+import dream/servers/mist/server.{
+  type ServerHandle, bind, listen_with_handle, max_body_size, router, server,
+  stop,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/types.{AssertionFailed, AssertionFailure, AssertionOk}
@@ -33,7 +36,7 @@ fn builder_tests() -> UnitNode {
   group("builder", [
     it("new creates dream instance with 10MB default max body size", fn() {
       // Arrange
-      let dream_instance = server.new()
+      let dream_instance = server()
 
       // Act
       let result = dream.get_max_body_size(dream_instance)
@@ -46,41 +49,41 @@ fn builder_tests() -> UnitNode {
     }),
     it("router sets router on dream instance", fn() {
       // Arrange
-      let dream_instance = server.new()
-      let test_router = router()
+      let dream_instance = server()
+      let test_router = router.router()
 
       // Act
-      let _configured = server.router(dream_instance, test_router)
+      let _configured = router(dream_instance, test_router)
 
       // Assert
       Ok(AssertionOk)
     }),
     it("bind sets bind address", fn() {
       // Arrange
-      let dream_instance = server.new()
-      let test_router = router()
+      let dream_instance = server()
+      let test_router = router.router()
       let bind_address = "127.0.0.1"
 
       // Act
       let _configured =
         dream_instance
-        |> server.router(test_router)
-        |> server.bind(bind_address)
+        |> router(test_router)
+        |> bind(bind_address)
 
       // Assert
       Ok(AssertionOk)
     }),
     it("max_body_size sets max body size", fn() {
       // Arrange
-      let dream_instance = server.new()
-      let test_router = router()
+      let dream_instance = server()
+      let test_router = router.router()
       let max_size = 2048
 
       // Act
       let _configured =
         dream_instance
-        |> server.router(test_router)
-        |> server.max_body_size(max_size)
+        |> router(test_router)
+        |> max_body_size(max_size)
 
       // Assert
       Ok(AssertionOk)
@@ -101,7 +104,7 @@ fn listen_tests() -> UnitNode {
       started
       |> result.map(fn(handle) {
         let in_use = port_probe.is_in_use(Some("127.0.0.1"), port)
-        server.stop(handle)
+        stop(handle)
         in_use
       })
       |> should()
@@ -118,17 +121,17 @@ fn lifecycle_tests() -> UnitNode {
     it("listen_with_handle returns server handle", fn() {
       // Arrange
       let dream_instance =
-        server.new()
-        |> server.router(router())
+        server()
+        |> router(router.router())
       let port = free_port()
 
       // Act
-      let result = server.listen_with_handle(dream_instance, port)
+      let result = listen_with_handle(dream_instance, port)
 
       // Assert
       case result {
         Ok(handle) -> {
-          server.stop(handle)
+          stop(handle)
           Ok(AssertionOk)
         }
         Error(start_error) ->
@@ -147,18 +150,18 @@ fn lifecycle_tests() -> UnitNode {
     it("listen_with_handle fails when port is already in use", fn() {
       // Arrange
       let dream_instance =
-        server.new()
-        |> server.router(router())
+        server()
+        |> router(router.router())
       let port = free_port()
 
       // Act
-      let first_result = server.listen_with_handle(dream_instance, port)
+      let first_result = listen_with_handle(dream_instance, port)
 
       // Assert
       case first_result {
         Ok(handle) -> {
-          let second_result = server.listen_with_handle(dream_instance, port)
-          server.stop(handle)
+          let second_result = listen_with_handle(dream_instance, port)
+          stop(handle)
 
           case second_result {
             Error(actor.InitFailed(message)) -> {
@@ -208,17 +211,17 @@ fn lifecycle_tests() -> UnitNode {
     it("stop actually stops server", fn() {
       // Arrange
       let dream_instance =
-        server.new()
-        |> server.router(router())
+        server()
+        |> router(router.router())
       let port = free_port()
 
       // Act
-      let result = server.listen_with_handle(dream_instance, port)
+      let result = listen_with_handle(dream_instance, port)
 
       // Assert
       case result {
         Ok(handle) -> {
-          server.stop(handle)
+          stop(handle)
           case port_probe.is_in_use(None, port) {
             False -> Ok(AssertionOk)
             True ->
@@ -244,19 +247,19 @@ fn lifecycle_tests() -> UnitNode {
     it("stop is idempotent", fn() {
       // Arrange
       let dream_instance =
-        server.new()
-        |> server.router(router())
+        server()
+        |> router(router.router())
       let port = free_port()
 
       // Act
-      let result = server.listen_with_handle(dream_instance, port)
+      let result = listen_with_handle(dream_instance, port)
 
       // Assert
       case result {
         Ok(handle) -> {
-          server.stop(handle)
-          server.stop(handle)
-          server.stop(handle)
+          stop(handle)
+          stop(handle)
+          stop(handle)
           Ok(AssertionOk)
         }
         Error(start_error) ->
@@ -288,7 +291,7 @@ fn stop_from_another_process_tests() -> UnitNode {
 
       // Assert
       restarted
-      |> result.map(server.stop)
+      |> result.map(stop)
       |> should()
       |> be_equal(Ok(Nil))
       |> or_fail_with("A new server must bind the port after stop returns")
@@ -306,7 +309,7 @@ fn stop_from_another_process_tests() -> UnitNode {
 
       // Assert
       restarted
-      |> result.map(server.stop)
+      |> result.map(stop)
       |> should()
       |> be_equal(Ok(Nil))
       |> or_fail_with(
@@ -319,7 +322,7 @@ fn stop_from_another_process_tests() -> UnitNode {
       let stopped_by_owner =
         start_server_on(port)
         |> result.map(fn(handle) {
-          server.stop(handle)
+          stop(handle)
           handle
         })
 
@@ -357,27 +360,27 @@ fn stop_from_another_process_tests() -> UnitNode {
 }
 
 /// Starts a server on `port` in the calling process.
-fn start_server_on(port: Int) -> Result(server.ServerHandle, String) {
-  server.new()
-  |> server.router(router())
-  |> server.listen_with_handle(port)
+fn start_server_on(port: Int) -> Result(ServerHandle, String) {
+  server()
+  |> router(router.router())
+  |> listen_with_handle(port)
   |> result.map_error(fn(start_error) {
     "Server failed to start: " <> string.inspect(start_error)
   })
 }
 
-/// Calls `server.stop` `times` times from a new process that is not linked
+/// Calls `stop` `times` times from a new process that is not linked
 /// to the caller. Returns `Ok(Nil)` when that process reports that every call
 /// returned, and an error when it does not report within 5 seconds (for
 /// example because `stop` crashed it).
 fn stop_from_another_process(
-  handle: server.ServerHandle,
+  handle: ServerHandle,
   times: Int,
 ) -> Result(Nil, String) {
   let reply = process.new_subject()
   process.spawn_unlinked(fn() {
     list.repeat(handle, times)
-    |> list.each(server.stop)
+    |> list.each(stop)
     process.send(reply, Nil)
   })
   process.receive(reply, within: 5000)
@@ -394,18 +397,18 @@ fn bind_tests() -> UnitNode {
     it("bind configuration persists through listen", fn() {
       // Arrange
       let dream_instance =
-        server.new()
-        |> server.router(router())
-        |> server.bind("127.0.0.1")
+        server()
+        |> router(router.router())
+        |> bind("127.0.0.1")
       let port = free_port()
 
       // Act
-      let result = server.listen_with_handle(dream_instance, port)
+      let result = listen_with_handle(dream_instance, port)
 
       // Assert
       case result {
         Ok(handle) -> {
-          server.stop(handle)
+          stop(handle)
           Ok(AssertionOk)
         }
         Error(start_error) ->
@@ -424,18 +427,18 @@ fn bind_tests() -> UnitNode {
     it("bind to localhost works", fn() {
       // Arrange
       let dream_instance =
-        server.new()
-        |> server.router(router())
-        |> server.bind("localhost")
+        server()
+        |> router(router.router())
+        |> bind("localhost")
       let port = free_port()
 
       // Act
-      let result = server.listen_with_handle(dream_instance, port)
+      let result = listen_with_handle(dream_instance, port)
 
       // Assert
       case result {
         Ok(handle) -> {
-          server.stop(handle)
+          stop(handle)
           Ok(AssertionOk)
         }
         Error(start_error) ->
@@ -452,18 +455,18 @@ fn bind_tests() -> UnitNode {
     it("bind to all interfaces works", fn() {
       // Arrange
       let dream_instance =
-        server.new()
-        |> server.router(router())
-        |> server.bind("0.0.0.0")
+        server()
+        |> router(router.router())
+        |> bind("0.0.0.0")
       let port = free_port()
 
       // Act
-      let result = server.listen_with_handle(dream_instance, port)
+      let result = listen_with_handle(dream_instance, port)
 
       // Assert
       case result {
         Ok(handle) -> {
-          server.stop(handle)
+          stop(handle)
           Ok(AssertionOk)
         }
         Error(start_error) ->
