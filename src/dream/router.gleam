@@ -213,6 +213,9 @@ pub type Route(context, services) {
 pub opaque type Router(context, services) {
   Router(
     trie: trie_module.RadixTrie(RouteHandler(context, services)),
+    /// Each route that was added, as its method key, its segments and its
+    /// handler, the newest first. `scope` copies them into another router.
+    routes: List(#(String, List(Segment), RouteHandler(context, services))),
     /// Each method that a route has, once. `get_allowed_methods` tries them when
     /// no route matches a request.
     methods: List(Method),
@@ -270,7 +273,7 @@ pub type EmptyServices {
 ///
 /// Guide: [Route requests and add middleware](https://hexdocs.pm/dream/3.0.0/guides/routing.html).
 pub fn router() -> Router(context, services) {
-  Router(trie: trie_module.new(), methods: [])
+  Router(trie: trie_module.new(), routes: [], methods: [])
 }
 
 /// Add a route to the router
@@ -352,11 +355,10 @@ pub fn route(
       param_names: param_names,
     )
 
-  let updated_trie =
-    trie_module.insert(router_value.trie, method_string, segments, handler)
-
+  let updated_router =
+    insert_route(router_value, method_string, segments, handler)
   Router(
-    trie: updated_trie,
+    ..updated_router,
     methods: add_method(router_value.methods, method_value),
   )
 }
@@ -428,11 +430,10 @@ pub fn stream_route(
       param_names: param_names,
     )
 
-  let updated_trie =
-    trie_module.insert(router_value.trie, method_string, segments, handler)
-
+  let updated_router =
+    insert_route(router_value, method_string, segments, handler)
   Router(
-    trie: updated_trie,
+    ..updated_router,
     methods: add_method(router_value.methods, method_value),
   )
 }
@@ -522,50 +523,27 @@ pub fn scope(
 ) -> Router(outer, services) {
   let prefix_segments = parser.parse_pattern(prefix)
   let prefix_param_names = extract_param_names_from_segments(prefix_segments)
-  let updated_trie =
-    insert_scoped_routes(
-      router_value.trie,
-      trie_module.routes(inner_router.trie),
-      prefix_segments,
-      prefix_param_names,
-      enter,
+  // The routes of the inner router, the oldest first, so that a later route
+  // replaces an earlier one as it did there
+  let scoped_router =
+    list.fold(
+      list.reverse(inner_router.routes),
+      router_value,
+      fn(outer_router, inner_route) {
+        let #(method_string, segments, handler) = inner_route
+        insert_route(
+          outer_router,
+          method_string,
+          list.append(prefix_segments, segments),
+          scoped_handler(handler, prefix_param_names, enter),
+        )
+      },
     )
 
   Router(
-    trie: updated_trie,
+    ..scoped_router,
     methods: list.fold(inner_router.methods, router_value.methods, add_method),
   )
-}
-
-/// Inserts each route of a scope at its prefixed path
-fn insert_scoped_routes(
-  trie: trie_module.RadixTrie(RouteHandler(outer, services)),
-  inner_routes: List(#(String, List(Segment), RouteHandler(inner, services))),
-  prefix_segments: List(Segment),
-  prefix_param_names: List(String),
-  enter: fn(Request, outer, services, fn(Request, inner, services) -> Response) ->
-    Response,
-) -> trie_module.RadixTrie(RouteHandler(outer, services)) {
-  case inner_routes {
-    [] -> trie
-    [#(method_string, segments, handler), ..rest] -> {
-      let scoped = scoped_handler(handler, prefix_param_names, enter)
-      let updated_trie =
-        trie_module.insert(
-          trie,
-          method_string,
-          list.append(prefix_segments, segments),
-          scoped,
-        )
-      insert_scoped_routes(
-        updated_trie,
-        rest,
-        prefix_segments,
-        prefix_param_names,
-        enter,
-      )
-    }
-  }
 }
 
 /// The handler of a route from a scope: `enter`, then the route's own chain
@@ -734,6 +712,25 @@ fn compare_method_names(first: Method, second: Method) -> order.Order {
 }
 
 /// Adds a method to the list of the router's methods when it is not there yet
+/// Adds a route to the trie, and to the list of routes that `scope` copies
+fn insert_route(
+  router_value: Router(context, services),
+  method_string: String,
+  segments: List(Segment),
+  handler: RouteHandler(context, services),
+) -> Router(context, services) {
+  Router(
+    ..router_value,
+    trie: trie_module.insert(
+      router_value.trie,
+      method_string,
+      segments,
+      handler,
+    ),
+    routes: [#(method_string, segments, handler), ..router_value.routes],
+  )
+}
+
 fn add_method(methods: List(Method), method: Method) -> List(Method) {
   case list.contains(methods, method) {
     True -> methods

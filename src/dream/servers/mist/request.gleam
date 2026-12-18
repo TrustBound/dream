@@ -145,7 +145,9 @@ pub fn convert_metadata(
   let remote_address = case connection_info {
     Ok(connection_info) -> {
       let ip_address: IpAddress = connection_info.ip_address
-      format_ip_address(ip_address) |> option.Some
+      // Dotted decimal for IPv4, and the RFC 5952 form for IPv6. An IPv4
+      // client of an IPv6 socket arrives here as IPv4.
+      mist.ip_address_to_string(ip_address) |> option.Some
     }
     Error(_) -> option.None
   }
@@ -195,16 +197,4 @@ fn convert_method(http_method: HttpMethod) -> Method {
 
 fn convert_header(header: #(String, String)) -> Header {
   Header(name: header.0, value: header.1)
-}
-
-/// Writes a client address as text: dotted decimal for IPv4, and the RFC 5952
-/// form for IPv6 (lower case, no leading zeros, the longest run of two or
-/// more zero groups written as `::`).
-///
-/// An IPv4 client of an IPv6 socket arrives here as IPv4, because the socket
-/// layer gives an IPv4-mapped peer address (`::ffff:a.b.c.d`) as the IPv4
-/// address.
-@internal
-pub fn format_ip_address(ip_address: IpAddress) -> String {
-  mist.ip_address_to_string(ip_address)
 }
