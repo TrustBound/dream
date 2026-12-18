@@ -1,33 +1,27 @@
 //// Database Initialization for multi-format example
 
-import dream_postgres_client
-import gleam/erlang/process
-import gleam/option
-import gleam/otp/actor
+import dream_postgres/config.{
+  TlsOff, database, default_config, host, password, pool_size, port, tls, user,
+}
+import dream_postgres/error.{describe_error}
+import dream_postgres/pool.{type Connection, start_pool}
+import gleam/result
 
 pub type DatabaseService {
-  DatabaseService(connection: dream_postgres_client.Connection)
+  DatabaseService(connection: Connection)
 }
 
 pub fn init_database() -> Result(DatabaseService, String) {
-  // Create connection pool name
-  let pool_name = process.new_name("multi_format_postgres_pool")
-
-  // Configure PostgreSQL connection
-  let config =
-    dream_postgres_client.default_config(pool_name: pool_name)
-    |> dream_postgres_client.host("localhost")
-    |> dream_postgres_client.port(5435)
-    |> dream_postgres_client.database("dream_example_multi_format_db")
-    |> dream_postgres_client.user("postgres")
-    |> dream_postgres_client.password(option.Some("postgres"))
-    |> dream_postgres_client.pool_size(10)
-
-  // Start the connection pool
-  case dream_postgres_client.start(config) {
-    Ok(actor.Started(_pid, connection)) -> {
-      Ok(DatabaseService(connection: connection))
-    }
-    Error(_) -> Error("Failed to start PostgreSQL connection pool")
-  }
+  default_config()
+  |> host("localhost")
+  |> port(5435)
+  |> database("dream_example_multi_format_db")
+  |> user("postgres")
+  |> password("postgres")
+  |> pool_size(10)
+  // The local database of docker-compose.yml has no TLS
+  |> tls(TlsOff)
+  |> start_pool
+  |> result.map(DatabaseService)
+  |> result.map_error(describe_error)
 }

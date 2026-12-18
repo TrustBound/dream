@@ -189,6 +189,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The examples, the guides and Dream's dev dependencies use the newest
+  Dream packages: `dream_postgres` 3.0 (with its own driver, so
+  `dream_postgres_client` is gone), `dream_test` 3.1, `dream_errors` 2.0,
+  `dream_ets` 3.1, `dream_opensearch` 4.1 and `dream_http_client` 6.1. The
+  database examples generate their queries with `dream_model` and run their
+  migrations with `dream_migrate`, in place of `dream_sql_generator` and
+  `cigogne`. Until these versions are on Hex, each is a Git dependency at
+  the tip of its release branch; the release sets them back to Hex ranges.
+
 - Dream's Mist server adapter now uses `dream_http_server` (mist 6.0.3 plus
   our fixes) and, through it, `dream_socket_server` (glisten 9.0.1 plus a
   socket buffer fix), in place of a git fork of mist, so Dream can be

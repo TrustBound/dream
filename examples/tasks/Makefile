@@ -1,7 +1,7 @@
 # Docker Compose database connection URL
-DATABASE_URL = postgres://postgres:postgres@localhost:5437/tasks_db
+DATABASE_URL = postgres://postgres:postgres@localhost:5437/tasks_db?sslmode=disable
 
-.PHONY: run test test-integration test-e2e e2e-install e2e-open e2e-run e2e-test e2e-clean clean db-up db-down db-logs db-shell db-reset db-clear squirrel matcha migrate migrate-up migrate-down migrate-new build
+.PHONY: run test test-integration test-e2e e2e-install e2e-open e2e-run e2e-test e2e-clean clean db-up db-down db-logs db-shell db-reset db-clear models matcha migrate migrate-down migrate-new build
 
 run:
 	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m main
@@ -75,29 +75,27 @@ create-task-in-db:
 create-tag-in-db:
 	@export DATABASE_URL="$(DATABASE_URL)" && docker-compose exec -T postgres psql -U postgres -d tasks_db -c "INSERT INTO tags (name, created_at) VALUES ('$(NAME)', NOW()) RETURNING id;" || true
 
-# Generate type-safe SQL code with dream_sql_generator
-squirrel:
-	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m dream_sql_generator
+# Generate the model modules from the .sql files with Dream Model
+models:
+	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m dream_model
 
 # Compile Matcha templates
 matcha:
 	@matcha && gleam format src
 
-# Migration commands using cigogne
+# Migration commands of Dream Migrate (src/migrate.gleam)
 migrate:
-	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m cigogne all
+	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m migrate -- migrate
 
-migrate-up:
-	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m cigogne up
 
 migrate-down:
-	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m cigogne down
+	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m migrate -- down
 
 migrate-new:
-	@gleam run -m cigogne new --name $(name)
+	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m migrate -- create $(name)
 
-# Build with matcha and squirrel generation
-build: matcha squirrel
+# Build with matcha and models generation
+build: matcha models
 	@gleam build
 
 # E2E Testing with Cypress
@@ -124,7 +122,7 @@ e2e-test:
 	@echo "Running migrations..."
 	@export DATABASE_URL="$(DATABASE_URL)" && make migrate > /dev/null 2>&1
 	@echo "Generating SQL code..."
-	@export DATABASE_URL="$(DATABASE_URL)" && make squirrel > /dev/null 2>&1
+	@export DATABASE_URL="$(DATABASE_URL)" && make models > /dev/null 2>&1
 	@echo "Compiling matcha templates..."
 	@make matcha > /dev/null 2>&1
 	@echo "Building Gleam application..."

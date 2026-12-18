@@ -7,7 +7,7 @@ services:
     ports:
       - "3000:3000"
     environment:
-      DATABASE_URL: postgres://postgres:postgres@db:5432/yourapp
+      DATABASE_URL: postgres://postgres:postgres@db:5432/yourapp?sslmode=disable
       SECRET_KEY: dev-secret-key
     depends_on:
       migrate:
@@ -18,9 +18,9 @@ services:
     build:
       context: .
       target: build
-    command: gleam run -m cigogne all
+    command: gleam run -m migrate -- migrate
     environment:
-      DATABASE_URL: postgres://postgres:postgres@db:5432/yourapp
+      DATABASE_URL: postgres://postgres:postgres@db:5432/yourapp?sslmode=disable
     depends_on:
       db:
         condition: service_healthy

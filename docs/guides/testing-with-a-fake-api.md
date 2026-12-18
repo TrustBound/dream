@@ -43,7 +43,7 @@ The app needs the HTTP client:
 ### The dependency of the app <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/fake_api/gleam.toml#L8"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_http_client = ">= 6.0.0 and < 7.0.0"
+dream_http_client = { git = "https://github.com/TrustBound/dream_http_client.git", ref = "670b51b63a9e98e56cc52893321c10f5f13b2488" }
 ```
 
 The tests need the mock server, Dream Test, `envoy` to read one environment variable, and `simplifile` to read the expected reports:
@@ -52,7 +52,7 @@ The tests need the mock server, Dream Test, `envoy` to read one environment vari
 
 ```toml
 dream_mock_server = ">= 2.0.0 and < 3.0.0"
-dream_test = ">= 3.0.0 and < 4.0.0"
+dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "29e20450d9dd4cb86337b32395f2867adda99345" }
 envoy = ">= 1.0.2 and < 2.0.0"
 simplifile = ">= 2.3.0 and < 3.0.0"
 ```

@@ -254,7 +254,7 @@ services:
     ports:
       - "3000:3000"
     environment:
-      DATABASE_URL: postgres://postgres:postgres@db:5432/yourapp
+      DATABASE_URL: postgres://postgres:postgres@db:5432/yourapp?sslmode=disable
       SECRET_KEY: dev-secret-key
     depends_on:
       migrate:
@@ -265,9 +265,9 @@ services:
     build:
       context: .
       target: build
-    command: gleam run -m cigogne all
+    command: gleam run -m migrate -- migrate
     environment:
-      DATABASE_URL: postgres://postgres:postgres@db:5432/yourapp
+      DATABASE_URL: postgres://postgres:postgres@db:5432/yourapp?sslmode=disable
     depends_on:
       db:
         condition: service_healthy
@@ -320,7 +320,7 @@ docker compose down -v
 
 ### The migrations run first
 
-Run migrations before starting your app. Cigogne applies them with `gleam run -m cigogne all`. In Docker Compose, a separate service runs them, and the app starts when that service has finished. The migrations need Gleam and the source, which the run stage doesn't have, so the service uses the build stage of the Dockerfile (`target: build`):
+Run migrations before starting your app. Dream Migrate applies them with `gleam run -m migrate -- migrate`, where `src/migrate.gleam` of the example calls `run_command_line`. In Docker Compose, a separate service runs them, and the app starts when that service has finished. The migrations need Gleam and the source, which the run stage doesn't have, so the service uses the build stage of the Dockerfile (`target: build`):
 
 #### The migration service <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/deployment/docker-compose.yml#L16-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -330,9 +330,9 @@ Run migrations before starting your app. Cigogne applies them with `gleam run -m
     build:
       context: .
       target: build
-    command: gleam run -m cigogne all
+    command: gleam run -m migrate -- migrate
     environment:
-      DATABASE_URL: postgres://postgres:postgres@db:5432/yourapp
+      DATABASE_URL: postgres://postgres:postgres@db:5432/yourapp?sslmode=disable
     depends_on:
       db:
         condition: service_healthy
@@ -496,20 +496,17 @@ Standard container deployment:
 
 ### Connection Pooling
 
-`dream_postgres_client` (the PostgreSQL client, a fork of `pog`) includes connection pooling:
+`dream_postgres` includes connection pooling:
 
 #### Pool size <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/deployment_guide_postgres.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_postgres_client
-import gleam/erlang/process
+import dream_postgres/config.{type Config, default_config, pool_size}
 
-pub fn create_database_config() -> dream_postgres_client.Config {
-  dream_postgres_client.default_config(pool_name: process.new_name(
-    "app_database",
-  ))
+pub fn create_database_config() -> Config {
+  default_config()
   // Adjust based on load
-  |> dream_postgres_client.pool_size(15)
+  |> pool_size(15)
 }
 ```
 
@@ -530,7 +527,7 @@ In development, or for a small number of files, `dream/controllers/static` can s
 Production security basics:
 - ✅ Use HTTPS (Let's Encrypt via reverse proxy)
 - ✅ Validate all input
-- ✅ Use parameterized SQL queries (`dream_sql_generator` does this)
+- ✅ Use parameterized SQL queries (Dream Model does this)
 - ✅ Set secure headers (via middleware)
 - ✅ Rate limit APIs (via middleware)
 - ✅ Don't log secrets

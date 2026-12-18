@@ -1,5 +1,7 @@
 -- name: toggle_completed
 -- Toggle the completed status of a task
+-- returns: one ToggleCompletedRow
+-- params: id
 UPDATE tasks
 SET
   completed = NOT completed,

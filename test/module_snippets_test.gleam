@@ -9,9 +9,10 @@
 //// tests need no database: they check the config that the snippets make,
 //// that the pool starts, and how query results become values.
 
+import dream_errors.{Failed, NotFound}
 import dream_http_client/client.{get_host, get_port}
 import dream_opensearch/client as opensearch_client
-import dream_postgres_client
+import dream_postgres/config.{get_connection_settings}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
@@ -226,7 +227,7 @@ fn architecture_postgres_tests() -> UnitNode {
       let config = architecture_postgres.create_database_config()
 
       // Assert
-      config.host
+      get_connection_settings(config).host
       |> should()
       |> be_equal("localhost")
       |> or_fail_with("Expected host localhost")
@@ -236,7 +237,7 @@ fn architecture_postgres_tests() -> UnitNode {
       let config = architecture_postgres.create_database_config()
 
       // Assert
-      config.database
+      get_connection_settings(config).database
       |> should()
       |> be_equal("app")
       |> or_fail_with("Expected database app")
@@ -246,7 +247,7 @@ fn architecture_postgres_tests() -> UnitNode {
       let config = architecture_postgres.create_database_config()
 
       // Assert
-      config.pool_size
+      get_connection_settings(config).pool_size
       |> should()
       |> be_equal(10)
       |> or_fail_with("Expected pool size 10")
@@ -267,7 +268,7 @@ fn architecture_postgres_tests() -> UnitNode {
     }),
     it("describe_user_name returns the name when the result has a row", fn() {
       // Arrange
-      let result = Ok(dream_postgres_client.Returned(count: 1, rows: ["Ada"]))
+      let result = Ok("Ada")
 
       // Act
       let description = architecture_postgres.describe_user_name(result)
@@ -282,7 +283,7 @@ fn architecture_postgres_tests() -> UnitNode {
       "describe_user_name returns No such user when the result has no rows",
       fn() {
         // Arrange
-        let result = Ok(dream_postgres_client.Returned(count: 0, rows: []))
+        let result = Error(NotFound(message: "no rows", cause: Nil))
 
         // Act
         let description = architecture_postgres.describe_user_name(result)
@@ -298,7 +299,7 @@ fn architecture_postgres_tests() -> UnitNode {
       "describe_user_name returns a failure message when the query failed",
       fn() {
         // Arrange
-        let result = Error(dream_postgres_client.ConnectionUnavailable)
+        let result = Error(Failed(message: "connection closed", cause: Nil))
 
         // Act
         let description = architecture_postgres.describe_user_name(result)
@@ -430,7 +431,7 @@ fn deployment_postgres_tests() -> UnitNode {
       let config = deployment_guide_postgres.create_database_config()
 
       // Assert
-      config.pool_size
+      get_connection_settings(config).pool_size
       |> should()
       |> be_equal(15)
       |> or_fail_with("Expected pool size 15")

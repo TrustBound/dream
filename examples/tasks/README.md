@@ -60,12 +60,12 @@ Server will start on `http://localhost:3000`.
 
 The migrations are already in `priv/migrations`. They were made with `make migrate-new name=create_projects`, and the same for `create_todos`, `create_tags` and `create_todo_tags`.
 
-When you change a query or a template, generate the code again. `make squirrel` needs the database:
+When you change a query or a template, generate the code again. `make models` needs the database:
 
 ### Generate the SQL code <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/test/integration/sql.sh#L8"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```bash
-make squirrel
+make models
 ```
 
 ### Compile the templates <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/test/templates.sh#L4"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -115,7 +115,7 @@ Open `http://localhost:3000` in your browser to:
 5. ✅ **No raw HTML in code** - All HTML from matcha templates
 6. ✅ **Format detection** - PathParam.format for `.htmx` partials
 7. ✅ **Clean architecture** - Models, Controllers, Views, Operations
-8. ✅ **Type-safe SQL** - `dream_sql_generator` generates the queries
+8. ✅ **Type-safe SQL** - Dream Model generates the queries
 
 ## Code Structure
 

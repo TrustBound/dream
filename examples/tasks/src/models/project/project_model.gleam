@@ -1,8 +1,8 @@
 //// Project model - data access layer
 
 import dream/http/error.{type Error, InternalServerError, NotFound}
-import dream_postgres/client.{type Connection}
-import dream_postgres/query
+import dream_errors
+import dream_postgres/pool.{type Connection}
 import gleam/float
 import gleam/int
 import gleam/list
@@ -13,16 +13,16 @@ import types/project.{type Project, type ProjectData, Project}
 
 /// Get a single project by ID
 pub fn get(db: Connection, project_id: Int) -> Result(Project, Error) {
-  case sql.get_project(db, project_id) |> query.first_row() {
+  case sql.get_project(db, project_id) {
     Ok(row) -> Ok(row_to_project(row))
-    Error(query.NotFound) -> Error(NotFound("Project not found"))
-    Error(query.DatabaseError) -> Error(InternalServerError("Database error"))
+    Error(dream_errors.NotFound(..)) -> Error(NotFound("Project not found"))
+    Error(_) -> Error(InternalServerError("Database error"))
   }
 }
 
 /// List all projects
 pub fn list(db: Connection) -> Result(List(Project), Error) {
-  case sql.list_projects(db) |> query.all_rows() {
+  case sql.list_projects(db) {
     Ok(rows) -> Ok(list.map(rows, list_row_to_project))
     Error(_) -> Error(InternalServerError("Database error"))
   }
@@ -34,8 +34,12 @@ pub fn create(db: Connection, data: ProjectData) -> Result(Project, Error) {
   let color = option.unwrap(data.color, "")
 
   case
-    sql.create_project(db, data.name, description, color)
-    |> query.first_row()
+    sql.create_project(
+      db,
+      data.name,
+      option.Some(description),
+      option.Some(color),
+    )
   {
     Ok(row) -> Ok(create_row_to_project(row))
     Error(_) -> Error(InternalServerError("Database error"))
@@ -50,7 +54,7 @@ pub fn delete(db: Connection, project_id: Int) -> Result(Nil, Error) {
   }
 }
 
-// Convert Squirrel row to domain type
+// Convert a row of the generated module to the domain type
 fn row_to_project(row: sql.GetProjectRow) -> Project {
   Project(
     id: row.id,

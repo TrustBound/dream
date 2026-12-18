@@ -333,7 +333,7 @@ Dream encourages a clean separation of concerns using the Model-View-Controller 
 - Return `Response` objects
 
 **Models** handle data access:
-- Execute database queries (using `dream_postgres` and `dream_sql_generator`)
+- Execute database queries (functions that Dream Model generates on `dream_postgres`)
 - Convert database rows to domain types
 - Return `Result(domain_type, Error)`, with `Error` from `dream/http/error`
 - Know nothing about HTTP, views, or business logic
@@ -361,7 +361,7 @@ Here's how a typical request flows through the MVC layers:
 
 Let's trace through a complete example showing all three layers working together:
 
-All three layers share the type `Task(id: Int, title: String, completed: Bool)`. The model reads from a list so that the example runs anywhere. A real model runs a `dream_sql_generator` query through `dream_postgres`.
+All three layers share the type `Task(id: Int, title: String, completed: Bool)`. The model reads from a list so that the example runs anywhere. A real model runs a query that Dream Model generates through `dream_postgres`.
 
 #### Model: find a task <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_task_model.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -517,7 +517,7 @@ This coordination belongs in an Operation, not a Controller. See [Move a workflo
 - Return domain types, not SQL row types
 - Convert database errors to `Error` from `dream/http/error`
 - Keep database logic isolated from business logic
-- Use type-safe SQL with `dream_sql_generator`
+- Use type-safe SQL with Dream Model
 
 **Views:**
 - Pure functions with no side effects
@@ -587,7 +587,7 @@ Dream runs on the BEAM. Performance characteristics:
 - **Concurrent connections** - Thousands per core (BEAM is excellent at this)
 - **Memory usage** - 1-2GB is normal for production apps
 - **Response time** - Microseconds for routing, milliseconds for full request
-- **Connection pooling** - `dream_postgres_client` handles this efficiently
+- **Connection pooling** - `dream_postgres` keeps a pool of connections
 
 The BEAM is battle-tested. It scales.
 
@@ -608,51 +608,53 @@ The core `dream` package provides:
 
 ### Data Modules
 
-**`dream_postgres`** - PostgreSQL utilities
-- Query result helpers (first_row, all_rows)
-- Type-safe error handling
-- Connection pooling support
-- Works with SQL queries that `dream_sql_generator` generates
+**`dream_postgres`** - The PostgreSQL client
+- Queries with typed parameters and row readers
+- Every failure is a `dream_errors.Error`, with a kind such as `NotFound`
+- A supervised connection pool
+- Runs the functions that Dream Model generates from SQL files
 
-#### Connect and query with dream_postgres <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_postgres.gleam#L6-L43"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Connect and query with dream_postgres <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_postgres.gleam#L6-L45"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_postgres/client.{
-  type Config, type Connection, type QueryError, type Returned,
+import dream_errors.{type Error, NotFound}
+import dream_postgres/codec.{int, text}
+import dream_postgres/config.{
+  type Config, TlsOff, database, default_config, host, pool_size, tls,
 }
-import dream_postgres/query
-import dream_postgres_client
-import gleam/dynamic/decode
-import gleam/erlang/process
-import gleam/otp/actor
+import dream_postgres/error.{type PostgresError}
+import dream_postgres/pool.{type Connection, start_pool}
+import dream_postgres/query.{named, one, parameter, query}
+import dream_postgres/row.{single}
 
 pub fn create_database_config() -> Config {
-  client.new(process.new_name("app_database"))
-  |> client.host("localhost")
-  |> client.database("app")
-  |> client.pool_size(10)
+  default_config()
+  |> host("localhost")
+  |> database("app")
+  |> pool_size(10)
+  // A local database with no TLS. Leave TLS on for a server on a network.
+  |> tls(TlsOff)
 }
 
-pub fn connect_database() -> Result(Connection, actor.StartError) {
+pub fn connect_database() -> Result(Connection, Error(PostgresError)) {
   create_database_config()
-  |> client.connect()
+  |> start_pool
 }
 
-pub fn find_user_name(db: Connection, id: Int) -> String {
-  dream_postgres_client.query("SELECT name FROM users WHERE id = $1")
-  |> dream_postgres_client.parameter(dream_postgres_client.int(id))
-  |> dream_postgres_client.returning(decode.at([0], decode.string))
-  |> dream_postgres_client.execute(db)
-  |> describe_user_name()
+pub fn find_user_name(connection: Connection, id: Int) -> String {
+  "SELECT name FROM users WHERE id = $1"
+  |> query
+  |> named("user.find_name")
+  |> parameter(int, id)
+  |> one(single(text), connection)
+  |> describe_user_name
 }
 
-pub fn describe_user_name(
-  result: Result(Returned(String), QueryError),
-) -> String {
-  case query.first_row(result) {
+pub fn describe_user_name(result: Result(String, Error(cause))) -> String {
+  case result {
     Ok(name) -> name
-    Error(query.NotFound) -> "No such user"
-    Error(query.DatabaseError) -> "The database query failed"
+    Error(NotFound(..)) -> "No such user"
+    Error(_other) -> "The database query failed"
   }
 }
 ```
@@ -781,12 +783,12 @@ Modules are independent Gleam packages on Hex. Add the ones you need next to `dr
 dream = ">= 3.0.0 and < 4.0.0"
 ```
 
-The `database` example adds `dream_postgres` and `dream_postgres_client` next to `dream`. This is its `dream_postgres_client` line:
+The `database` example adds `dream_postgres` next to `dream`. This is its `dream_postgres` line:
 
-#### dream_postgres_client in the database example <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/gleam.toml#L10"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### dream_postgres in the database example <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/gleam.toml#L9"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_postgres_client = ">= 1.0.0 and < 2.0.0"
+dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "b7154bd73cfce3bdc3f489192c0be296bc2275b5" }
 ```
 
 Each module has its own repository, with a README that has detailed usage examples: [dream_config](https://github.com/TrustBound/dream_config), [dream_ets](https://github.com/TrustBound/dream_ets), [dream_http_client](https://github.com/TrustBound/dream_http_client), [dream_json](https://github.com/TrustBound/dream_json), [dream_mock_server](https://github.com/TrustBound/dream_mock_server), [dream_opensearch](https://github.com/TrustBound/dream_opensearch) and [dream_postgres](https://github.com/TrustBound/dream_postgres).

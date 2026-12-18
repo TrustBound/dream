@@ -4,7 +4,7 @@
 //// check leaves them out of both texts.
 
 import dream_test/matchers.{be_equal, or_fail_with, should}
-import dream_test/parallel
+import dream_test/parallel.{type ParallelConfig, ParallelConfig}
 import dream_test/reporters/bdd
 import dream_test/reporters/types as reporter_types
 import dream_test/runner.{type RunBuilder}
@@ -50,7 +50,8 @@ pub fn tests() -> TestSuite {
     }),
     it("keeps the share tokens out of the query recording", fn() {
       use text <- result.try(read_directory("test/recordings/queries"))
-      string.contains(text, "{\"tuple\":[\"[hidden]\"]}")
+      // A recording keeps each cell as hex: 5b68696464656e5d is "[hidden]"
+      string.contains(text, "5b68696464656e5d")
       |> should
       |> be_equal(True)
       |> or_fail_with("the recording should hold [hidden] for the token")
@@ -60,8 +61,8 @@ pub fn tests() -> TestSuite {
 
 /// The lists tests share one database, so they run one at a time, in
 /// order.
-pub fn one_at_a_time() -> parallel.ParallelConfig {
-  parallel.ParallelConfig(max_concurrency: 1, default_timeout_ms: 10_000)
+pub fn one_at_a_time() -> ParallelConfig {
+  ParallelConfig(max_concurrency: 1, default_timeout_ms: 10_000)
 }
 
 /// Compares the report of the suites with `test/outputs/<name>.txt`.

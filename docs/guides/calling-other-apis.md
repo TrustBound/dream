@@ -42,7 +42,7 @@ The app needs the HTTP client, and `gleam_json` to read and write JSON. `gleam_y
 ### The dependencies <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/gleam.toml#L8-L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_http_client = ">= 6.0.0 and < 7.0.0"
+dream_http_client = { git = "https://github.com/TrustBound/dream_http_client.git", ref = "670b51b63a9e98e56cc52893321c10f5f13b2488" }
 gleam_http = ">= 4.3.0 and < 5.0.0"
 gleam_json = ">= 2.2.0 and < 4.0.0"
 gleam_stdlib = ">= 0.44.0 and < 2.0.0"

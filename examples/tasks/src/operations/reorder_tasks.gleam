@@ -1,7 +1,7 @@
 //// Reorder tasks operation - business logic for drag-and-drop reordering
 
 import dream/http/error.{type Error}
-import dream_postgres/client.{type Connection}
+import dream_postgres/pool.{type Connection}
 import gleam/list
 import gleam/result
 import models/task/task_model

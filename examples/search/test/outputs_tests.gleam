@@ -5,7 +5,7 @@
 
 import down_tests
 import dream_test/matchers.{be_equal, or_fail_with, should}
-import dream_test/parallel
+import dream_test/parallel.{type ParallelConfig, ParallelConfig}
 import dream_test/reporters/bdd
 import dream_test/reporters/types as reporter_types
 import dream_test/runner.{type RunBuilder}
@@ -47,8 +47,8 @@ pub fn tests() -> TestSuite {
 
 /// The suites whose note IDs follow the order of the tests run one test
 /// at a time, in order.
-pub fn one_at_a_time() -> parallel.ParallelConfig {
-  parallel.ParallelConfig(max_concurrency: 1, default_timeout_ms: 10_000)
+pub fn one_at_a_time() -> ParallelConfig {
+  ParallelConfig(max_concurrency: 1, default_timeout_ms: 10_000)
 }
 
 /// Compares the report of the suites with `test/outputs/<name>.txt`.

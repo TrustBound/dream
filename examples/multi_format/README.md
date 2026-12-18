@@ -8,7 +8,7 @@ Demonstrates Dream's elegant pattern for serving the same data in multiple forma
 - **Matcha templates** - Semantic HTML with Pico CSS (classless styling)
 - **Flat controller pattern** - No nested cases, all named helper functions
 - **Streaming responses** - CSV export as a stream of bytes
-- **Type-safe SQL** - `dream_sql_generator` generates the queries
+- **Type-safe SQL** - Dream Model generates the queries
 - **Multiple formats per endpoint** - Same controller serves JSON, HTML, HTMX, CSV
 
 ## Running the Example
@@ -30,12 +30,12 @@ make run
 
 Server will start on `http://localhost:3000`.
 
-When you change a query in `src/sql/` or a template, generate the code again. `make squirrel` needs the database:
+When you change a query in `src/sql/` or a template, generate the code again. `make models` needs the database:
 
 ### Generate the SQL code <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/multi_format/test/integration/sql.sh#L8"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```bash
-make squirrel
+make models
 ```
 
 ### Compile the templates <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/multi_format/test/templates.sh#L4"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -114,7 +114,7 @@ The example has these source files and migrations:
 find src priv -type f | sort
 ```
 
-### The files <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/multi_format/test/integration/readme_output.txt#L91-L113"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The files <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/multi_format/test/integration/readme_output.txt#L91-L114"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 priv/migrations/20251106170310-create_products.sql
@@ -122,6 +122,7 @@ src/context.gleam
 src/controllers/products_controller.gleam
 src/database.gleam
 src/main.gleam
+src/migrate.gleam
 src/models/product.gleam
 src/operations/product_operations.gleam
 src/router.gleam
@@ -142,7 +143,7 @@ src/views/products/templates/show.matcha
 src/views/products/view.gleam
 ```
 
-- `src/sql/`: the SQL queries. `dream_sql_generator` generates `src/sql.gleam` from them.
+- `src/sql/`: the SQL queries. Dream Model generates `src/sql.gleam` from them.
 - `src/views/products/templates/`: the Matcha templates (`.matcha`) and the Gleam modules generated from them.
 - `src/views/products/view.gleam`: a product as JSON, HTML, CSV or HTMX partial.
 - `src/controllers/products_controller.gleam`: picks the format from the path extension.

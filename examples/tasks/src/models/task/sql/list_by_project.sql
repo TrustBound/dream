@@ -1,5 +1,7 @@
 -- name: list_by_project
 -- List all tasks for a specific project
+-- returns: many ListByProjectRow
+-- params: project_id
 SELECT
   id,
   title,

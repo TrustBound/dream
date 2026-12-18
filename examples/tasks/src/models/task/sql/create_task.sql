@@ -1,5 +1,7 @@
 -- name: create_task
 -- Create a new task
+-- returns: one CreateTaskRow
+-- params: title, description, completed, priority, due_date, position, project_id
 INSERT INTO tasks (
   title,
   description,

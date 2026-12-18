@@ -1,6 +1,6 @@
 //// Users Controller
 ////
-//// Demonstrates CRUD operations for users using type-safe Squirrel queries
+//// Demonstrates CRUD operations for users using type-safe queries that Dream Model generates
 //// Handles HTTP concerns: parsing, error mapping, response building.
 
 import context.{type DatabaseContext}

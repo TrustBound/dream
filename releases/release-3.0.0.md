@@ -300,7 +300,7 @@ gleam deps update dream
 5. Add branches for `Connect`, `Trace` and `Other(String)` to a `case` over every `Method`.
 6. Answer the list of errors that `validate_json` returns.
 7. Move the work of a `ConnectionClosed` branch to `on_close`.
-8. Move from `pog` and `squirrel` to `dream_postgres_client` and `dream_sql_generator`, to follow the guides.
+8. Move from `pog`, `squirrel` and `cigogne` to `dream_postgres` 3.0, `dream_model` and `dream_migrate`, to follow the guides.
 9. Handle the `Result` of `listen`. A `main` with no return type still compiles when it ends with `listen`, and then a failed start ends the program with exit code 0. Search your code for `listen(`.
 10. Update calls of `get_server` (it takes `RisksUnderstood`) and `response.convert`.
 11. Add a `Conflict` branch to a `case` over every `Error`.

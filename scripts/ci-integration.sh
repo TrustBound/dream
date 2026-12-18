@@ -5,7 +5,7 @@
 set -eu
 
 psql -h localhost -p 5435 -U postgres -c "CREATE DATABASE dream_example_multi_format_db;" || true
-(cd examples/database && gleam run -m cigogne all)
-(cd examples/multi_format && DATABASE_URL=postgres://postgres:postgres@localhost:5435/dream_example_multi_format_db gleam run -m cigogne all)
+(cd examples/database && gleam run -m migrate -- migrate)
+(cd examples/multi_format && DATABASE_URL=postgres://postgres:postgres@localhost:5435/dream_example_multi_format_db?sslmode=disable gleam run -m migrate -- migrate)
 
 make test-integration

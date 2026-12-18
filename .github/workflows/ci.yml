@@ -194,7 +194,7 @@ jobs:
         env:
           CI: "true"
           PGPASSWORD: postgres
-          DATABASE_URL: postgres://postgres:postgres@localhost:5435/dream_example_database_db
+          DATABASE_URL: postgres://postgres:postgres@localhost:5435/dream_example_database_db?sslmode=disable
           POSTGRES_PORT: "5435"
         run: sh scripts/ci-integration.sh
 

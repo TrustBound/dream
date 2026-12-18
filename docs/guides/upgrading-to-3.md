@@ -59,7 +59,7 @@ Do the steps in order. Steps 1 and 3 apply to most projects. The other steps app
 | A `case` over every `Method` | `Method` has `Connect`, `Trace` and `Other(String)`. | [Step 5](#step-5-name-the-new-methods) |
 | `validate_json` | It returns a list of errors. | [Step 6](#step-6-answer-every-validation-error) |
 | `websocket.ConnectionClosed` | It is removed. `on_close` runs when the connection closes. | [Step 7](#step-7-move-the-connectionclosed-work-to-on_close) |
-| `pog`, `squirrel` or `dream_postgres` | The guides use `dream_postgres_client` and `dream_sql_generator`. | [Step 8](#step-8-move-from-pog-and-squirrel) |
+| `pog`, `squirrel`, `cigogne` or `dream_postgres` 2.x | The guides use `dream_postgres` 3.0, `dream_model` and `dream_migrate`. | [Step 8](#step-8-move-from-pog-and-squirrel) |
 | `server.listen` in `main` | It returns a `Result`. | [Step 9](#step-9-handle-the-result-of-listen) |
 | `dream.get_server` or `response.convert` | `get_server` takes `RisksUnderstood`. `convert` takes the Mist request. | [Step 10](#step-10-update-calls-of-get_server-and-responseconvert) |
 | A `case` over every `Error` | `Error` has `Conflict(String)`, which gives 409. | [Step 11](#step-11-answer-the-conflict-error) |
@@ -563,15 +563,19 @@ pub type Message(custom) {
 
 ## Step 8: Move from pog and squirrel
 
-**What changed.** The guides and the examples use [`dream_postgres_client`](https://hex.pm/packages/dream_postgres_client) in place of `pog`, and [`dream_sql_generator`](https://hex.pm/packages/dream_sql_generator) in place of `squirrel`. Both are forks, maintained for Dream. `dream_postgres` 2.0.0 uses `dream_postgres_client`. Your app can stay on `pog` and `squirrel`: Dream 3.0.0 does not depend on them. Do this step to follow the guides, or to use `dream_postgres` 2.0.0.
+**What changed.** The guides and the examples use three Dream packages for PostgreSQL:
+
+- [`dream_postgres`](https://github.com/TrustBound/dream_postgres) 3.0, with its own driver, in place of `pog`, `dream_postgres_client` and `dream_postgres` 2.x.
+- [`dream_model`](https://github.com/TrustBound/dream_model), which generates typed functions from your `.sql` files, in place of `squirrel` and `dream_sql_generator`.
+- [`dream_migrate`](https://github.com/TrustBound/dream_migrate), which runs the migrations, in place of `cigogne`. It reads the `_migrations` table of cigogne and keeps your migration files.
+
+Your app can stay on its old packages: Dream 3.0.0 does not depend on any of them.
 
 **What to do.**
 
-1. In `[dependencies]`, replace `pog` with `dream_postgres_client = ">= 1.0.0 and < 2.0.0"`.
-2. In `[dev-dependencies]`, replace `squirrel` with `dream_sql_generator = ">= 1.0.0 and < 2.0.0"`.
-3. Add a `[tools.dream_sql_generator]` table with `client_module = "dream_postgres_client"`.
-4. In your code, replace `import pog` with `import dream_postgres_client`, and `pog.` with `dream_postgres_client.`.
-5. Run `gleam run -m dream_sql_generator` in place of `gleam run -m squirrel`. The generated code then uses `dream_postgres_client`.
+1. Follow [Upgrading to 3.0](https://github.com/TrustBound/dream_postgres/blob/3.0.0/docs/guides/upgrading-to-3.md) of `dream_postgres`: it gives each 2.x and `pog` function its new form.
+2. In `[dev-dependencies]`, replace `squirrel` or `dream_sql_generator` with `dream_model`. Add a `returns` hint to each `.sql` file, then run `gleam run -m dream_model`.
+3. Replace `cigogne` with `dream_migrate`, and add a migration module that calls `run_command_line`. Run `validate` first: see [Moving from cigogne](https://github.com/TrustBound/dream_migrate/blob/1.0.0/docs/guides/running-migrations.md#moving-from-cigogne).
 
 [Build a database-backed JSON API](https://hexdocs.pm/dream/3.0.0/guides/database-api.html) shows the full setup.
 
@@ -795,20 +799,20 @@ dream_postgres = { path = "../../modules/postgres" }
 | Package | Folder in Dream 2.4.1 | Requirement for Dream 3 |
 |:---|:---|:---|
 | `dream_config` | `modules/config` | `">= 2.0.0 and < 3.0.0"` |
-| `dream_ets` | `modules/ets` | `">= 3.0.0 and < 4.0.0"` |
-| `dream_http_client` | `modules/http_client` | `">= 6.0.0 and < 7.0.0"` |
+| `dream_ets` | `modules/ets` | `">= 3.1.0 and < 4.0.0"` |
+| `dream_http_client` | `modules/http_client` | `">= 6.1.0 and < 7.0.0"` |
 | `dream_json` | `modules/json` | `">= 2.0.0 and < 3.0.0"` |
 | `dream_mock_server` | `modules/mock_server` | `">= 2.0.0 and < 3.0.0"` |
-| `dream_opensearch` | `modules/opensearch` | `">= 4.0.0 and < 5.0.0"` |
-| `dream_postgres` | `modules/postgres` | `">= 2.0.0 and < 3.0.0"` |
-| `dream_test` | Not in Dream. It has its own repository. | `">= 3.0.0 and < 4.0.0"` |
+| `dream_opensearch` | `modules/opensearch` | `">= 4.1.0 and < 5.0.0"` |
+| `dream_postgres` | `modules/postgres` | `">= 3.0.0 and < 4.0.0"` |
+| `dream_test` | Not in Dream. It has its own repository. | `">= 3.1.0 and < 4.0.0"` |
 
-The `recorded_tests` example of Dream 3 gets `dream_postgres` from Hex:
+The `recorded_tests` example of Dream 3 names `dream_postgres` 3.0 in its `gleam.toml`:
 
-### `dream_postgres` from Hex <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/gleam.toml#L10"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### `dream_postgres` of the recorded_tests example <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/gleam.toml#L10"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_postgres = ">= 2.0.0 and < 3.0.0"
+dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "b7154bd73cfce3bdc3f489192c0be296bc2275b5" }
 ```
 
 The `fake_api` example gets the mock server and the test framework from Hex as dev dependencies:
@@ -817,7 +821,7 @@ The `fake_api` example gets the mock server and the test framework from Hex as d
 
 ```toml
 dream_mock_server = ">= 2.0.0 and < 3.0.0"
-dream_test = ">= 3.0.0 and < 4.0.0"
+dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "29e20450d9dd4cb86337b32395f2867adda99345" }
 ```
 
 Then run `gleam deps update`, and delete the Dream checkout if nothing else uses it. Each of these versions is a new major version. Do [Step 15](#step-15-upgrade-the-dream-modules-to-their-new-major-versions) next.

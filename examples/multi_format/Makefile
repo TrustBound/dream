@@ -1,7 +1,7 @@
 # Docker Compose database connection URL
-DATABASE_URL = postgres://postgres:postgres@localhost:5435/dream_example_multi_format_db
+DATABASE_URL = postgres://postgres:postgres@localhost:5435/dream_example_multi_format_db?sslmode=disable
 
-.PHONY: run test test-integration clean db-up db-down db-logs db-shell db-reset squirrel migrate migrate-up migrate-down migrate-new matcha
+.PHONY: run test test-integration clean db-up db-down db-logs db-shell db-reset models migrate migrate-down migrate-new matcha
 
 run:
 	@gleam run -m main
@@ -42,14 +42,14 @@ test-integration:
 		echo "Running migrations..."; \
 		docker-compose exec -T postgres psql -U postgres -c "DROP DATABASE IF EXISTS dream_example_multi_format_db;" > /dev/null 2>&1; \
 		docker-compose exec -T postgres psql -U postgres -c "CREATE DATABASE dream_example_multi_format_db;" > /dev/null 2>&1; \
-		export DATABASE_URL="$(DATABASE_URL)" && gleam run -m cigogne all || { echo "Migration failed"; docker-compose down; exit 1; }; \
+		export DATABASE_URL="$(DATABASE_URL)" && gleam run -m migrate -- migrate || { echo "Migration failed"; docker-compose down; exit 1; }; \
 	else \
 		echo "Using CI PostgreSQL service..."; \
 	fi
 	echo "Building Gleam application..."; \
 	rm -rf build/dev build/prod; \
 	output=$$(gleam build 2>&1) || { echo "$$output"; exit 1; }; \
-	echo "Checking that src/sql.gleam is the code that dream_sql_generator generates..."; \
+	echo "Checking that src/sql.gleam is the code that Dream Model generates..."; \
 	sh test/integration/sql.sh || exit 1; \
 	echo "Starting server in background..."; \
 	../../integration/run-scenarios.sh multi_format 3000 main http1; \
@@ -93,22 +93,20 @@ db-reset:
 	@echo "Waiting for PostgreSQL to be ready..."
 	@timeout 30 bash -c 'until docker-compose exec -T postgres pg_isready -U postgres; do sleep 1; done' || true
 
-# Generate type-safe SQL code with dream_sql_generator
-squirrel:
-	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m dream_sql_generator
+# Generate the model modules from the .sql files with Dream Model
+models:
+	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m dream_model
 
-# Migration commands using cigogne
+# Migration commands of Dream Migrate (src/migrate.gleam)
 migrate:
-	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m cigogne all
+	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m migrate -- migrate
 
-migrate-up:
-	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m cigogne up
 
 migrate-down:
-	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m cigogne down
+	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m migrate -- down
 
 migrate-new:
-	@gleam run -m cigogne new --name $(name)
+	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m migrate -- create $(name)
 
 # Compile the Matcha templates and format the generated modules
 matcha:

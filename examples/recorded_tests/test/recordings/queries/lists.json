@@ -1,149 +1,29 @@
 {
-  "format": "dream_postgres query recording",
-  "version": 1,
-  "queries": [
-    {
-      "sql": "INSERT INTO lists (name) VALUES ($1) RETURNING id",
-      "parameters": ["Groceries"],
-      "result": {
-        "count": 1,
-        "rows": [
-          {"tuple":[1]}
-        ]
-      }
-    },
-    {
-      "sql": "INSERT INTO items (list_id, title) VALUES ($1, $2)",
-      "parameters": [1,"Milk"],
-      "result": {
-        "count": 1,
-        "rows": []
-      }
-    },
-    {
-      "sql": "INSERT INTO items (list_id, title) VALUES ($1, $2)",
-      "parameters": [1,"Eggs"],
-      "result": {
-        "count": 1,
-        "rows": []
-      }
-    },
-    {
-      "sql": "INSERT INTO lists (name) VALUES ($1) RETURNING id",
-      "parameters": ["Hardware"],
-      "result": {
-        "count": 1,
-        "rows": [
-          {"tuple":[2]}
-        ]
-      }
-    },
-    {
-      "sql": "INSERT INTO items (list_id, title) VALUES ($1, $2)",
-      "parameters": [2,"Nails"],
-      "result": {
-        "count": 1,
-        "rows": []
-      }
-    },
-    {
-      "sql": "INSERT INTO items (list_id, title) VALUES ($1, $2)",
-      "parameters": [2,"Glue"],
-      "result": {
-        "count": 1,
-        "rows": []
-      }
-    },
-    {
-      "sql": "SELECT name FROM lists WHERE id = $1",
-      "parameters": [2],
-      "result": {
-        "count": 1,
-        "rows": [
-          {"tuple":["Hardware"]}
-        ]
-      }
-    },
-    {
-      "sql": "SELECT title FROM items WHERE list_id = $1 ORDER BY id",
-      "parameters": [2],
-      "result": {
-        "count": 2,
-        "rows": [
-          {"tuple":["Nails"]},
-          {"tuple":["Glue"]}
-        ]
-      }
-    },
-    {
-      "sql": "INSERT INTO lists (name) VALUES ($1) RETURNING id",
-      "parameters": ["Party"],
-      "result": {
-        "count": 1,
-        "rows": [
-          {"tuple":[3]}
-        ]
-      }
-    },
-    {
-      "sql": "INSERT INTO items (list_id, title) VALUES ($1, $2)",
-      "parameters": [3,"Cake"],
-      "result": {
-        "count": 1,
-        "rows": []
-      }
-    },
-    {
-      "sql": "INSERT INTO items (list_id, title) VALUES ($1, $2)",
-      "parameters": [3,"Balloons Balloons Balloons Balloons Balloons "],
-      "result": {"error":"constraint_violated","message":"new row for relation \"items\" violates check constraint \"item_title_length\"","constraint":"item_title_length","detail":"Failing row contains (6, 3, Balloons Balloons Balloons Balloons Balloons )."}
-    },
-    {
-      "sql": "SELECT id, name FROM lists ORDER BY id",
-      "parameters": [],
-      "result": {
-        "count": 2,
-        "rows": [
-          {"tuple":[1,"Groceries"]},
-          {"tuple":[2,"Hardware"]}
-        ]
-      }
-    },
-    {
-      "sql": "INSERT INTO lists (name) VALUES ($1) RETURNING id",
-      "parameters": ["Camping"],
-      "result": {
-        "count": 1,
-        "rows": [
-          {"tuple":[4]}
-        ]
-      }
-    },
-    {
-      "sql": "INSERT INTO items (list_id, title) VALUES ($1, $2)",
-      "parameters": [4,"Tent"],
-      "result": {
-        "count": 1,
-        "rows": []
-      }
-    },
-    {
-      "sql": "SELECT share_token FROM lists WHERE id = $1",
-      "parameters": [4],
-      "result": {
-        "count": 1,
-        "rows": [
-          {"tuple":["[hidden]"]}
-        ]
-      }
-    },
-    {
-      "sql": "SELECT name FROM lists WHERE id = $1",
-      "parameters": [999],
-      "result": {
-        "count": 0,
-        "rows": []
-      }
-    }
+  "dream_postgres_recording": 1,
+  "entries": [
+    {"key":"sql\nBEGIN","sql":{"outcome":{"answer":{"results":[{"count":0,"rows":[],"tag":"BEGIN"}]}},"sql":"BEGIN"}},
+    {"key":"statement\nINSERT INTO lists (name) VALUES ($1) RETURNING id\n$1 text binary 47726F636572696573","statement":{"outcome":{"answer":{"description":{"columns":[{"column_number":1,"name":"id","table_id":16386,"type_id":23,"type_modifier":-1}],"parameter_type_ids":[25]},"result":{"count":1,"rows":[[{"binary":"00000001"}]],"tag":"INSERT 0 1"}}},"parameters":{"cells":[{"binary":"47726f636572696573"}],"types":[{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]},"sql":"INSERT INTO lists (name) VALUES ($1) RETURNING id","types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]}},
+    {"key":"statement\nINSERT INTO items (list_id, title) VALUES ($1, $2)\n$1 int4 binary 00000001\n$2 text binary 4D696C6B","statement":{"outcome":{"answer":{"description":{"columns":[],"parameter_type_ids":[23,25]},"result":{"count":1,"rows":[],"tag":"INSERT 0 1"}}},"parameters":{"cells":[{"binary":"00000001"},{"binary":"4d696c6b"}],"types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]},"sql":"INSERT INTO items (list_id, title) VALUES ($1, $2)","types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]}},
+    {"key":"statement\nINSERT INTO items (list_id, title) VALUES ($1, $2)\n$1 int4 binary 00000001\n$2 text binary 45676773","statement":{"outcome":{"answer":{"description":{"columns":[],"parameter_type_ids":[23,25]},"result":{"count":1,"rows":[],"tag":"INSERT 0 1"}}},"parameters":{"cells":[{"binary":"00000001"},{"binary":"45676773"}],"types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]},"sql":"INSERT INTO items (list_id, title) VALUES ($1, $2)","types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]}},
+    {"key":"sql\nCOMMIT","sql":{"outcome":{"answer":{"results":[{"count":0,"rows":[],"tag":"COMMIT"}]}},"sql":"COMMIT"}},
+    {"key":"sql\nBEGIN","sql":{"outcome":{"answer":{"results":[{"count":0,"rows":[],"tag":"BEGIN"}]}},"sql":"BEGIN"}},
+    {"key":"statement\nINSERT INTO lists (name) VALUES ($1) RETURNING id\n$1 text binary 4861726477617265","statement":{"outcome":{"answer":{"description":{"columns":[{"column_number":1,"name":"id","table_id":16386,"type_id":23,"type_modifier":-1}],"parameter_type_ids":[25]},"result":{"count":1,"rows":[[{"binary":"00000002"}]],"tag":"INSERT 0 1"}}},"parameters":{"cells":[{"binary":"4861726477617265"}],"types":[{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]},"sql":"INSERT INTO lists (name) VALUES ($1) RETURNING id","types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]}},
+    {"key":"statement\nINSERT INTO items (list_id, title) VALUES ($1, $2)\n$1 int4 binary 00000002\n$2 text binary 4E61696C73","statement":{"outcome":{"answer":{"description":{"columns":[],"parameter_type_ids":[23,25]},"result":{"count":1,"rows":[],"tag":"INSERT 0 1"}}},"parameters":{"cells":[{"binary":"00000002"},{"binary":"4e61696c73"}],"types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]},"sql":"INSERT INTO items (list_id, title) VALUES ($1, $2)","types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]}},
+    {"key":"statement\nINSERT INTO items (list_id, title) VALUES ($1, $2)\n$1 int4 binary 00000002\n$2 text binary 476C7565","statement":{"outcome":{"answer":{"description":{"columns":[],"parameter_type_ids":[23,25]},"result":{"count":1,"rows":[],"tag":"INSERT 0 1"}}},"parameters":{"cells":[{"binary":"00000002"},{"binary":"476c7565"}],"types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]},"sql":"INSERT INTO items (list_id, title) VALUES ($1, $2)","types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]}},
+    {"key":"sql\nCOMMIT","sql":{"outcome":{"answer":{"results":[{"count":0,"rows":[],"tag":"COMMIT"}]}},"sql":"COMMIT"}},
+    {"key":"statement\nSELECT name FROM lists WHERE id = $1\n$1 int4 binary 00000002","statement":{"outcome":{"answer":{"description":{"columns":[{"column_number":2,"name":"name","table_id":16386,"type_id":25,"type_modifier":-1}],"parameter_type_ids":[23]},"result":{"count":1,"rows":[[{"binary":"4861726477617265"}]],"tag":"SELECT 1"}}},"parameters":{"cells":[{"binary":"00000002"}],"types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"}]},"sql":"SELECT name FROM lists WHERE id = $1","types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]}},
+    {"key":"statement\nSELECT title FROM items WHERE list_id = $1 ORDER BY id\n$1 int4 binary 00000002","statement":{"outcome":{"answer":{"description":{"columns":[{"column_number":3,"name":"title","table_id":16396,"type_id":25,"type_modifier":-1}],"parameter_type_ids":[23]},"result":{"count":2,"rows":[[{"binary":"4e61696c73"}],[{"binary":"476c7565"}]],"tag":"SELECT 2"}}},"parameters":{"cells":[{"binary":"00000002"}],"types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"}]},"sql":"SELECT title FROM items WHERE list_id = $1 ORDER BY id","types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]}},
+    {"key":"sql\nBEGIN","sql":{"outcome":{"answer":{"results":[{"count":0,"rows":[],"tag":"BEGIN"}]}},"sql":"BEGIN"}},
+    {"key":"statement\nINSERT INTO lists (name) VALUES ($1) RETURNING id\n$1 text binary 5061727479","statement":{"outcome":{"answer":{"description":{"columns":[{"column_number":1,"name":"id","table_id":16386,"type_id":23,"type_modifier":-1}],"parameter_type_ids":[25]},"result":{"count":1,"rows":[[{"binary":"00000003"}]],"tag":"INSERT 0 1"}}},"parameters":{"cells":[{"binary":"5061727479"}],"types":[{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]},"sql":"INSERT INTO lists (name) VALUES ($1) RETURNING id","types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]}},
+    {"key":"statement\nINSERT INTO items (list_id, title) VALUES ($1, $2)\n$1 int4 binary 00000003\n$2 text binary 43616B65","statement":{"outcome":{"answer":{"description":{"columns":[],"parameter_type_ids":[23,25]},"result":{"count":1,"rows":[],"tag":"INSERT 0 1"}}},"parameters":{"cells":[{"binary":"00000003"},{"binary":"43616b65"}],"types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]},"sql":"INSERT INTO items (list_id, title) VALUES ($1, $2)","types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]}},
+    {"key":"statement\nINSERT INTO items (list_id, title) VALUES ($1, $2)\n$1 int4 binary 00000003\n$2 text binary 42616C6C6F6F6E732042616C6C6F6F6E732042616C6C6F6F6E732042616C6C6F6F6E732042616C6C6F6F6E7320","statement":{"outcome":{"failure":{"server_error":{"code":"23514","column":null,"constraint":"item_title_length","context":null,"data_type":null,"detail":"Failing row contains (6, 3, Balloons Balloons Balloons Balloons Balloons ).","file":"execMain.c","hint":null,"internal_position":null,"internal_query":null,"line":2125,"localized_severity":"ERROR","message":"new row for relation \"items\" violates check constraint \"item_title_length\"","other_fields":[],"position":null,"routine":"ExecConstraints","schema":"public","severity":"ERROR","table":"items"}}},"parameters":{"cells":[{"binary":"00000003"},{"binary":"42616c6c6f6f6e732042616c6c6f6f6e732042616c6c6f6f6e732042616c6c6f6f6e732042616c6c6f6f6e7320"}],"types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]},"sql":"INSERT INTO items (list_id, title) VALUES ($1, $2)","types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]}},
+    {"key":"sql\nROLLBACK","sql":{"outcome":{"answer":{"results":[{"count":0,"rows":[],"tag":"ROLLBACK"}]}},"sql":"ROLLBACK"}},
+    {"key":"statement\nSELECT id, name FROM lists ORDER BY id","statement":{"outcome":{"answer":{"description":{"columns":[{"column_number":1,"name":"id","table_id":16386,"type_id":23,"type_modifier":-1},{"column_number":2,"name":"name","table_id":16386,"type_id":25,"type_modifier":-1}],"parameter_type_ids":[]},"result":{"count":2,"rows":[[{"binary":"00000001"},{"binary":"47726f636572696573"}],[{"binary":"00000002"},{"binary":"4861726477617265"}]],"tag":"SELECT 2"}}},"parameters":{"cells":[],"types":[]},"sql":"SELECT id, name FROM lists ORDER BY id","types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]}},
+    {"key":"sql\nBEGIN","sql":{"outcome":{"answer":{"results":[{"count":0,"rows":[],"tag":"BEGIN"}]}},"sql":"BEGIN"}},
+    {"key":"statement\nINSERT INTO lists (name) VALUES ($1) RETURNING id\n$1 text binary 43616D70696E67","statement":{"outcome":{"answer":{"description":{"columns":[{"column_number":1,"name":"id","table_id":16386,"type_id":23,"type_modifier":-1}],"parameter_type_ids":[25]},"result":{"count":1,"rows":[[{"binary":"00000004"}]],"tag":"INSERT 0 1"}}},"parameters":{"cells":[{"binary":"43616d70696e67"}],"types":[{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]},"sql":"INSERT INTO lists (name) VALUES ($1) RETURNING id","types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]}},
+    {"key":"statement\nINSERT INTO items (list_id, title) VALUES ($1, $2)\n$1 int4 binary 00000004\n$2 text binary 54656E74","statement":{"outcome":{"answer":{"description":{"columns":[],"parameter_type_ids":[23,25]},"result":{"count":1,"rows":[],"tag":"INSERT 0 1"}}},"parameters":{"cells":[{"binary":"00000004"},{"binary":"54656e74"}],"types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]},"sql":"INSERT INTO items (list_id, title) VALUES ($1, $2)","types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]}},
+    {"key":"sql\nCOMMIT","sql":{"outcome":{"answer":{"results":[{"count":0,"rows":[],"tag":"COMMIT"}]}},"sql":"COMMIT"}},
+    {"key":"statement\nSELECT share_token FROM lists WHERE id = $1\n$1 int4 binary 00000004","statement":{"outcome":{"answer":{"description":{"columns":[{"column_number":3,"name":"share_token","table_id":16386,"type_id":25,"type_modifier":-1}],"parameter_type_ids":[23]},"result":{"count":1,"rows":[[{"binary":"5b68696464656e5d"}]],"tag":"SELECT 1"}}},"parameters":{"cells":[{"binary":"00000004"}],"types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"}]},"sql":"SELECT share_token FROM lists WHERE id = $1","types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]}},
+    {"key":"statement\nSELECT name FROM lists WHERE id = $1\n$1 int4 binary 000003E7","statement":{"outcome":{"answer":{"description":{"columns":[{"column_number":2,"name":"name","table_id":16386,"type_id":25,"type_modifier":-1}],"parameter_type_ids":[23]},"result":{"count":0,"rows":[],"tag":"SELECT 0"}}},"parameters":{"cells":[{"binary":"000003e7"}],"types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"}]},"sql":"SELECT name FROM lists WHERE id = $1","types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]}}
   ]
 }

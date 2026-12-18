@@ -93,6 +93,7 @@ src/context.gleam
 src/controllers/products_controller.gleam
 src/database.gleam
 src/main.gleam
+src/migrate.gleam
 src/models/product.gleam
 src/operations/product_operations.gleam
 src/router.gleam
