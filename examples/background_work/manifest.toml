@@ -12,7 +12,7 @@ packages = [
   { name = "dream_ets", version = "3.1.0", build_tools = ["gleam"], requirements = ["dream_errors", "gleam_erlang", "gleam_stdlib"], source = "git", repo = "https://github.com/TrustBound/dream_ets.git", commit = "3dd062f0fdaab32aed2ad000862285496bcc275e" },
   { name = "dream_http_server", version = "2.1.0", build_tools = ["gleam"], requirements = ["dream_socket_server", "exception", "gleam_erlang", "gleam_http", "gleam_otp", "gleam_stdlib", "gramps", "hpack_erl", "logging"], otp_app = "dream_http_server", source = "hex", outer_checksum = "7A097F8550EDC9B78E556EFC89638694D88A2ADBD86314E6860911036E98E551" },
   { name = "dream_socket_server", version = "1.0.1", build_tools = ["gleam"], requirements = ["gleam_erlang", "gleam_otp", "gleam_stdlib", "logging"], otp_app = "dream_socket_server", source = "hex", outer_checksum = "9043F4BAA79086C48BB6A7DC1E0BB8B5E4A555E3CE9E95805489743D2B331D91" },
-  { name = "dream_test", version = "3.1.0", build_tools = ["gleam"], requirements = ["gleam_erlang", "gleam_json", "gleam_otp", "gleam_regexp", "gleam_stdlib"], source = "git", repo = "https://github.com/TrustBound/dream_test.git", commit = "d717fffd561c8b52caa34a17c62137900c56a033" },
+  { name = "dream_test", version = "3.1.0", build_tools = ["gleam"], requirements = ["gleam_erlang", "gleam_json", "gleam_otp", "gleam_regexp", "gleam_stdlib"], source = "git", repo = "https://github.com/TrustBound/dream_test.git", commit = "29e20450d9dd4cb86337b32395f2867adda99345" },
   { name = "exception", version = "2.1.1", build_tools = ["gleam"], requirements = ["gleam_stdlib"], otp_app = "exception", source = "hex", outer_checksum = "6BDEA95248093599391C3B5DF1835C5C6A86C353C2F99CE539B450E3432FE117" },
   { name = "filepath", version = "1.1.2", build_tools = ["gleam"], requirements = ["gleam_stdlib"], otp_app = "filepath", source = "hex", outer_checksum = "B06A9AF0BF10E51401D64B98E4B627F1D2E48C154967DA7AF4D0914780A6D40A" },
   { name = "gleam_crypto", version = "1.6.0", build_tools = ["gleam"], requirements = ["gleam_stdlib"], otp_app = "gleam_crypto", source = "hex", outer_checksum = "2DE9E4EF53CF6FEE049D4F765731F7178F7A11AEFAE00EEE63BF7536B354AD3F" },
@@ -35,7 +35,7 @@ packages = [
 [requirements]
 dream = { path = "../.." }
 dream_ets = { git = "https://github.com/TrustBound/dream_ets.git", ref = "3dd062f0fdaab32aed2ad000862285496bcc275e" }
-dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "d717fffd561c8b52caa34a17c62137900c56a033" }
+dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "29e20450d9dd4cb86337b32395f2867adda99345" }
 gleam_erlang = { version = ">= 1.0.0 and < 2.0.0" }
 gleam_json = { version = ">= 2.2.0 and < 4.0.0" }
 gleam_otp = { version = ">= 1.2.0 and < 2.0.0" }

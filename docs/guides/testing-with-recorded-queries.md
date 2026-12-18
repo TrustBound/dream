@@ -51,7 +51,7 @@ dream_errors = { git = "https://github.com/TrustBound/dream_errors.git", ref = "
 ### The dev dependency <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/gleam.toml#L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "d717fffd561c8b52caa34a17c62137900c56a033" }
+dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "29e20450d9dd4cb86337b32395f2867adda99345" }
 ```
 
 ## Which mode to use

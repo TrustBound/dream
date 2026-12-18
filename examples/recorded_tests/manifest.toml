@@ -15,7 +15,7 @@ packages = [
   { name = "dream_mock_server", version = "2.0.0", build_tools = ["gleam"], requirements = ["dream_http_server", "gleam_erlang", "gleam_http", "gleam_json", "gleam_otp", "gleam_stdlib", "gleam_yielder"], otp_app = "dream_mock_server", source = "hex", outer_checksum = "9BC0F9A342E34CED474C5E8308283DF33BF7DB17FE17D2613791AD4D3C8BFAEB" },
   { name = "dream_postgres", version = "3.0.0", build_tools = ["gleam"], requirements = ["dream_errors", "dream_uuid", "gleam_erlang", "gleam_json", "gleam_otp", "gleam_stdlib", "gleam_time", "opentelemetry_api"], source = "git", repo = "https://github.com/TrustBound/dream_postgres.git", commit = "b7154bd73cfce3bdc3f489192c0be296bc2275b5" },
   { name = "dream_socket_server", version = "1.0.1", build_tools = ["gleam"], requirements = ["gleam_erlang", "gleam_otp", "gleam_stdlib", "logging"], otp_app = "dream_socket_server", source = "hex", outer_checksum = "9043F4BAA79086C48BB6A7DC1E0BB8B5E4A555E3CE9E95805489743D2B331D91" },
-  { name = "dream_test", version = "3.1.0", build_tools = ["gleam"], requirements = ["gleam_erlang", "gleam_json", "gleam_otp", "gleam_regexp", "gleam_stdlib"], source = "git", repo = "https://github.com/TrustBound/dream_test.git", commit = "d717fffd561c8b52caa34a17c62137900c56a033" },
+  { name = "dream_test", version = "3.1.0", build_tools = ["gleam"], requirements = ["gleam_erlang", "gleam_json", "gleam_otp", "gleam_regexp", "gleam_stdlib"], source = "git", repo = "https://github.com/TrustBound/dream_test.git", commit = "29e20450d9dd4cb86337b32395f2867adda99345" },
   { name = "dream_uuid", version = "1.0.0", build_tools = ["gleam"], requirements = ["gleam_stdlib"], otp_app = "dream_uuid", source = "hex", outer_checksum = "230E0687C447198FEC541E7C1DE21DAA1368CA9DC78F34DDABE095C0F9567E48" },
   { name = "envoy", version = "1.2.0", build_tools = ["gleam"], requirements = ["gleam_stdlib"], otp_app = "envoy", source = "hex", outer_checksum = "9C6FBB6BFA02A52798BEEC5977A738CAD6E4A057F4B67FD0C8061AD2502C191A" },
   { name = "exception", version = "2.1.1", build_tools = ["gleam"], requirements = ["gleam_stdlib"], otp_app = "exception", source = "hex", outer_checksum = "6BDEA95248093599391C3B5DF1835C5C6A86C353C2F99CE539B450E3432FE117" },
@@ -45,7 +45,7 @@ dream_errors = { git = "https://github.com/TrustBound/dream_errors.git", ref = "
 dream_http_client = { git = "https://github.com/TrustBound/dream_http_client.git", ref = "670b51b63a9e98e56cc52893321c10f5f13b2488" }
 dream_mock_server = { version = ">= 2.0.0 and < 3.0.0" }
 dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "b7154bd73cfce3bdc3f489192c0be296bc2275b5" }
-dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "d717fffd561c8b52caa34a17c62137900c56a033" }
+dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "29e20450d9dd4cb86337b32395f2867adda99345" }
 envoy = { version = ">= 1.0.2 and < 2.0.0" }
 gleam_erlang = { version = ">= 1.0.0 and < 2.0.0" }
 gleam_http = { version = ">= 4.3.0 and < 5.0.0" }

@@ -5,11 +5,11 @@
 
 import down_tests
 import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/parallel.{type ParallelConfig, ParallelConfig}
 import dream_test/reporters/bdd
 import dream_test/reporters/types as reporter_types
 import dream_test/runner.{type RunBuilder}
 import dream_test/suite.{type TestSuite}
-import dream_test/types.{type ParallelConfig, ParallelConfig}
 import dream_test/unit.{describe, it}
 import gleam/list
 import gleam/result

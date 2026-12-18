@@ -52,7 +52,7 @@ The record run uses [`dream_mock_server`](https://hexdocs.pm/dream_mock_server/2
 
 ```toml
 dream_mock_server = ">= 2.0.0 and < 3.0.0"
-dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "d717fffd561c8b52caa34a17c62137900c56a033" }
+dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "29e20450d9dd4cb86337b32395f2867adda99345" }
 ```
 
 ## Which mode to use

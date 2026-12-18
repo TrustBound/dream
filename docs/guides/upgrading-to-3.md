@@ -819,7 +819,7 @@ The `fake_api` example gets the mock server and the test framework from Hex as d
 
 ```toml
 dream_mock_server = ">= 2.0.0 and < 3.0.0"
-dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "d717fffd561c8b52caa34a17c62137900c56a033" }
+dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "29e20450d9dd4cb86337b32395f2867adda99345" }
 ```
 
 Then run `gleam deps update`, and delete the Dream checkout if nothing else uses it. Each of these versions is a new major version. Do [Step 15](#step-15-upgrade-the-dream-modules-to-their-new-major-versions) next.
