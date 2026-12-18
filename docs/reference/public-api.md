@@ -91,7 +91,7 @@ Gleam has only `pub`, so a module that other modules of the package use is `pub`
 
 Inside `internal/`, a hidden module goes in the folder of the job it does. Public modules sit directly under `<package>/`. Users never import anything with `internal` in its path, so each hidden import shows that it is hidden.
 
-```text
+```text illustration
 src/dream_postgres/
   codec.gleam            public
   pool.gleam             public

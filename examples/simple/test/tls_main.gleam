@@ -3,12 +3,16 @@
 //// certificate that `integration/run-scenarios.sh` writes.
 
 import dream/servers/mist/server.{bind, listen, router, server, tls}
-import routes.{create_router}
+import router.{create_router}
 
 pub fn main() {
-  server()
-  |> router(create_router())
-  |> bind("localhost")
-  |> tls(certfile: "build/test_tls/cert.pem", keyfile: "build/test_tls/key.pem")
-  |> listen(3000)
+  let assert Ok(Nil) =
+    server()
+    |> router(create_router())
+    |> bind("localhost")
+    |> tls(
+      certfile: "build/test_tls/cert.pem",
+      keyfile: "build/test_tls/key.pem",
+    )
+    |> listen(3000)
 }

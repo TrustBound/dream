@@ -4,7 +4,7 @@
 
 import dream/context.{EmptyContext}
 import dream/servers/mist/server.{context, listen, router, server, services, tls}
-import routes.{create}
+import router
 import services
 
 /// Application entry point
@@ -13,10 +13,14 @@ import services
 pub fn main() {
   let app_services = services.initialize()
 
-  server()
-  |> context(EmptyContext)
-  |> services(app_services)
-  |> router(create())
-  |> tls(certfile: "build/test_tls/cert.pem", keyfile: "build/test_tls/key.pem")
-  |> listen(8080)
+  let assert Ok(Nil) =
+    server()
+    |> context(EmptyContext)
+    |> services(app_services)
+    |> router(router.create())
+    |> tls(
+      certfile: "build/test_tls/cert.pem",
+      keyfile: "build/test_tls/key.pem",
+    )
+    |> listen(8080)
 }

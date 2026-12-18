@@ -4,8 +4,9 @@ import dream/context.{AppContext}
 import dream/servers/mist/server.{context, listen, router, server}
 
 pub fn start(my_router) {
-  server()
-  |> context(AppContext(request_id: ""))
-  |> router(my_router)
-  |> listen(3000)
+  let assert Ok(Nil) =
+    server()
+    |> context(AppContext(request_id: ""))
+    |> router(my_router)
+    |> listen(3000)
 }

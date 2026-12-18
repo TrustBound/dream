@@ -4,11 +4,11 @@
 
 Here's a complete Dream app structure with models, views, controllers, and more:
 
-```
+```text illustration
 your_app/
 ├── src/
 │   ├── main.gleam          # Application entry point
-│   ├── routes.gleam        # Route definitions
+│   ├── router.gleam        # Route definitions
 │   ├── services.gleam      # Shared dependencies (database, cache, etc.)
 │   ├── context.gleam       # Per-request context types
 │   ├── config.gleam        # Configuration loading
@@ -23,7 +23,7 @@ your_app/
 │   ├── models/             # Data access layer
 │   │   ├── user/
 │   │   │   ├── user_model.gleam
-│   │   │   └── sql.gleam   # Squirrel-generated SQL queries
+│   │   │   └── sql.gleam   # SQL queries from dream_sql_generator
 │   │   └── task/
 │   │       ├── task_model.gleam
 │   │       └── sql.gleam
@@ -37,7 +37,7 @@ your_app/
 │   │
 │   ├── templates/          # HTML templates (optional)
 │   │   ├── components/     # Reusable UI components
-│   │   ├── elements/        # Low-level HTML elements
+│   │   ├── elements/       # Low-level HTML elements
 │   │   ├── layouts/        # Page layouts (nav, footer)
 │   │   └── pages/          # Full page templates
 │   │
@@ -55,7 +55,7 @@ your_app/
 ### `main.gleam`
 Sets up the server, initializes services, creates the router, and starts listening.
 
-### `routes.gleam`
+### `router.gleam`
 Defines all routes: which paths map to which controllers, and what middleware to run.
 
 ### `controllers/`
@@ -85,7 +85,7 @@ Domain types that represent your business entities.
 ## This is a Suggestion, Not a Requirement
 
 Dream doesn't enforce this structure. You can:
-- Keep a small app to two files (see `examples/simplest/`)
+- Put everything in one file (see `examples/simplest/`)
 - Organize however makes sense for your project
 - Skip patterns you don't need (no database? Skip models)
 
@@ -93,7 +93,7 @@ But this structure works. We use it in production. It scales.
 
 ## Examples
 
-- **Simplest**: `examples/simplest/` - The routes and the server in two files
+- **Simplest**: `examples/simplest/` - Everything in one file
 - **Simple**: `examples/simple/` - Basic routing and HTTP client
 - **Full App**: `examples/tasks/` - Complete structure with database, templates, operations
 

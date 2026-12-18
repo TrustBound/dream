@@ -5,17 +5,22 @@
 //// tag for the body shape, then the exact body bytes, so a test can see
 //// both the shape and the bytes in one value.
 
+import dream/http/request.{
+  type BodyReadError, type Request, Bytes, Post, Stream, Text,
+}
+import dream/http/response.{type Response, binary_response}
+import dream/router.{route, stream_route}
 import dream/servers/mist/server.{
   type ServerHandle, listen_with_handle, router, server, stop,
 }
-import dream_test/assertions/should.{be_ok, equal, or_fail_with, should}
-import dream_test/unit.{type UnitTest, describe, it}
-import fixtures/body_echo_routes.{echo_router}
+import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{describe, it}
 import gleam/bit_array
-import gleam/erlang/process
 import gleam/int
 import gleam/result
 import gleam/string
+import gleam/yielder
 
 const socket_timeout_ms = 2000
 
@@ -23,7 +28,7 @@ const socket_timeout_ms = 2000
 // Tests
 // ============================================================================
 
-pub fn tests() -> UnitTest {
+pub fn tests() -> TestSuite {
   describe("request body", [
     it("delivers a body that is not valid UTF-8 as Bytes", fn() {
       // Arrange
@@ -36,7 +41,7 @@ pub fn tests() -> UnitTest {
       result
       |> should()
       |> be_ok()
-      |> equal(<<"Bytes:":utf8, 0xFF, 0xD8, 0xFF, 0x00>>)
+      |> be_equal(<<"Bytes:":utf8, 0xFF, 0xD8, 0xFF, 0x00>>)
       |> or_fail_with("Controller should receive Bytes with the exact bytes")
     }),
     it("delivers a UTF-8 body as Text", fn() {
@@ -50,7 +55,7 @@ pub fn tests() -> UnitTest {
       result
       |> should()
       |> be_ok()
-      |> equal(<<"Text:héllo":utf8>>)
+      |> be_equal(<<"Text:héllo":utf8>>)
       |> or_fail_with("Controller should receive Text with the same text")
     }),
     it("delivers an empty body as empty Text", fn() {
@@ -64,7 +69,7 @@ pub fn tests() -> UnitTest {
       result
       |> should()
       |> be_ok()
-      |> equal(<<"Text:":utf8>>)
+      |> be_equal(<<"Text:":utf8>>)
       |> or_fail_with("Controller should receive Text(\"\")")
     }),
     it("delivers a stream_route body as Stream with every byte", fn() {
@@ -78,7 +83,7 @@ pub fn tests() -> UnitTest {
       result
       |> should()
       |> be_ok()
-      |> equal(<<"Stream:":utf8, 0xFF, 0xD8, "chunked":utf8, 0x00>>)
+      |> be_equal(<<"Stream:":utf8, 0xFF, 0xD8, "chunked":utf8, 0x00>>)
       |> or_fail_with("Controller should receive a Stream of the sent bytes")
     }),
   ])
@@ -87,6 +92,44 @@ pub fn tests() -> UnitTest {
 // ============================================================================
 // Controller and router
 // ============================================================================
+
+fn echo_body_controller(request: Request, _context, _services) -> Response {
+  binary_response(200, describe_body(request), "application/octet-stream")
+}
+
+fn describe_body(request: Request) -> BitArray {
+  case request.body {
+    Text(text) -> <<"Text:":utf8, text:utf8>>
+    Bytes(bytes) -> <<"Bytes:":utf8, bytes:bits>>
+    Stream(chunks) ->
+      chunks
+      |> yielder.try_fold(<<"Stream:":utf8>>, append_item)
+      |> result.unwrap(<<"Broken stream":utf8>>)
+  }
+}
+
+fn append_item(
+  body: BitArray,
+  item: Result(BitArray, BodyReadError),
+) -> Result(BitArray, BodyReadError) {
+  result.map(item, bit_array.append(body, _))
+}
+
+fn echo_router() {
+  router.router()
+  |> route(
+    method: Post,
+    path: "/buffered",
+    controller: echo_body_controller,
+    middleware: [],
+  )
+  |> stream_route(
+    method: Post,
+    path: "/streaming",
+    controller: echo_body_controller,
+    middleware: [],
+  )
+}
 
 // ============================================================================
 // Helpers
@@ -112,10 +155,7 @@ fn start_server(port: Int) -> Result(ServerHandle, String) {
     |> listen_with_handle(port)
 
   case started {
-    Ok(handle) -> {
-      process.sleep(100)
-      Ok(handle)
-    }
+    Ok(handle) -> Ok(handle)
     Error(start_error) ->
       Error(
         "Failed to start server on port "

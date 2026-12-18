@@ -4,7 +4,7 @@
 
 import dream/servers/mist/server.{bind, listen, router, server, tls}
 import gleam/io
-import routes.{create_router}
+import router as app_router
 import simplifile
 
 pub fn main() {
@@ -26,13 +26,17 @@ pub fn main() {
     _ -> io.println("✗ ./assets NOT FOUND")
   }
 
-  let router_instance = create_router()
+  let router_instance = app_router.create_router()
 
   io.println("=== STARTING SERVER ON PORT 3000 ===")
 
-  server()
-  |> router(router_instance)
-  |> bind("localhost")
-  |> tls(certfile: "build/test_tls/cert.pem", keyfile: "build/test_tls/key.pem")
-  |> listen(3000)
+  let assert Ok(Nil) =
+    server()
+    |> router(router_instance)
+    |> bind("localhost")
+    |> tls(
+      certfile: "build/test_tls/cert.pem",
+      keyfile: "build/test_tls/key.pem",
+    )
+    |> listen(3000)
 }

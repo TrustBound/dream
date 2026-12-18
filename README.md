@@ -11,7 +11,7 @@
   <a href="https://hex.pm/packages/dream"><img src="https://img.shields.io/hexpm/v/dream" alt="Hex Package"></a>
   <a href="https://github.com/TrustBound/dream/releases"><img src="https://img.shields.io/github/v/release/TrustBound/dream?label=Release" alt="Latest Release"></a>
   <a href="https://hexdocs.pm/dream"><img src="https://img.shields.io/badge/hex-docs-lightgreen.svg" alt="HexDocs"></a>
-  <a href="https://github.com/TrustBound/dream/blob/main/LICENSE.md"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
+  <a href="https://github.com/TrustBound/dream/blob/3.0.0/LICENSE.md"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
   <a href="https://gleam.run"><img src="https://img.shields.io/badge/gleam-%E2%9C%A8-ffaff3" alt="Gleam"></a>
 </div>
 
@@ -25,7 +25,7 @@ Dream is a web toolkit for building production web servers in Gleam, with no hid
 
 ### Routing
 
-See every page and endpoint your app serves, in one place. [Read more](https://github.com/TrustBound/dream/blob/main/docs/guides/controllers-and-models.md).
+See every page and endpoint your app serves, in one place. [Read more](https://hexdocs.pm/dream/3.0.0/guides/routing.html).
 
 | Feature | What you get |
 |---|---|
@@ -37,7 +37,7 @@ See every page and endpoint your app serves, in one place. [Read more](https://g
 
 ### Reading requests
 
-Read what a client sent, with a clear error when it is wrong. [Read more](https://github.com/TrustBound/dream/blob/main/docs/guides/rest-api.md).
+Read what a client sent, with a clear error when it is wrong. [Read more](https://hexdocs.pm/dream/3.0.0/guides/request-data.html).
 
 | Feature | What you get |
 |---|---|
@@ -49,7 +49,7 @@ Read what a client sent, with a clear error when it is wrong. [Read more](https:
 
 ### Sending responses
 
-Send any common response in one line. [Read more](https://github.com/TrustBound/dream/blob/main/docs/guides/multiple-formats.md).
+Send any common response in one line. [Read more](https://hexdocs.pm/dream/3.0.0/guides/responses.html).
 
 | Feature | What you get |
 |---|---|
@@ -59,7 +59,7 @@ Send any common response in one line. [Read more](https://github.com/TrustBound/
 
 ### Streaming and live updates
 
-Big files and live updates, without running out of memory. [Read more](https://github.com/TrustBound/dream/blob/main/docs/guides/streaming.md).
+Big files and live updates, without running out of memory. [Read more](https://hexdocs.pm/dream/3.0.0/guides/streaming.html).
 
 | Feature | What you get |
 |---|---|
@@ -71,7 +71,7 @@ Big files and live updates, without running out of memory. [Read more](https://g
 
 ### Serving in production
 
-Go live over HTTPS, then stop cleanly when you deploy. [Read more](https://github.com/TrustBound/dream/blob/main/docs/guides/http2.md).
+Go live over HTTPS, then stop cleanly when you deploy. [Read more](https://hexdocs.pm/dream/3.0.0/guides/http2.html).
 
 | Feature | What you get |
 |---|---|
@@ -102,70 +102,67 @@ Packages with the same naming, style and testing as Dream. Each one works with D
 
 ## A Quick Example
 
-### src/hello/routes.gleam <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/hello/routes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Hello, world <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/readme_hello_server.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream/blob/3.0.0/docs/guides/getting-started.md#hello-world-"><img align="right" alt="Guide: Build your first Dream server" title="Guide: Build your first Dream server" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```gleam
 import dream/http.{ok, text_response}
 import dream/http/request.{Get}
-import dream/router.{route, router}
+import dream/router.{route}
+import dream/servers/mist/server.{bind, listen, router, server}
 
 fn index(_request, _context, _services) {
   text_response(ok, "Hello, world!")
 }
 
 pub fn app_router() {
-  router()
+  router.router()
   |> route(method: Get, path: "/", controller: index, middleware: [])
 }
-```
-
-### src/hello.gleam <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/hello.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-
-```gleam
-import dream/servers/mist/server.{bind, listen, router, server}
-import hello/routes.{app_router}
 
 pub fn main() {
-  server()
-  |> router(app_router())
-  |> bind("localhost")
-  |> listen(3000)
+  let assert Ok(Nil) =
+    server()
+    |> router(app_router())
+    |> bind("localhost")
+    |> listen(3000)
 }
 ```
 
 **Run this:** `gleam run` → visit `http://localhost:3000/` → see `Hello, world!`
 
-## Installation
-
-```bash
-gleam add dream
-```
-
 ## Guides
 
-- [Quickstart](https://github.com/TrustBound/dream/blob/main/docs/quickstart.md): a running server, with every type written out
-- [Learn Dream](https://github.com/TrustBound/dream/blob/main/docs/learn/index.md): from hello world to an API with authentication, in four lessons
-- [REST API](https://github.com/TrustBound/dream/blob/main/docs/guides/rest-api.md): pagination, validation and versioning for a production API
-- [Controllers and Models](https://github.com/TrustBound/dream/blob/main/docs/guides/controllers-and-models.md): where each piece of an app goes
-- [Multiple Formats](https://github.com/TrustBound/dream/blob/main/docs/guides/multiple-formats.md): JSON, HTML, CSV and HTMX from the same data
-- [Streaming](https://github.com/TrustBound/dream/blob/main/docs/guides/streaming.md): uploads, server-sent events, large responses and streaming middleware
-- [Server-Sent Events](https://github.com/TrustBound/dream/blob/main/docs/guides/sse.md): live updates from the server to the browser
-- [WebSockets](https://github.com/TrustBound/dream/blob/main/docs/guides/websockets.md): two-way connections, with a chat room
-- [HTTP/2](https://github.com/TrustBound/dream/blob/main/docs/guides/http2.md): HTTPS, plus HTTP/2 for browsers, proxies and other clients
-- [Authentication](https://github.com/TrustBound/dream/blob/main/docs/guides/authentication.md): tokens, sessions and roles
-- [File Uploads](https://github.com/TrustBound/dream/blob/main/docs/guides/file-uploads.md): multipart forms and how to check them
-- [Operations](https://github.com/TrustBound/dream/blob/main/docs/guides/operations.md): business logic that spans several models
-- [Templates](https://github.com/TrustBound/dream/blob/main/docs/guides/templates.md): server-side pages with Matcha
-- [Testing](https://github.com/TrustBound/dream/blob/main/docs/guides/testing.md): unit and integration tests for your app
-- [Deployment](https://github.com/TrustBound/dream/blob/main/docs/guides/deployment.md): running Dream in production
-- [Examples](https://github.com/TrustBound/dream/tree/main/examples): complete apps you can run
-- [API reference](https://hexdocs.pm/dream): every public function and type
+Upgrading from Dream 2? [Upgrade from Dream 2 to 3](https://hexdocs.pm/dream/3.0.0/guides/upgrading-to-3.html) gives every change, with the Dream 2 code next to the Dream 3 code.
+
+- [Build your first Dream server](https://hexdocs.pm/dream/3.0.0/guides/getting-started.html) - From an empty folder to a tested route.
+- [The BEAM for Dream developers](https://hexdocs.pm/dream/3.0.0/guides/beam.html) - How the runtime runs your app, and the common traps, each with its fix.
+- [Route requests and add middleware](https://hexdocs.pm/dream/3.0.0/guides/routing.html) - Path parameters, custom methods, context and middleware.
+- [Read request data safely](https://hexdocs.pm/dream/3.0.0/guides/request-data.html) - Query strings, JSON that reports every error, and forms.
+- [Send responses, cookies and files](https://hexdocs.pm/dream/3.0.0/guides/responses.html) - Redirects, downloads, cookies and static files.
+- [Build a database-backed JSON API](https://hexdocs.pm/dream/3.0.0/guides/database-api.html) - PostgreSQL with `dream_sql_generator`, migrations and operations.
+- [Grow a JSON API](https://hexdocs.pm/dream/3.0.0/guides/api-patterns.html) - Pagination, errors, versioning, filtering and CORS.
+- [Load configuration and fail early](https://hexdocs.pm/dream/3.0.0/guides/configuration.html) - Typed settings read one time at startup with `dream_config`, a clear error, and secrets kept out of logs.
+- [Call another API from a controller](https://hexdocs.pm/dream/3.0.0/guides/calling-other-apis.html) - `dream_http_client` in an app: timeouts, typed errors, 502 and 504 answers, JSON and a streamed reply.
+- [Add a cache and a rate limit](https://hexdocs.pm/dream/3.0.0/guides/caching-and-rate-limiting.html) - Shared state in ETS with `dream_ets`: a cache with expiry, and a per-client limit that answers 429.
+- [Run background work](https://hexdocs.pm/dream/3.0.0/guides/background-work.html) - Answer 202 at once, and run the job in a supervised worker with a bounded queue, timeouts and a clean stop.
+- [Add search to a Dream app](https://hexdocs.pm/dream/3.0.0/guides/search.html) - An OpenSearch index beside the system of record, and the answers when search is down.
+- [Render HTML and other formats](https://hexdocs.pm/dream/3.0.0/guides/templates.html) - Matcha templates, and one route in many formats.
+- [Stream responses and uploads](https://hexdocs.pm/dream/3.0.0/guides/streaming.html) - Streamed downloads and uploads, and a broken upload.
+- [Push live updates with server-sent events](https://hexdocs.pm/dream/3.0.0/guides/sse.html) - Typed SSE actors and a broadcaster.
+- [Build a chat with WebSockets](https://hexdocs.pm/dream/3.0.0/guides/websockets.html) - Typed WebSocket actors and a chat room.
+- [Serve HTTPS and HTTP/2](https://hexdocs.pm/dream/3.0.0/guides/http2.html) - TLS, ALPN and prior knowledge.
+- [Test your controllers and your app](https://hexdocs.pm/dream/3.0.0/guides/testing.html) - Dream Test for controllers, middleware, routes and servers.
+- [Test a Dream app that calls other APIs](https://hexdocs.pm/dream/3.0.0/guides/testing-with-recorded-http.html) - Recorded HTTP calls, with the base request in services.
+- [Test a Dream app's database code with recorded queries](https://hexdocs.pm/dream/3.0.0/guides/testing-with-recorded-queries.html) - Recorded PostgreSQL queries, with the connection in services.
+- [Test a Dream app against a fake API](https://hexdocs.pm/dream/3.0.0/guides/testing-with-a-fake-api.html) - A fake service from `dream_mock_server`: error statuses, timeouts, streams and a contract test.
+- [Deploy with Docker](https://hexdocs.pm/dream/3.0.0/guides/deployment.html) - The image, Compose, migrations and health checks.
+- [Start, stop and troubleshoot the server](https://hexdocs.pm/dream/3.0.0/guides/operating.html) - Start errors, body limits and stopping.
 
 ## Requirements
 
 - Gleam 1.19.2 and Erlang/OTP 28. CI builds and tests Dream with these versions.
 - Dream runs on Erlang. It doesn't support the JavaScript target yet.
-- Dream comes with a server adapter for [Dream HTTP Server](https://hex.pm/packages/dream_http_server), which runs on [Dream Socket Server](https://hex.pm/packages/dream_socket_server). You can write an adapter for any other server. These two packages keep the module names `mist` and `glisten`, so don't add the `mist` or `glisten` packages to a project that uses this adapter. [More about the server packages](https://github.com/TrustBound/dream/blob/main/docs/contributing/http-server-packages.md).
+- Dream comes with a server adapter for [Dream HTTP Server](https://hex.pm/packages/dream_http_server), which runs on [Dream Socket Server](https://hex.pm/packages/dream_socket_server). You can write an adapter for any other server. These two packages keep the module names `mist` and `glisten`, so don't add the `mist` or `glisten` packages to a project that uses this adapter. [More about the server packages](https://github.com/TrustBound/dream/blob/3.0.0/docs/contributing/http-server-packages.md).
 
 ## About Dream
 

@@ -13,7 +13,7 @@ import dream/servers/mist/server.{
 }
 import gleam/int
 import gleam/io
-import routes.{create_router}
+import router
 import services
 
 pub fn main() {
@@ -27,10 +27,11 @@ pub fn main() {
     "Starting server on " <> cfg.host <> ":" <> int.to_string(cfg.port),
   )
 
-  server()
-  |> context(context.new())
-  |> services(svc)
-  |> router(create_router())
-  |> bind(cfg.host)
-  |> listen(cfg.port)
+  let assert Ok(Nil) =
+    server()
+    |> context(context.new())
+    |> services(svc)
+    |> router(router.create_router())
+    |> bind(cfg.host)
+    |> listen(cfg.port)
 }

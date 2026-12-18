@@ -1,29 +1,38 @@
 //// Tests for the order of the server builder calls.
 ////
-//// `context()` and `services()` come before `router()`, and `listen()` needs a
+//// `context()` and `services()` come before `router.router()`, and `listen()` needs a
 //// router. The compiler enforces that order, so these tests show that the
 //// right order builds and serves, and that the settings that do not depend on
-//// the order (`bind`, `max_body_size`, `tls`) work before and after `router()`.
+//// the order (`bind`, `max_body_size`, `tls`) work before and after `router.router()`.
 
 import dream/dream
-import dream/router.{type Router}
+import dream/http/request.{Get}
+import dream/http/response.{text_response}
+import dream/http/status
+import dream/router.{type Router, route}
 import dream/servers/mist/server.{
   bind, context, listen_with_handle, max_body_size, router, server, services,
   stop, tls,
 }
 import dream_http_client/client
-import dream_test/assertions/should.{equal, or_fail_with, should}
-import dream_test/unit.{type UnitTest, describe, it}
-import fixtures/order_routes.{
-  OrderContext, OrderServices, generic_router, typed_router,
-}
+import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{type UnitNode, describe, group, it}
 import gleam/http
 import gleam/option.{Some}
 import gleam/result
 import gleam/string
 import mist.{type Connection, type ResponseData}
 
-pub fn tests() -> UnitTest {
+pub type OrderContext {
+  OrderContext(name: String)
+}
+
+pub type OrderServices {
+  OrderServices(greeting: String)
+}
+
+pub fn tests() -> TestSuite {
   describe("builder order", [
     right_order_tests(),
     settings_before_router_tests(),
@@ -32,8 +41,8 @@ pub fn tests() -> UnitTest {
   ])
 }
 
-fn right_order_tests() -> UnitTest {
-  describe("context, services, router, then listen", [
+fn right_order_tests() -> UnitNode {
+  group("context, services, router, then listen", [
     it("serves a request with a router that ignores the context", fn() {
       // Arrange
       let port = free_port()
@@ -49,7 +58,7 @@ fn right_order_tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal(Ok(#(200, "Served in order")))
+      |> be_equal(Ok(#(200, "Served in order")))
       |> or_fail_with("The app should serve the request on the given port")
     }),
     it("serves a request with a router typed by the context", fn() {
@@ -67,10 +76,10 @@ fn right_order_tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal(Ok(#(200, "typed: hello")))
+      |> be_equal(Ok(#(200, "typed: hello")))
       |> or_fail_with("The controller should get the context and services")
     }),
-    it("get_router returns the router given to router()", fn() {
+    it("get_router returns the router given to router.router()", fn() {
       // Arrange
       let the_router = generic_router()
 
@@ -83,7 +92,7 @@ fn right_order_tests() -> UnitTest {
       // Assert
       dream.get_router(app)
       |> should()
-      |> equal(the_router)
+      |> be_equal(the_router)
       |> or_fail_with("The app should hold the router it was given")
     }),
     it("get_services returns the services given to services()", fn() {
@@ -99,10 +108,10 @@ fn right_order_tests() -> UnitTest {
       // Assert
       services
       |> should()
-      |> equal(OrderServices(greeting: "hello"))
+      |> be_equal(OrderServices(greeting: "hello"))
       |> or_fail_with("The app should hold the services it was given")
     }),
-    it("get_router returns NoRouter before router()", fn() {
+    it("get_router returns NoRouter before router.router()", fn() {
       // Arrange
       let app = server()
 
@@ -112,15 +121,15 @@ fn right_order_tests() -> UnitTest {
       // Assert
       router_state
       |> should()
-      |> equal(dream.NoRouter)
+      |> be_equal(dream.NoRouter)
       |> or_fail_with("A new app should have no router")
     }),
   ])
 }
 
-fn settings_before_router_tests() -> UnitTest {
-  describe("settings before router()", [
-    it("bind before router() keeps the interface", fn() {
+fn settings_before_router_tests() -> UnitNode {
+  group("settings before router.router()", [
+    it("bind before router.router() keeps the interface", fn() {
       // Arrange
       let app =
         server()
@@ -132,10 +141,10 @@ fn settings_before_router_tests() -> UnitTest {
       // Assert
       dream.get_bind_interface(configured)
       |> should()
-      |> equal(Some("127.0.0.1"))
-      |> or_fail_with("router() should keep the bind interface")
+      |> be_equal(Some("127.0.0.1"))
+      |> or_fail_with("router.router() should keep the bind interface")
     }),
-    it("max_body_size before router() keeps the size", fn() {
+    it("max_body_size before router.router() keeps the size", fn() {
       // Arrange
       let app =
         server()
@@ -147,10 +156,10 @@ fn settings_before_router_tests() -> UnitTest {
       // Assert
       dream.get_max_body_size(configured)
       |> should()
-      |> equal(2048)
-      |> or_fail_with("router() should keep the max body size")
+      |> be_equal(2048)
+      |> or_fail_with("router.router() should keep the max body size")
     }),
-    it("tls before router() keeps the certificate and key", fn() {
+    it("tls before router.router() keeps the certificate and key", fn() {
       // Arrange
       let app =
         server()
@@ -162,15 +171,15 @@ fn settings_before_router_tests() -> UnitTest {
       // Assert
       dream.get_tls(configured)
       |> should()
-      |> equal(Some(dream.Tls(certfile: "cert.pem", keyfile: "key.pem")))
-      |> or_fail_with("router() should keep the TLS files")
+      |> be_equal(Some(dream.Tls(certfile: "cert.pem", keyfile: "key.pem")))
+      |> or_fail_with("router.router() should keep the TLS files")
     }),
   ])
 }
 
-fn settings_after_router_tests() -> UnitTest {
-  describe("settings after router()", [
-    it("bind after router() sets the interface", fn() {
+fn settings_after_router_tests() -> UnitNode {
+  group("settings after router.router()", [
+    it("bind after router.router() sets the interface", fn() {
       // Arrange
       let app =
         server()
@@ -182,10 +191,10 @@ fn settings_after_router_tests() -> UnitTest {
       // Assert
       dream.get_bind_interface(configured)
       |> should()
-      |> equal(Some("127.0.0.1"))
-      |> or_fail_with("bind() should set the interface after router()")
+      |> be_equal(Some("127.0.0.1"))
+      |> or_fail_with("bind() should set the interface after router.router()")
     }),
-    it("bind after router() keeps the router", fn() {
+    it("bind after router.router() keeps the router", fn() {
       // Arrange
       let the_router = generic_router()
       let app =
@@ -198,10 +207,10 @@ fn settings_after_router_tests() -> UnitTest {
       // Assert
       dream.get_router(configured)
       |> should()
-      |> equal(the_router)
+      |> be_equal(the_router)
       |> or_fail_with("bind() should keep the router")
     }),
-    it("max_body_size after router() sets the size", fn() {
+    it("max_body_size after router.router() sets the size", fn() {
       // Arrange
       let app =
         server()
@@ -213,10 +222,12 @@ fn settings_after_router_tests() -> UnitTest {
       // Assert
       dream.get_max_body_size(configured)
       |> should()
-      |> equal(2048)
-      |> or_fail_with("max_body_size() should set the size after router()")
+      |> be_equal(2048)
+      |> or_fail_with(
+        "max_body_size() should set the size after router.router()",
+      )
     }),
-    it("tls after router() sets the certificate and key", fn() {
+    it("tls after router.router() sets the certificate and key", fn() {
       // Arrange
       let app =
         server()
@@ -228,33 +239,38 @@ fn settings_after_router_tests() -> UnitTest {
       // Assert
       dream.get_tls(configured)
       |> should()
-      |> equal(Some(dream.Tls(certfile: "cert.pem", keyfile: "key.pem")))
-      |> or_fail_with("tls() should set the TLS files after router()")
+      |> be_equal(Some(dream.Tls(certfile: "cert.pem", keyfile: "key.pem")))
+      |> or_fail_with("tls() should set the TLS files after router.router()")
     }),
-    it("a server with bind and max_body_size after router() serves", fn() {
-      // Arrange
-      let port = free_port()
-      let app =
-        server()
-        |> context(OrderContext(name: "order"))
-        |> router(generic_router())
-        |> bind("127.0.0.1")
-        |> max_body_size(2048)
+    it(
+      "a server with bind and max_body_size after router.router() serves",
+      fn() {
+        // Arrange
+        let port = free_port()
+        let app =
+          server()
+          |> context(OrderContext(name: "order"))
+          |> router(generic_router())
+          |> bind("127.0.0.1")
+          |> max_body_size(2048)
 
-      // Act
-      let result = serve_one_request(app, port)
+        // Act
+        let result = serve_one_request(app, port)
 
-      // Assert
-      result
-      |> should()
-      |> equal(Ok(#(200, "Served in order")))
-      |> or_fail_with("The app should serve with settings after router()")
-    }),
+        // Assert
+        result
+        |> should()
+        |> be_equal(Ok(#(200, "Served in order")))
+        |> or_fail_with(
+          "The app should serve with settings after router.router()",
+        )
+      },
+    ),
   ])
 }
 
-fn settings_through_context_tests() -> UnitTest {
-  describe("settings through context() and services()", [
+fn settings_through_context_tests() -> UnitNode {
+  group("settings through context() and services()", [
     it("context() keeps the bind interface set before it", fn() {
       // Arrange
       let app =
@@ -267,7 +283,7 @@ fn settings_through_context_tests() -> UnitTest {
       // Assert
       dream.get_bind_interface(configured)
       |> should()
-      |> equal(Some("127.0.0.1"))
+      |> be_equal(Some("127.0.0.1"))
       |> or_fail_with("context() should keep the bind interface")
     }),
     it("services() keeps the max body size set before it", fn() {
@@ -282,7 +298,7 @@ fn settings_through_context_tests() -> UnitTest {
       // Assert
       dream.get_max_body_size(configured)
       |> should()
-      |> equal(2048)
+      |> be_equal(2048)
       |> or_fail_with("services() should keep the max body size")
     }),
     it("context() keeps the TLS files set before it", fn() {
@@ -297,7 +313,7 @@ fn settings_through_context_tests() -> UnitTest {
       // Assert
       dream.get_tls(configured)
       |> should()
-      |> equal(Some(dream.Tls(certfile: "cert.pem", keyfile: "key.pem")))
+      |> be_equal(Some(dream.Tls(certfile: "cert.pem", keyfile: "key.pem")))
       |> or_fail_with("context() should keep the TLS files")
     }),
   ])
@@ -306,6 +322,26 @@ fn settings_through_context_tests() -> UnitTest {
 // ============================================================================
 // Helpers
 // ============================================================================
+
+fn order_controller(_request, _context, _services) {
+  text_response(status.ok, "Served in order")
+}
+
+fn typed_controller(_request, context: OrderContext, services: OrderServices) {
+  text_response(status.ok, context.name <> ": " <> services.greeting)
+}
+
+/// A router whose controller ignores the context and services types, so its
+/// type is generic.
+fn generic_router() -> Router(context, services) {
+  router.router()
+  |> route(method: Get, path: "/", controller: order_controller, middleware: [])
+}
+
+fn typed_router() -> Router(OrderContext, OrderServices) {
+  router.router()
+  |> route(method: Get, path: "/", controller: typed_controller, middleware: [])
+}
 
 /// Starts the app on `port`, sends `GET /`, stops the app, and returns the
 /// status and body of the response.
@@ -337,10 +373,19 @@ fn get_root(port: Int) -> Result(#(Int, String), String) {
   |> client.port(port)
   |> client.path("/")
   |> client.send()
-  |> result.map(fn(response) { #(response.status, response.body) })
   |> result.map_error(fn(send_error) {
     "Request failed: " <> string.inspect(send_error)
   })
+  |> result.try(status_and_text)
+}
+
+// The response body is bytes. These tests compare it as text.
+fn status_and_text(
+  response: client.HttpResponse,
+) -> Result(#(Int, String), String) {
+  client.body_text(response)
+  |> result.map(fn(text) { #(response.status, text) })
+  |> result.replace_error("The response body is not text")
 }
 
 @external(erlang, "port_ffi", "free_port")

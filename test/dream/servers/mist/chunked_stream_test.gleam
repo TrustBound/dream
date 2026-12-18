@@ -6,33 +6,39 @@
 //// HTTP client stops reading at the end of the chunked body, so it cannot
 //// see a second response that the server appends by mistake.
 
+import dream/http/request.{type Request, Post}
+import dream/http/response.{type Response, stream_response, text_response}
+import dream/router.{stream_route}
 import dream/servers/mist/server.{
   type ServerHandle, listen_with_handle, router, server, stop,
 }
+import dream_test/suite.{type TestSuite}
 import dream_test/types.{
   type AssertionResult, AssertionFailed, AssertionFailure, AssertionOk,
 }
-import dream_test/unit.{type UnitTest, describe, it}
-import fixtures/echo_stream_routes.{echo_router}
+import dream_test/unit.{describe, it}
 import gleam/bit_array
 import gleam/dynamic.{type Dynamic}
-import gleam/erlang/process
+import gleam/function
 import gleam/int
 import gleam/list
 import gleam/option.{None}
 import gleam/string
+import gleam/yielder
 
 /// How many requests to send in one test. The failure this guards against
 /// is a race, so one request is not enough to make it show.
 const attempts = 50
 
-const socket_timeout_ms = 2000
+/// The server keeps the connection open after the last chunk, so each read
+/// ends when no data came for this time.
+const socket_timeout_ms = 50
 
 // ============================================================================
 // Tests
 // ============================================================================
 
-pub fn tests() -> UnitTest {
+pub fn tests() -> TestSuite {
   describe("chunked stream", [
     it(
       "sends exactly one response when the request body is already buffered",
@@ -54,7 +60,7 @@ pub fn tests() -> UnitTest {
         stop(handle)
 
         case failures {
-          [] -> AssertionOk
+          [] -> Ok(AssertionOk)
           [first, ..] ->
             assertion_failed(
               "chunked_single_response",
@@ -136,20 +142,42 @@ fn count_occurrences(haystack: String, needle: String) -> Int {
   list.length(string.split(haystack, needle)) - 1
 }
 
+fn echo_stream_controller(request: Request, _context, _services) -> Response {
+  case request.body {
+    // The test client sends the whole body, so no item is an Error
+    request.Stream(chunks) ->
+      stream_response(
+        200,
+        yielder.filter_map(chunks, function.identity),
+        "text/plain",
+      )
+    request.Text(_text) -> text_response(400, "Expected streaming request body")
+    request.Bytes(_bytes) ->
+      text_response(400, "Expected streaming request body")
+  }
+}
+
+fn echo_router() {
+  router.router()
+  |> stream_route(
+    method: Post,
+    path: "/echo",
+    controller: echo_stream_controller,
+    middleware: [],
+  )
+}
+
 fn with_echo_server(
   port: Int,
-  test_fn: fn(ServerHandle) -> AssertionResult,
-) -> AssertionResult {
+  test_fn: fn(ServerHandle) -> Result(AssertionResult, String),
+) -> Result(AssertionResult, String) {
   let result =
     server()
     |> router(echo_router())
     |> listen_with_handle(port)
 
   case result {
-    Ok(handle) -> {
-      process.sleep(100)
-      test_fn(handle)
-    }
+    Ok(handle) -> test_fn(handle)
     Error(start_error) ->
       assertion_failed(
         "with_echo_server",
@@ -161,12 +189,17 @@ fn with_echo_server(
   }
 }
 
-fn assertion_failed(operator: String, message: String) -> AssertionResult {
-  AssertionFailed(AssertionFailure(
-    operator: operator,
-    message: message,
-    payload: None,
-  ))
+fn assertion_failed(
+  operator: String,
+  message: String,
+) -> Result(AssertionResult, String) {
+  Ok(
+    AssertionFailed(AssertionFailure(
+      operator: operator,
+      message: message,
+      payload: None,
+    )),
+  )
 }
 
 @external(erlang, "raw_http_ffi", "request_until_closed")

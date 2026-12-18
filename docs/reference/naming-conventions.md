@@ -20,8 +20,8 @@ pub fn show_user(id: Int) -> Result(User, Nil) {
 }
 
 pub fn app_router() {
-  router()
-  |> route(method: Get, path: "/", controller: index, middleware: [])
+  router.router()
+  |> router.route(method: Get, path: "/", controller: index, middleware: [])
 }
 ```
 
@@ -180,8 +180,8 @@ pub fn build_cookie(builder: CookieBuilder) -> Cookie {
   let headers =
     header.add_header(request.headers, "Link", "</app.css>; rel=preload")
   let app_router =
-    router()
-    |> route(method: Get, path: "/", controller: index, middleware: [])
+    router.router()
+    |> router.route(method: Get, path: "/", controller: index, middleware: [])
 ```
 
 **Do NOT use when:** Replacing an existing value (use `set_{noun}` instead).
@@ -379,8 +379,8 @@ pub fn handle_authentication(request: Request) -> Result(Request, Error) {
 ```gleam
 pub fn respond(request: Request) -> Response {
   let app_router =
-    router()
-    |> route(method: Get, path: "/", controller: home, middleware: [])
+    router.router()
+    |> router.route(method: Get, path: "/", controller: home, middleware: [])
   dream.route_request(app_router, request, Nil, Nil)
 }
 ```
@@ -599,14 +599,13 @@ pub fn validate_cookie(cookie: Cookie) -> Result(Cookie, String) {
 
 **Use when:** Initiating servers, background tasks, or services.
 
-##### Starting a server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_lifecycle.gleam#L24-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Starting a server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_lifecycle.gleam#L26-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn start_server(port: Int) {
   server()
   |> router(app_router())
   |> listen_with_handle(port)
-}
 ```
 
 **Do NOT use when:** Initializing resources (use `init_{noun}` instead).
@@ -631,12 +630,11 @@ pub fn start_server(port: Int) {
 
 **Use when:** Halting services or processes without graceful cleanup.
 
-##### Stopping a server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_lifecycle.gleam#L30-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Stopping a server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_lifecycle.gleam#L32-L33"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn stop_server(handle: ServerHandle) -> Nil {
   stop(handle)
-}
 ```
 
 **Do NOT use when:** Gracefully shutting down (use `shutdown_{noun}` instead).
@@ -646,7 +644,7 @@ pub fn stop_server(handle: ServerHandle) -> Nil {
 
 **Use when:** Setting up resources, loading configuration, or preparing for use.
 
-##### Initializing a database and services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_lifecycle.gleam#L34-L44"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Initializing a database and services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_lifecycle.gleam#L36-L46"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn init_database(config: DatabaseConfig) -> Result(Database, String) {
@@ -669,7 +667,7 @@ pub fn init_services(config: DatabaseConfig) -> Result(Services, String) {
 
 **Use when:** Stopping services with proper cleanup, saving state, or closing connections.
 
-##### Shutting down a database and services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_lifecycle.gleam#L46-L52"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Shutting down a database and services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_lifecycle.gleam#L48-L54"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn shutdown_database(database: Database) -> Database {
@@ -842,9 +840,11 @@ pub fn restore_config(
 
 For fluent builder APIs, simple action verbs without nouns are acceptable when the builder type provides context:
 
-#### ✅ Acceptable: the server builder <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_builder.gleam#L10-L13"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ✅ Acceptable: the server builder <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_builder.gleam#L10-L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
+
+pub fn start(port: Int) {
   server()
   |> router(app_router())
   |> bind("localhost")
@@ -868,7 +868,7 @@ For factory functions that create instances where context makes it unambiguous, 
 
 ```gleam
   // Router constructor: the router module creates a Router
-  let app_router = router()
+  let app_router = router.router()
 ```
 
 **This exception applies when:**

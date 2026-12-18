@@ -60,7 +60,7 @@ Dream provides a Mist HTTP server adapter. Mist is the underlying BEAM web serve
 
 `Dream(server, context, services, router)` is an opaque type. You build it with the functions in `dream/servers/mist/server`. The `router` parameter is `NoRouter` until you call `router()`, and then it is the `Router(context, services)` you gave. With no context or services, the type of an app with a router is `Dream(Builder(Connection, ResponseData), EmptyContext, EmptyServices, Router(EmptyContext, EmptyServices))`:
 
-#### Server with no context or services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_simple_server.gleam#L10-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Server with no context or services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L51-L59"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_simple_server() -> Dream(
@@ -72,12 +72,11 @@ pub fn create_simple_server() -> Dream(
   server()
   |> router(create_router())
   |> bind("localhost")
-}
 ```
 
 **Builder pattern:** call `context()` and `services()` before `router()`, then `listen()`. The compiler enforces this order. A router's type includes the context and services types, so `context()` and `services()` accept only an app that has no router yet. `listen()` accepts only an app that has a router.
 
-#### Server with context and services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L15-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Server with context and services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L73-L83"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_custom_server() -> Dream(
@@ -91,8 +90,9 @@ pub fn create_custom_server() -> Dream(
   |> services(initialize_services())
   |> router(create_router())
   |> bind("localhost")
-}
 ```
+
+The `dream/dream` module has functions that read the settings of a `Dream` value. A server adapter uses them to start the server: `get_server`, `get_router`, `get_context`, `get_services`, `get_max_body_size`, `get_bind_interface` and `get_tls`. `set_tls` sets the certificate and key files. In your application, use `server.tls()` in place of `set_tls`. Before the server starts, the Mist adapter calls `port_probe.is_in_use` from `dream/servers/mist/port_probe` to check if the port is free. Each function has an example in its doc comment on [HexDocs](https://hexdocs.pm/dream/3.0.0/dream/dream.html).
 
 ### 3. Middleware
 
@@ -147,13 +147,17 @@ fn find_user(request: Request, services: Services) -> Result(User, Nil) {
 }
 ```
 
+**Scopes:**
+
+`router.scope(path:, with:, routes:)` adds every route of a second router under a path prefix. When a request matches one of these routes, the `with` function runs first. It has the shape of a middleware, but its `next` can take a different context type, so the controllers of the scope can get a context with more data, for example a signed-in user. Then the middleware of the route run, and then its controller. Inside, `scope` copies the routes into the same radix trie, so a scoped route has the same lookup cost and the same `404` and `405` answers as other routes. [Route requests and add middleware](https://hexdocs.pm/dream/3.0.0/guides/routing.html) shows an example.
+
 ### 4. Context System
 
 Context holds per-request data that middleware can modify.
 
 Dream uses `EmptyContext` until you set a context. Dream also provides `AppContext(request_id: String)` in `dream/context`:
 
-#### Use AppContext <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_app_context_server.gleam#L10-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Use AppContext <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L62-L70"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_app_context_server() -> Dream(
@@ -165,7 +169,6 @@ pub fn create_app_context_server() -> Dream(
   server()
   |> context(AppContext(request_id: ""))
   |> router(create_router())
-}
 ```
 
 **Custom context:**
@@ -190,7 +193,7 @@ Services are application-level dependencies injected at startup.
 
 **Pattern:**
 
-#### Services built once <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server/services.gleam#L5-L16"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Services built once <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L25-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Database {
@@ -209,7 +212,7 @@ pub fn initialize_services() -> Services {
 
 Injected once in `main()`, used everywhere:
 
-#### Inject services at startup <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L15-L31"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Inject services at startup <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L73-L89"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_custom_server() -> Dream(
@@ -226,9 +229,9 @@ pub fn create_custom_server() -> Dream(
 }
 
 pub fn main() {
-  create_custom_server()
-  |> listen(3000)
-}
+  let assert Ok(Nil) =
+    create_custom_server()
+    |> listen(3000)
 ```
 
 #### Singleton / Global Services
@@ -262,7 +265,7 @@ The compiler catches most errors before runtime.
 
 Every configurable component uses the builder pattern:
 
-### Server and HTTP client builders <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_builders.gleam#L17-L37"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Server, router and HTTP client builders <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_builders.gleam#L35-L62"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 // Server
@@ -277,6 +280,13 @@ pub fn create_server() -> Dream(
   |> bind("localhost")
 }
 
+// Router
+pub fn create_router() -> Router(EmptyContext, EmptyServices) {
+  router.router()
+  |> route(method: Get, path: "/", controller: show_home, middleware: [])
+  |> route(method: Get, path: "/about", controller: show_about, middleware: [])
+}
+
 // HTTP client
 pub fn create_users_request() -> ClientRequest {
   client.new()
@@ -285,17 +295,6 @@ pub fn create_users_request() -> ClientRequest {
   |> client.host("api.example.com")
   |> client.path("/users")
   |> client.timeout(5000)
-}
-```
-
-### Router builder <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_builders/routes.gleam#L25-L30"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-
-```gleam
-// Router
-pub fn create_router() -> Router(EmptyContext, EmptyServices) {
-  router()
-  |> route(method: Get, path: "/", controller: show_home, middleware: [])
-  |> route(method: Get, path: "/about", controller: show_about, middleware: [])
 }
 ```
 
@@ -334,7 +333,7 @@ Dream encourages a clean separation of concerns using the Model-View-Controller 
 - Return `Response` objects
 
 **Models** handle data access:
-- Execute database queries (using `dream_postgres` and `squirrel`)
+- Execute database queries (using `dream_postgres` and `dream_sql_generator`)
 - Convert database rows to domain types
 - Return `Result(domain_type, Error)`, with `Error` from `dream/http/error`
 - Know nothing about HTTP, views, or business logic
@@ -348,7 +347,7 @@ Dream encourages a clean separation of concerns using the Model-View-Controller 
 
 Here's how a typical request flows through the MVC layers:
 
-```
+```text illustration
 1. Router matches request → finds controller
 2. Controller extracts parameters (e.g., `require_int(request, "id")`)
 3. Controller calls Model to fetch data
@@ -362,7 +361,7 @@ Here's how a typical request flows through the MVC layers:
 
 Let's trace through a complete example showing all three layers working together:
 
-All three layers share the type `Task(id: Int, title: String, completed: Bool)`. The model reads from a list so that the example runs anywhere. A real model runs a Squirrel query through `dream_postgres`.
+All three layers share the type `Task(id: Int, title: String, completed: Bool)`. The model reads from a list so that the example runs anywhere. A real model runs a `dream_sql_generator` query through `dream_postgres`.
 
 #### Model: find a task <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_task_model.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -501,7 +500,7 @@ For example, publishing a post might require:
 3. Send notifications (Service)
 4. Broadcast event (Service)
 
-This coordination belongs in an Operation, not a Controller. See [Operations Guide](../guides/operations.md) and [Advanced Patterns](../learn/04-advanced-patterns.md) for details.
+This coordination belongs in an Operation, not a Controller. See [Move a workflow into an operation](../guides/database-api.md#step-13-move-a-workflow-into-an-operation) and [Move a workflow into an operation](../guides/database-api.md#step-13-move-a-workflow-into-an-operation) for details.
 
 ### Best Practices
 
@@ -515,7 +514,7 @@ This coordination belongs in an Operation, not a Controller. See [Operations Gui
 - Return domain types, not SQL row types
 - Convert database errors to `Error` from `dream/http/error`
 - Keep database logic isolated from business logic
-- Use type-safe SQL with `squirrel`
+- Use type-safe SQL with `dream_sql_generator`
 
 **Views:**
 - Pure functions with no side effects
@@ -524,9 +523,9 @@ This coordination belongs in an Operation, not a Controller. See [Operations Gui
 - Compose templates for reusable HTML components
 
 For detailed patterns and examples, see:
-- [Controllers & Models Guide](../guides/controllers-and-models.md) - Detailed MVC patterns
-- [Operations Guide](../guides/operations.md) - Complex business logic
-- [Multiple Formats Guide](../guides/multiple-formats.md) - Content negotiation
+- [Build a database-backed JSON API](../guides/database-api.md) - Detailed MVC patterns
+- [Move a workflow into an operation](../guides/database-api.md#step-13-move-a-workflow-into-an-operation) - Complex business logic
+- [Render HTML and other formats](../guides/templates.md) - Content negotiation
 
 ## Design Decisions
 
@@ -585,13 +584,13 @@ Dream runs on the BEAM. Performance characteristics:
 - **Concurrent connections** - Thousands per core (BEAM is excellent at this)
 - **Memory usage** - 1-2GB is normal for production apps
 - **Response time** - Microseconds for routing, milliseconds for full request
-- **Connection pooling** - Pog handles this efficiently
+- **Connection pooling** - `dream_postgres_client` handles this efficiently
 
 The BEAM is battle-tested. It scales.
 
 ## Modules Ecosystem
 
-Dream is modular. Core provides routing and HTTP primitives. Additional functionality lives in separate modules that you can use as needed.
+Core provides routing and HTTP primitives. Other packages, such as a database client or an HTTP client, work with Dream. Each one has its own repository, its own version and its own releases, separate from Dream. The [Ecosystem](../index.md#-ecosystem) section of the documentation index lists each package with its current version.
 
 ### Core Module: `dream`
 
@@ -610,19 +609,19 @@ The core `dream` package provides:
 - Query result helpers (first_row, all_rows)
 - Type-safe error handling
 - Connection pooling support
-- Works with Squirrel-generated SQL queries
+- Works with SQL queries that `dream_sql_generator` generates
 
-#### Connect and query with dream_postgres <a href="https://github.com/TrustBound/dream/blob/3.0.0/modules/postgres/test/snippets/architecture_postgres.gleam#L6-L43"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Connect and query with dream_postgres <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_postgres.gleam#L6-L43"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_postgres/client.{
   type Config, type Connection, type QueryError, type Returned,
 }
 import dream_postgres/query
+import dream_postgres_client
 import gleam/dynamic/decode
 import gleam/erlang/process
 import gleam/otp/actor
-import pog
 
 pub fn create_database_config() -> Config {
   client.new(process.new_name("app_database"))
@@ -637,10 +636,10 @@ pub fn connect_database() -> Result(Connection, actor.StartError) {
 }
 
 pub fn find_user_name(db: Connection, id: Int) -> String {
-  pog.query("SELECT name FROM users WHERE id = $1")
-  |> pog.parameter(pog.int(id))
-  |> pog.returning(decode.at([0], decode.string))
-  |> pog.execute(db)
+  dream_postgres_client.query("SELECT name FROM users WHERE id = $1")
+  |> dream_postgres_client.parameter(dream_postgres_client.int(id))
+  |> dream_postgres_client.returning(decode.at([0], decode.string))
+  |> dream_postgres_client.execute(db)
   |> describe_user_name()
 }
 
@@ -662,21 +661,21 @@ pub fn describe_user_name(
 - Query builders (match_all, term, match)
 - HTTP wrapper for OpenSearch API
 
-#### Index a document with dream_opensearch <a href="https://github.com/TrustBound/dream/blob/3.0.0/modules/opensearch/test/snippets/architecture_opensearch.gleam#L5-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Index a document with dream_opensearch <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_opensearch.gleam#L5-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_opensearch/client.{type Client}
+import dream_opensearch/client.{type Client, type OpenSearchError}
 import dream_opensearch/document
 import gleam/json
 
-pub fn create_client() -> Client {
+pub fn create_client() -> Result(Client, OpenSearchError) {
   client.new("http://localhost:9200")
 }
 
 pub fn index_log_entry(
   opensearch: Client,
   message: String,
-) -> Result(String, String) {
+) -> Result(String, OpenSearchError) {
   let document_json =
     json.object([#("message", json.string(message))])
     |> json.to_string()
@@ -693,7 +692,7 @@ pub fn index_log_entry(
 - HTTPS support, configurable timeouts, builder pattern
 - Built on Erlang's battle-tested `httpc`
 
-#### Build and send a request <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_builders.gleam#L29-L42"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Build and send a request <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_builders.gleam#L54-L67"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 // HTTP client
@@ -719,7 +718,7 @@ Each builder step returns a new request. `client.send()` sends it and returns `R
 - .env file support
 - Type-safe configuration loading
 
-#### Load configuration with dream_config <a href="https://github.com/TrustBound/dream/blob/3.0.0/modules/config/test/snippets/architecture_config.gleam#L6-L18"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Load configuration with dream_config <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_config.gleam#L6-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_config/loader
@@ -730,8 +729,12 @@ pub type AppConfig {
 }
 
 pub fn load_config() -> Result(AppConfig, String) {
-  use _ <- result.try(loader.load_dotenv())
-  use database_url <- result.try(loader.get_required("DATABASE_URL"))
+  use _ <- result.try(
+    loader.load_dotenv() |> result.map_error(loader.describe_load_error),
+  )
+  use database_url <- result.try(
+    loader.get_required("DATABASE_URL") |> result.map_error(loader.describe),
+  )
   let port = loader.get_int("PORT") |> result.unwrap(3000)
   Ok(AppConfig(database_url: database_url, port: port))
 }
@@ -741,7 +744,7 @@ pub fn load_config() -> Result(AppConfig, String) {
 - JSON encoders for optional values and timestamps
 - Convenience functions for common JSON encoding patterns
 
-#### Encode optional fields with dream_json <a href="https://github.com/TrustBound/dream/blob/3.0.0/modules/json/test/snippets/architecture_json.gleam#L5-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Encode optional fields with dream_json <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_json.gleam#L5-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_json/json_encoders
@@ -768,16 +771,22 @@ pub fn profile_to_json(profile: Profile) -> String {
 
 ### Using Modules
 
-Modules are independent Gleam packages. For local development, add them as path dependencies:
+Modules are independent Gleam packages on Hex. Add the ones you need next to `dream`:
 
 ```toml
 [dependencies]
-dream = { path = "../dream" }
-dream_postgres = { path = "../dream/modules/postgres" }
-dream_http_client = { path = "../dream/modules/http_client" }
+dream = ">= 3.0.0 and < 4.0.0"
 ```
 
-Each module has its own README with detailed usage examples. See the `modules/` directory for complete documentation.
+The `database` example adds `dream_postgres` and `dream_postgres_client` next to `dream`. This is its `dream_postgres_client` line:
+
+#### dream_postgres_client in the database example <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/gleam.toml#L10"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```toml
+dream_postgres_client = ">= 1.0.0 and < 2.0.0"
+```
+
+Each module has its own repository, with a README that has detailed usage examples: [dream_config](https://github.com/TrustBound/dream_config), [dream_ets](https://github.com/TrustBound/dream_ets), [dream_http_client](https://github.com/TrustBound/dream_http_client), [dream_json](https://github.com/TrustBound/dream_json), [dream_mock_server](https://github.com/TrustBound/dream_mock_server), [dream_opensearch](https://github.com/TrustBound/dream_opensearch) and [dream_postgres](https://github.com/TrustBound/dream_postgres).
 
 ### Module Philosophy
 
@@ -843,8 +852,8 @@ We aim to minimize breaking changes, but during pre-1.0 development, we prioriti
 ## Further Reading
 
 - [Design Principles](design-principles.md) - The "why" behind decisions
-- [Lesson 2: Building an API](../learn/02-building-api.md) - Models, views, controllers in practice
-- [Lesson 3: Adding Auth](../learn/03-adding-auth.md) - Middleware in depth
+- [Build a database-backed JSON API](../guides/database-api.md) - Models, views, controllers in practice
+- [Route requests and add middleware](../guides/routing.md) - Middleware in depth
 
 ---
 

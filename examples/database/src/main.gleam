@@ -7,18 +7,19 @@
 //// - Perform CRUD operations (Create, Read, Update, Delete)
 //// - Use the service pattern for database connections
 
-import context
+import context as db_context
 import dream/servers/mist/server.{
   bind, context, listen, router, server, services,
 }
-import routes.{create_router}
+import router.{create_router}
 import services.{initialize_services}
 
 pub fn main() {
-  server()
-  |> context(context.context)
-  |> services(initialize_services())
-  |> router(create_router())
-  |> bind("localhost")
-  |> listen(3002)
+  let assert Ok(Nil) =
+    server()
+    |> context(db_context.context)
+    |> services(initialize_services())
+    |> router(create_router())
+    |> bind("localhost")
+    |> listen(3002)
 }

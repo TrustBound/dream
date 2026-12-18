@@ -5,8 +5,9 @@ import dream/context.{EmptyContext}
 import dream/servers/mist/server.{context, listen, router, server}
 
 pub fn start(my_router) {
-  server()
-  |> context(EmptyContext)
-  |> router(my_router)
-  |> listen(3000)
+  let assert Ok(Nil) =
+    server()
+    |> context(EmptyContext)
+    |> router(my_router)
+    |> listen(3000)
 }

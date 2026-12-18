@@ -6,8 +6,9 @@
 //// request, and api_design_outcomes and public_api_alias_bad hold only a
 //// type.
 
-import dream_test/assertions/should.{equal, or_fail_with, should}
-import dream_test/unit.{type UnitTest, describe, it}
+import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{describe, it}
 import gleam/option.{None, Some}
 import snippets/api_design_app_data
 import snippets/api_design_draft_type
@@ -28,7 +29,7 @@ import snippets/naming_run
 import snippets/public_api_range
 import snippets/public_api_vector
 
-pub fn tests() -> UnitTest {
+pub fn tests() -> TestSuite {
   describe("reference rule snippets", [
     it("a pipe with `_` saves the order", fn() {
       // Act
@@ -41,7 +42,7 @@ pub fn tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal(Ok(api_design_subject_bad.Order(id: 1)))
+      |> be_equal(Ok(api_design_subject_bad.Order(id: 1)))
       |> or_fail_with(
         "api_design_subject_bad should give Ok(api_design_subject_bad.Order(id: 1))",
       )
@@ -57,7 +58,7 @@ pub fn tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal(Ok(api_design_subject_good.Order(id: 1)))
+      |> be_equal(Ok(api_design_subject_good.Order(id: 1)))
       |> or_fail_with(
         "api_design_subject_good should give Ok(api_design_subject_good.Order(id: 1))",
       )
@@ -73,7 +74,7 @@ pub fn tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal(Ok(None))
+      |> be_equal(Ok(None))
       |> or_fail_with("api_design_worker_query should give Ok(None)")
     }),
     it("the person as `by:` approves the invoice", fn() {
@@ -88,7 +89,7 @@ pub fn tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal(Ok(api_design_worker_person.Invoice(id: 1)))
+      |> be_equal(Ok(api_design_worker_person.Invoice(id: 1)))
       |> or_fail_with(
         "api_design_worker_person should give Ok(api_design_worker_person.Invoice(id: 1))",
       )
@@ -100,7 +101,7 @@ pub fn tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal(api_design_pipe_matchers.AssertionOk)
+      |> be_equal(api_design_pipe_matchers.AssertionOk)
       |> or_fail_with(
         "api_design_pipe_matchers should give api_design_pipe_matchers.AssertionOk",
       )
@@ -117,7 +118,7 @@ pub fn tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal(Ok(api_design_fact_once_bad.Report(title: "q1")))
+      |> be_equal(Ok(api_design_fact_once_bad.Report(title: "q1")))
       |> or_fail_with(
         "api_design_fact_once_bad should give Ok(api_design_fact_once_bad.Report(title: 'q1'))",
       )
@@ -134,7 +135,7 @@ pub fn tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal(Ok(api_design_fact_once_good.Report(title: "q1")))
+      |> be_equal(Ok(api_design_fact_once_good.Report(title: "q1")))
       |> or_fail_with(
         "api_design_fact_once_good should give Ok(api_design_fact_once_good.Report(title: 'q1'))",
       )
@@ -151,7 +152,7 @@ pub fn tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal(Ok(api_design_join_bad.Invoice(id: 1)))
+      |> be_equal(Ok(api_design_join_bad.Invoice(id: 1)))
       |> or_fail_with(
         "api_design_join_bad should give Ok(api_design_join_bad.Invoice(id: 1))",
       )
@@ -169,7 +170,7 @@ pub fn tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal([Nil, Nil, Nil])
+      |> be_equal([Nil, Nil, Nil])
       |> or_fail_with("api_design_one_shape_bad should give [Nil, Nil, Nil]")
     }),
     it("the three calls of one shape each run", fn() {
@@ -185,7 +186,7 @@ pub fn tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal([Nil, Nil, Nil])
+      |> be_equal([Nil, Nil, Nil])
       |> or_fail_with("api_design_one_shape_good should give [Nil, Nil, Nil]")
     }),
     it("a reminder with a time is added to the config", fn() {
@@ -204,7 +205,7 @@ pub fn tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal(api_design_draft_type.Config(reminder_names: ["digest"]))
+      |> be_equal(api_design_draft_type.Config(reminder_names: ["digest"]))
       |> or_fail_with(
         "api_design_draft_type should give api_design_draft_type.Config(reminder_names: ['digest'])",
       )
@@ -216,7 +217,7 @@ pub fn tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal(Nil)
+      |> be_equal(Nil)
       |> or_fail_with("api_design_values_bad should give Nil")
     }),
     it("a topic passed as a value subscribes", fn() {
@@ -226,7 +227,7 @@ pub fn tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal(Nil)
+      |> be_equal(Nil)
       |> or_fail_with("api_design_values_good should give Nil")
     }),
     it("the digest reminder reaches every organization the app loads", fn() {
@@ -237,7 +238,7 @@ pub fn tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal(api_design_app_data.Reminder(
+      |> be_equal(api_design_app_data.Reminder(
         name: "digest",
         topic: api_design_app_data.Topic(name: "digest_due"),
         audience: api_design_app_data.Audience(organization_ids: [
@@ -256,7 +257,7 @@ pub fn tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal(Ok(#([1.0, 2.0], 2)))
+      |> be_equal(Ok(#([1.0, 2.0], 2)))
       |> or_fail_with("public_api_vector should give Ok(#([1.0, 2.0], 2))")
     }),
     it("a range from today starts on that day", fn() {
@@ -267,7 +268,7 @@ pub fn tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal("from day 3")
+      |> be_equal("from day 3")
       |> or_fail_with("public_api_range should give 'from day 3'")
     }),
     it("each property reader gives its property", fn() {
@@ -287,7 +288,7 @@ pub fn tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal(#(
+      |> be_equal(#(
         Some("users_email_key"),
         Some("23505"),
         Some("add_notes.sql"),
@@ -310,7 +311,7 @@ pub fn tests() -> UnitTest {
       // Assert
       result
       |> should()
-      |> equal(#(Ok(Nil), Ok(1)))
+      |> be_equal(#(Ok(Nil), Ok(1)))
       |> or_fail_with("naming_run should give #(Ok(Nil), Ok(1))")
     }),
   ])

@@ -2,16 +2,17 @@
 
 import dream/context.{type AppContext}
 import dream/http/request.{type Request, Get}
-import dream/router.{type EmptyServices, type Router, find_route, route, router}
+import dream/router.{type EmptyServices, type Router}
+import dream_test/suite.{type TestSuite}
 import dream_test/types.{AssertionOk}
-import dream_test/unit.{type UnitTest, describe, it}
+import dream_test/unit.{describe, it}
 import fixtures/handler.{test_handler}
 import fixtures/request as test_request
 import gleam/float
 import gleam/int
 import gleam/io
 
-pub fn tests() -> UnitTest {
+pub fn tests() -> TestSuite {
   describe("router benchmarks", [
     it("100 routes lookup", fn() {
       let resource_router = build_router(100)
@@ -19,13 +20,13 @@ pub fn tests() -> UnitTest {
       let elapsed = time_lookups(resource_router, request, 10_000)
 
       io.println("[BENCH] 100-routes: " <> format_result(elapsed, 10_000))
-      AssertionOk
+      Ok(AssertionOk)
     }),
   ])
 }
 
 fn build_router(route_count: Int) -> Router(AppContext, EmptyServices) {
-  add_resource_routes(router(), 0, route_count)
+  add_resource_routes(router.router(), 0, route_count)
 }
 
 fn add_resource_routes(
@@ -37,7 +38,7 @@ fn add_resource_routes(
     True -> resource_router
     False ->
       resource_router
-      |> route(
+      |> router.route(
         method: Get,
         path: "/resources/" <> int.to_string(index),
         controller: test_handler,
@@ -70,7 +71,7 @@ fn repeat_lookups(
   case iterations {
     0 -> Nil
     _ -> {
-      let _ = find_route(resource_router, request)
+      let _ = router.find_route(resource_router, request)
       repeat_lookups(resource_router, request, iterations - 1)
     }
   }

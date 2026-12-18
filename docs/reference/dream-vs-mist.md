@@ -59,33 +59,28 @@ pub fn main() {
 
 ### With Dream
 
-#### Dream: hello world, the routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/home_page/routes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Dream: hello world <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/dream_vs_mist_simple_dream.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/http.{type Request, type Response, ok, text_response}
 import dream/http/request.{Get}
-import dream/router.{route, router}
+import dream/router.{route}
+import dream/servers/mist/server.{listen, router, server}
 
 fn show_home(_request: Request, _context, _services) -> Response {
   text_response(ok, "Hello, World!")
 }
 
 pub fn create_router() {
-  router()
+  router.router()
   |> route(method: Get, path: "/", controller: show_home, middleware: [])
 }
-```
-
-#### Dream: hello world, the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/home_page.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-
-```gleam
-import dream/servers/mist/server.{listen, router, server}
-import home_page/routes.{create_router}
 
 pub fn main() {
-  server()
-  |> router(create_router())
-  |> listen(3000)
+  let assert Ok(Nil) =
+    server()
+    |> router(create_router())
+    |> listen(3000)
 }
 ```
 
@@ -140,23 +135,7 @@ fn not_found() -> Response(ResponseData) {
 
 ### With Dream
 
-#### Dream: the services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/user_lookup/services.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-
-```gleam
-pub type User {
-  User(id: Int, name: String)
-}
-
-pub type Services {
-  Services(users: List(User))
-}
-
-pub fn initialize_services() -> Services {
-  Services(users: [User(id: 1, name: "Ada")])
-}
-```
-
-#### Dream: read the id parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/user_lookup/routes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Dream: read the id parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/dream_vs_mist_params_dream.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/context.{type EmptyContext}
@@ -165,11 +144,19 @@ import dream/http.{
 }
 import dream/http/error.{type Error, NotFound}
 import dream/http/request.{Get}
-import dream/router.{route, router}
+import dream/router.{route}
+import dream/servers/mist/server.{listen, router, server, services}
 import gleam/json
 import gleam/list
 import gleam/result
-import user_lookup/services.{type Services, type User}
+
+pub type User {
+  User(id: Int, name: String)
+}
+
+pub type Services {
+  Services(users: List(User))
+}
 
 pub fn show_user(
   request: Request,
@@ -198,8 +185,12 @@ fn user_to_json(user: User) -> String {
   |> json.to_string()
 }
 
+pub fn initialize_services() -> Services {
+  Services(users: [User(id: 1, name: "Ada")])
+}
+
 pub fn create_router() {
-  router()
+  router.router()
   |> route(
     method: Get,
     path: "/users/:id",
@@ -207,20 +198,13 @@ pub fn create_router() {
     middleware: [],
   )
 }
-```
-
-#### Dream: start the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/user_lookup.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-
-```gleam
-import dream/servers/mist/server.{listen, router, server, services}
-import user_lookup/routes.{create_router}
-import user_lookup/services.{initialize_services}
 
 pub fn main() {
-  server()
-  |> services(initialize_services())
-  |> router(create_router())
-  |> listen(3000)
+  let assert Ok(Nil) =
+    server()
+    |> services(initialize_services())
+    |> router(create_router())
+    |> listen(3000)
 }
 ```
 
@@ -288,7 +272,7 @@ fn create_post(
 
 ### With Dream
 
-#### Dream: auth middleware on one route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/post_auth/routes.gleam#L18-L67"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Dream: auth middleware on one route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/dream_vs_mist_middleware_dream.gleam#L29-L90"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn auth_middleware(
@@ -333,7 +317,7 @@ pub fn create_post(
 }
 
 pub fn create_router() -> Router(Context, Services) {
-  router()
+  router.router()
   // Public
   |> route(method: Get, path: "/", controller: show_home, middleware: [])
   // Protected
@@ -341,18 +325,18 @@ pub fn create_router() -> Router(Context, Services) {
     auth_middleware,
   ])
 }
-```
 
-#### Dream: start the server with a context <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/post_auth.gleam#L9-L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-
-```gleam
-pub fn main() {
-  server()
-  |> context(Context(request_id: "", user: None))
-  |> services(initialize_services())
-  |> router(create_router())
-  |> listen(3000)
+pub fn initialize_services() -> Services {
+  Services(users_by_token: [#("Bearer secret-token", User(name: "Ada"))])
 }
+
+pub fn main() {
+  let assert Ok(Nil) =
+    server()
+    |> context(Context(request_id: "", user: None))
+    |> services(initialize_services())
+    |> router(create_router())
+    |> listen(3000)
 ```
 
 **Dream provides:**
@@ -386,7 +370,7 @@ Each handler takes different arguments. Nothing ties them together, so the compi
 
 ### With Dream
 
-#### Dream: one controller type for every route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/post_auth/routes.gleam#L40-L67"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Dream: one controller type for every route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/dream_vs_mist_middleware_dream.gleam#L51-L78"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn show_home(
@@ -409,7 +393,7 @@ pub fn create_post(
 }
 
 pub fn create_router() -> Router(Context, Services) {
-  router()
+  router.router()
   // Public
   |> route(method: Get, path: "/", controller: show_home, middleware: [])
   // Protected

@@ -5,14 +5,32 @@
 
 import dream/context.{type EmptyContext}
 import dream/dream.{type Dream}
-import dream/router.{type EmptyServices, type Router}
+import dream/http/request.{type Request, Get}
+import dream/http/response.{type Response, text_response}
+import dream/http/status.{ok}
+import dream/router.{type EmptyServices, type Router, route}
 import dream/servers/mist/server.{bind, router, server}
 import dream_http_client/client.{
   type ClientRequest, type HttpResponse, type SendError,
 }
 import gleam/http
 import mist.{type Builder, type Connection, type ResponseData}
-import snippets/architecture_builders/routes.{create_router}
+
+fn show_home(
+  _request: Request,
+  _context: EmptyContext,
+  _services: EmptyServices,
+) -> Response {
+  text_response(ok, "Home")
+}
+
+fn show_about(
+  _request: Request,
+  _context: EmptyContext,
+  _services: EmptyServices,
+) -> Response {
+  text_response(ok, "About")
+}
 
 // Server
 pub fn create_server() -> Dream(
@@ -24,6 +42,13 @@ pub fn create_server() -> Dream(
   server()
   |> router(create_router())
   |> bind("localhost")
+}
+
+// Router
+pub fn create_router() -> Router(EmptyContext, EmptyServices) {
+  router.router()
+  |> route(method: Get, path: "/", controller: show_home, middleware: [])
+  |> route(method: Get, path: "/about", controller: show_about, middleware: [])
 }
 
 // HTTP client
