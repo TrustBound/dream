@@ -5,10 +5,11 @@
 
 import context.{type DatabaseContext}
 import dream/http.{type Request, type Response}
-import dream/http/error.{type Error, InternalServerError}
 import dream/http/response.{json_response}
 import dream/http/status
-import dream_postgres_client
+import dream_postgres/pool.{type Connection}
+import dream_postgres/query.{affected, named, query}
+import gleam/result
 import services.{type Services}
 
 /// Report whether the app and its database are healthy
@@ -24,11 +25,11 @@ pub fn show(
   }
 }
 
-fn check_database(db: dream_postgres_client.Connection) -> Result(Nil, Error) {
-  case
-    dream_postgres_client.query("SELECT 1") |> dream_postgres_client.execute(db)
-  {
-    Ok(_) -> Ok(Nil)
-    Error(_) -> Error(InternalServerError("Database connection failed"))
-  }
+fn check_database(db: Connection) -> Result(Nil, Nil) {
+  "SELECT 1"
+  |> query
+  |> named("health.check")
+  |> affected(db)
+  |> result.replace(Nil)
+  |> result.replace_error(Nil)
 }

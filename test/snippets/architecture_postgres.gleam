@@ -1,43 +1,45 @@
 //// Architecture reference: dream_postgres
 ////
 //// Builds a connection config, runs a query, and turns the result into a
-//// value with query.first_row.
+//// value by the kind of its error.
 
-import dream_postgres/client.{
-  type Config, type Connection, type QueryError, type Returned,
+import dream_errors.{type Error, NotFound}
+import dream_postgres/codec.{int, text}
+import dream_postgres/config.{
+  type Config, TlsOff, database, default_config, host, pool_size, tls,
 }
-import dream_postgres/query
-import dream_postgres_client
-import gleam/dynamic/decode
-import gleam/erlang/process
-import gleam/otp/actor
+import dream_postgres/error.{type PostgresError}
+import dream_postgres/pool.{type Connection, start_pool}
+import dream_postgres/query.{named, one, parameter, query}
+import dream_postgres/row.{single}
 
 pub fn create_database_config() -> Config {
-  client.new(process.new_name("app_database"))
-  |> client.host("localhost")
-  |> client.database("app")
-  |> client.pool_size(10)
+  default_config()
+  |> host("localhost")
+  |> database("app")
+  |> pool_size(10)
+  // A local database with no TLS. Leave TLS on for a server on a network.
+  |> tls(TlsOff)
 }
 
-pub fn connect_database() -> Result(Connection, actor.StartError) {
+pub fn connect_database() -> Result(Connection, Error(PostgresError)) {
   create_database_config()
-  |> client.connect()
+  |> start_pool
 }
 
-pub fn find_user_name(db: Connection, id: Int) -> String {
-  dream_postgres_client.query("SELECT name FROM users WHERE id = $1")
-  |> dream_postgres_client.parameter(dream_postgres_client.int(id))
-  |> dream_postgres_client.returning(decode.at([0], decode.string))
-  |> dream_postgres_client.execute(db)
-  |> describe_user_name()
+pub fn find_user_name(connection: Connection, id: Int) -> String {
+  "SELECT name FROM users WHERE id = $1"
+  |> query
+  |> named("user.find_name")
+  |> parameter(int, id)
+  |> one(single(text), connection)
+  |> describe_user_name
 }
 
-pub fn describe_user_name(
-  result: Result(Returned(String), QueryError),
-) -> String {
-  case query.first_row(result) {
+pub fn describe_user_name(result: Result(String, Error(cause))) -> String {
+  case result {
     Ok(name) -> name
-    Error(query.NotFound) -> "No such user"
-    Error(query.DatabaseError) -> "The database query failed"
+    Error(NotFound(..)) -> "No such user"
+    Error(_other) -> "The database query failed"
   }
 }

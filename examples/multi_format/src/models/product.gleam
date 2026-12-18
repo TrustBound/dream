@@ -4,27 +4,26 @@
 //// All presentation concerns are handled in the view layer.
 
 import dream/http/error.{type Error, InternalServerError, NotFound}
-import dream_postgres/client
-import dream_postgres/query
+import dream_errors
+import dream_postgres/error.{type PostgresError} as _
+import dream_postgres/pool.{type Connection}
 import gleam/list
+import gleam/result
 import sql
 import types/product.{type Product, Product}
 
 /// Get a single product by ID
-pub fn get(db: client.Connection, id: Int) -> Result(Product, Error) {
-  case sql.get_product(db, id) |> query.first_row() {
-    Ok(row) -> Ok(row_to_product(row))
-    Error(query.NotFound) -> Error(NotFound("Product not found"))
-    Error(query.DatabaseError) -> Error(InternalServerError("Database error"))
-  }
+pub fn get(db: Connection, id: Int) -> Result(Product, Error) {
+  sql.get_product(db, id)
+  |> result.map(row_to_product)
+  |> result.map_error(to_http_error)
 }
 
 /// List all products
-pub fn list(db: client.Connection) -> Result(List(Product), Error) {
-  case sql.list_products(db) |> query.all_rows() {
-    Ok(rows) -> Ok(list.map(rows, row_to_product_list))
-    Error(_) -> Error(InternalServerError("Database error"))
-  }
+pub fn list(db: Connection) -> Result(List(Product), Error) {
+  sql.list_products(db)
+  |> result.map(list.map(_, row_to_product_list))
+  |> result.map_error(to_http_error)
 }
 
 // Private helpers - all named functions
@@ -35,4 +34,12 @@ fn row_to_product(row: sql.GetProductRow) -> Product {
 
 fn row_to_product_list(row: sql.ListProductsRow) -> Product {
   Product(id: row.id, name: row.name, price: row.price, stock: row.stock)
+}
+
+/// A query that finds no row is a 404. Every other failure is a 500.
+fn to_http_error(error: dream_errors.Error(PostgresError)) -> Error {
+  case error {
+    dream_errors.NotFound(..) -> NotFound("Product not found")
+    _ -> InternalServerError("Database error")
+  }
 }

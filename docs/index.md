@@ -73,9 +73,8 @@ Dream is the `dream` package: the router, the HTTP types, the response builders,
 
 **Data:**
 - [`dream_postgres`](https://github.com/TrustBound/dream_postgres) [![Hex version of dream_postgres](https://img.shields.io/hexpm/v/dream_postgres?style=flat-square)](https://hex.pm/packages/dream_postgres) - PostgreSQL helpers for queries and results, and recorded queries for tests.
-- [`dream_postgres_client`](https://github.com/TrustBound/pog/tree/dream-postgres-client) [![Hex version of dream_postgres_client](https://img.shields.io/hexpm/v/dream_postgres_client?style=flat-square)](https://hex.pm/packages/dream_postgres_client) - The PostgreSQL client that the guides use. A fork of `pog`.
-- [`dream_postgres_driver`](https://github.com/TrustBound/pgo/tree/dream-postgres-driver) [![Hex version of dream_postgres_driver](https://img.shields.io/hexpm/v/dream_postgres_driver?style=flat-square)](https://hex.pm/packages/dream_postgres_driver) - The PostgreSQL driver under `dream_postgres_client`. A fork of `pgo`.
-- [`dream_sql_generator`](https://github.com/TrustBound/squirrel/tree/dream-sql-generator) [![Hex version of dream_sql_generator](https://img.shields.io/hexpm/v/dream_sql_generator?style=flat-square)](https://hex.pm/packages/dream_sql_generator) - Makes type-safe Gleam functions from SQL files. A fork of `squirrel`.
+- [`dream_model`](https://github.com/TrustBound/dream_model) - Makes typed Gleam functions from your SQL files.
+- [`dream_migrate`](https://github.com/TrustBound/dream_migrate) - Runs the SQL migrations of an app.
 - [`dream_opensearch`](https://github.com/TrustBound/dream_opensearch) [![Hex version of dream_opensearch](https://img.shields.io/hexpm/v/dream_opensearch?style=flat-square)](https://hex.pm/packages/dream_opensearch) - An OpenSearch client.
 - [`dream_ets`](https://github.com/TrustBound/dream_ets) [![Hex version of dream_ets](https://img.shields.io/hexpm/v/dream_ets?style=flat-square)](https://hex.pm/packages/dream_ets) - ETS tables for in-memory state, such as caches and rate limits.
 

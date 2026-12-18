@@ -1,6 +1,6 @@
 //// Posts Controller
 ////
-//// Demonstrates CRUD operations for posts with user relationships using type-safe Squirrel queries
+//// Demonstrates CRUD operations for posts with user relationships using type-safe queries that Dream Model generates
 //// Handles HTTP concerns: parsing, error mapping, response building.
 
 import context.{type DatabaseContext}

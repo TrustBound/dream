@@ -1,8 +1,7 @@
 //// Tag model - data access layer
 
 import dream/http/error.{type Error, InternalServerError, NotFound}
-import dream_postgres/client.{type Connection}
-import dream_postgres/query
+import dream_postgres/pool.{type Connection}
 import gleam/list
 import gleam/option
 import models/tag/sql
@@ -10,7 +9,7 @@ import types/tag.{type Tag, type TagData, Tag}
 
 /// List all tags
 pub fn list(db: Connection) -> Result(List(Tag), Error) {
-  case sql.list_tags(db) |> query.all_rows() {
+  case sql.list_tags(db) {
     Ok(rows) -> Ok(list.map(rows, row_to_tag))
     Error(_) -> Error(InternalServerError("Database error"))
   }
@@ -19,7 +18,7 @@ pub fn list(db: Connection) -> Result(List(Tag), Error) {
 /// Get or create a tag by name
 pub fn get_or_create(db: Connection, data: TagData) -> Result(Tag, Error) {
   let color = option.unwrap(data.color, "")
-  case sql.get_or_create_tag(db, data.name, color) |> query.first_row() {
+  case sql.get_or_create_tag(db, data.name, option.Some(color)) {
     Ok(row) -> Ok(get_or_create_row_to_tag(row))
     Error(_) -> Error(InternalServerError("Database error"))
   }
@@ -30,7 +29,7 @@ pub fn get_tags_for_task(
   db: Connection,
   task_id: Int,
 ) -> Result(List(Tag), Error) {
-  case sql.get_tags_for_task(db, task_id) |> query.all_rows() {
+  case sql.get_tags_for_task(db, task_id) {
     Ok(rows) -> Ok(list.map(rows, get_tags_for_task_row_to_tag))
     Error(_) -> Error(InternalServerError("Database error"))
   }
@@ -55,7 +54,7 @@ pub fn remove_from_task(
   tag_id: Int,
 ) -> Result(Nil, Error) {
   // Check if the relationship exists first
-  case sql.get_tags_for_task(db, task_id) |> query.all_rows() {
+  case sql.get_tags_for_task(db, task_id) {
     Ok(rows) -> {
       let tag_ids = list.map(rows, fn(row) { row.id })
       case list.contains(tag_ids, tag_id) {
@@ -72,7 +71,7 @@ pub fn remove_from_task(
   }
 }
 
-// Convert Squirrel row to domain type
+// Convert a row of the generated module to the domain type
 fn row_to_tag(row: sql.ListTagsRow) -> Tag {
   Tag(id: row.id, name: row.name, color: row.color)
 }

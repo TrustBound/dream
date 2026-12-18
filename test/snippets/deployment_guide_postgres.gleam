@@ -1,10 +1,7 @@
-import dream_postgres_client
-import gleam/erlang/process
+import dream_postgres/config.{type Config, default_config, pool_size}
 
-pub fn create_database_config() -> dream_postgres_client.Config {
-  dream_postgres_client.default_config(pool_name: process.new_name(
-    "app_database",
-  ))
+pub fn create_database_config() -> Config {
+  default_config()
   // Adjust based on load
-  |> dream_postgres_client.pool_size(15)
+  |> pool_size(15)
 }

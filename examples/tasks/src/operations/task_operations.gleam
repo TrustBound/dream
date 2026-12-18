@@ -4,7 +4,7 @@
 //// It returns Result types with dream.Error.
 
 import dream/http/error.{type Error}
-import dream_postgres_client.{type Connection}
+import dream_postgres/pool.{type Connection}
 import gleam/result
 import models/tag/tag_model
 import models/task/task_model

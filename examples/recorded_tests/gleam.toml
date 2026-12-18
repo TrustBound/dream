@@ -5,10 +5,10 @@ licences = ["MIT"]
 
 [dependencies]
 dream = { path = "../.." }
-dream_http_client = ">= 6.0.0 and < 7.0.0"
+dream_http_client = { git = "https://github.com/TrustBound/dream_http_client.git", ref = "670b51b63a9e98e56cc52893321c10f5f13b2488" }
 envoy = ">= 1.0.2 and < 2.0.0"
-dream_postgres = ">= 2.0.0 and < 3.0.0"
-dream_postgres_client = ">= 1.0.0 and < 2.0.0"
+dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "b7154bd73cfce3bdc3f489192c0be296bc2275b5" }
+dream_errors = { git = "https://github.com/TrustBound/dream_errors.git", ref = "266ccad6bd91d1bf12e14d8d2bf86d569c70db75" }
 gleam_erlang = ">= 1.0.0 and < 2.0.0"
 gleam_http = ">= 4.3.0 and < 5.0.0"
 gleam_json = ">= 2.2.0 and < 4.0.0"
@@ -16,5 +16,5 @@ gleam_stdlib = ">= 0.44.0 and < 2.0.0"
 
 [dev-dependencies]
 dream_mock_server = ">= 2.0.0 and < 3.0.0"
-dream_test = ">= 3.0.0 and < 4.0.0"
+dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "d717fffd561c8b52caa34a17c62137900c56a033" }
 simplifile = ">= 2.3.0 and < 3.0.0"

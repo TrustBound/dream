@@ -48,6 +48,7 @@ src/controllers/posts_controller.gleam
 src/controllers/users_controller.gleam
 src/database.gleam
 src/main.gleam
+src/migrate.gleam
 src/models/post.gleam
 src/models/user.gleam
 src/operations/post_operations.gleam

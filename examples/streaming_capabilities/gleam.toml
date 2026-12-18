@@ -6,7 +6,7 @@ gleam_stdlib = ">= 0.34.0"
 gleam_http = ">= 3.6.0"
 gleam_yielder = ">= 0.3.0"
 dream = { path = "../.." }
-dream_http_client = ">= 6.0.1 and < 7.0.0"
+dream_http_client = { git = "https://github.com/TrustBound/dream_http_client.git", ref = "670b51b63a9e98e56cc52893321c10f5f13b2488" }
 dream_mock_server = ">= 2.0.0 and < 3.0.0"
 gleam_erlang = ">= 1.3.0 and < 2.0.0"
 

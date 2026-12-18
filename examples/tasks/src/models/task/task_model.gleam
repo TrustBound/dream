@@ -1,8 +1,8 @@
 //// Task model - data access layer
 
 import dream/http/error.{type Error, InternalServerError, NotFound}
-import dream_postgres/client.{type Connection}
-import dream_postgres/query
+import dream_errors
+import dream_postgres/pool.{type Connection}
 import gleam/float
 import gleam/int
 import gleam/io
@@ -16,17 +16,17 @@ import types/task.{type Task, type TaskData, Task}
 
 /// Get a single task by ID
 pub fn get(db: Connection, task_id: Int) -> Result(Task, Error) {
-  case sql.get_task(db, task_id) |> query.first_row() {
+  case sql.get_task(db, task_id) {
     Ok(row) -> Ok(row_to_task(row))
-    Error(query.NotFound) -> Error(NotFound("Task not found"))
-    Error(query.DatabaseError) -> Error(InternalServerError("Database error"))
+    Error(dream_errors.NotFound(..)) -> Error(NotFound("Task not found"))
+    Error(_) -> Error(InternalServerError("Database error"))
   }
 }
 
 /// List all tasks
 pub fn list(db: Connection) -> Result(List(Task), Error) {
   io.println("Model: Executing list_tasks query...")
-  case sql.list_tasks(db) |> query.all_rows() {
+  case sql.list_tasks(db) {
     Ok(rows) -> {
       io.println(
         "Model: Got " <> int.to_string(list.length(rows)) <> " tasks from DB",
@@ -45,7 +45,7 @@ pub fn list_by_project(
   db: Connection,
   project_id: Int,
 ) -> Result(List(Task), Error) {
-  case sql.list_by_project(db, project_id) |> query.all_rows() {
+  case sql.list_by_project(db, project_id) {
     Ok(rows) -> Ok(list.map(rows, list_by_project_row_to_task))
     Error(_) -> Error(InternalServerError("Database error"))
   }
@@ -70,14 +70,13 @@ pub fn create(db: Connection, data: TaskData) -> Result(Task, Error) {
     sql.create_task(
       db,
       data.title,
-      description,
+      option.Some(description),
       data.completed,
       data.priority,
-      due_date,
+      option.Some(due_date),
       data.position,
       project_id,
     )
-    |> query.first_row()
   {
     Ok(row) -> Ok(create_row_to_task(row))
     Error(_) -> Error(InternalServerError("Database error"))
@@ -108,16 +107,15 @@ pub fn update(
       db,
       task_id,
       data.title,
-      description,
+      option.Some(description),
       data.completed,
       data.priority,
-      due_date,
+      option.Some(due_date),
       project_id,
     )
-    |> query.first_row()
   {
     Ok(row) -> Ok(update_row_to_task(row))
-    Error(query.NotFound) -> Error(NotFound("Task not found"))
+    Error(dream_errors.NotFound(..)) -> Error(NotFound("Task not found"))
     Error(_) -> Error(InternalServerError("Database error"))
   }
 }
@@ -138,9 +136,9 @@ pub fn delete(db: Connection, task_id: Int) -> Result(Nil, Error) {
 
 /// Toggle the completed status of a task
 pub fn toggle_completed(db: Connection, task_id: Int) -> Result(Task, Error) {
-  case sql.toggle_completed(db, task_id) |> query.first_row() {
+  case sql.toggle_completed(db, task_id) {
     Ok(row) -> Ok(toggle_row_to_task(row))
-    Error(query.NotFound) -> Error(NotFound("Task not found"))
+    Error(dream_errors.NotFound(..)) -> Error(NotFound("Task not found"))
     Error(_) -> Error(InternalServerError("Database error"))
   }
 }
@@ -151,9 +149,9 @@ pub fn update_position(
   task_id: Int,
   position: Int,
 ) -> Result(Task, Error) {
-  case sql.update_position(db, task_id, position) |> query.first_row() {
+  case sql.update_position(db, task_id, position) {
     Ok(row) -> Ok(update_position_row_to_task(row))
-    Error(query.NotFound) -> Error(NotFound("Task not found"))
+    Error(dream_errors.NotFound(..)) -> Error(NotFound("Task not found"))
     Error(_) -> Error(InternalServerError("Database error"))
   }
 }
@@ -221,7 +219,7 @@ pub fn update_field(
   }
 }
 
-// Convert Squirrel row to domain type
+// Convert a row of the generated module to the domain type
 fn row_to_task(row: sql.GetTaskRow) -> Task {
   Task(
     id: row.id,

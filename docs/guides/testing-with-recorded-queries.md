@@ -38,39 +38,40 @@ All the code is in [`examples/recorded_tests`](https://github.com/TrustBound/dre
 
 ## Before you start
 
-You need a Dream app with Dream Test, as in [Test your controllers and your app](https://hexdocs.pm/dream/3.0.0/guides/testing.html), and Docker for the record run. The app needs the PostgreSQL client and `dream_postgres`. The tests read the mode from the environment with `envoy`:
+You need a Dream app with Dream Test, as in [Test your controllers and your app](https://hexdocs.pm/dream/3.0.0/guides/testing.html), and Docker for the record run. The app needs `dream_postgres` and `dream_errors`. The tests read the mode from the environment with `envoy`:
 
 ### The dependencies <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/gleam.toml#L9-L11"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
 envoy = ">= 1.0.2 and < 2.0.0"
-dream_postgres = ">= 2.0.0 and < 3.0.0"
-dream_postgres_client = ">= 1.0.0 and < 2.0.0"
+dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "b7154bd73cfce3bdc3f489192c0be296bc2275b5" }
+dream_errors = { git = "https://github.com/TrustBound/dream_errors.git", ref = "266ccad6bd91d1bf12e14d8d2bf86d569c70db75" }
 ```
 
 ### The dev dependency <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/gleam.toml#L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_test = ">= 3.0.0 and < 4.0.0"
+dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "d717fffd561c8b52caa34a17c62137900c56a033" }
 ```
 
 ## Which mode to use
 
-A recorder runs in one of three modes. Each mode is a value of the type `recorder.Mode`:
+A recorder runs in one of four modes. Each mode is a value of the type `recorder.Mode`:
 
 | Your situation | Mode | What the recorder does |
 |:---|:---|:---|
 | You want a new recording from the database | `recorder.Record` | Runs each query on the database, and writes it and its result to the file before the query returns. |
-| The tests must run with no database, as in CI | `recorder.Playback` | Connects to nothing. Each query gets the result of its recording. A query with no recording fails with `NoRecording`. |
+| The tests must run with no database, as in CI | `recorder.Playback` | Connects to nothing. Each query gets the answer of its recording. A query that is not the next one of the recording fails with `RequestNotMatched`. |
+| You want the recording made once, then played back | `recorder.RecordMissing` | Plays back when the file exists, and records when it does not. |
 | The recorder is in place, but you want live queries for now | `recorder.Passthrough` | Runs each query on the database, and writes nothing. |
 
-The full API of the recorder is in [Test database code with recorded queries](https://hexdocs.pm/dream_postgres/2.0.0/guides/recorded-queries.html). This guide shows how to fit it into a Dream app and its tests.
+The full API of the recorder is in [Test database code with recorded queries](https://github.com/TrustBound/dream_postgres/blob/3.0.0/docs/guides/recorded-queries.md). This guide shows how to fit it into a Dream app and its tests.
 
 ## Step 1: Keep the connection in services
 
 A Dream controller gets three values: the request, the context and the services. The app makes its services one time at start, and gives them to each controller. The lists app keeps its database connection there:
 
-### The services of the lists app <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/src/lists/services.gleam#L9-L24"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The services of the lists app <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/src/lists/services.gleam#L9-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Services {
@@ -85,7 +86,9 @@ pub fn initialize_services() -> Result(Services, String) {
     |> result.replace_error("Set DATABASE_URL to the URL of the database"),
   )
   use database <- result.try(
-    postgres.from_url(url) |> result.map_error(string.inspect),
+    parse_database_url(url)
+    |> result.try(start_pool)
+    |> result.map_error(describe_error),
   )
   Ok(Services(database:))
 }
@@ -93,7 +96,7 @@ pub fn initialize_services() -> Result(Services, String) {
 
 A test makes its own `Services`, with a connection from a recorder. Each function of the model takes the connection as its first parameter, so the model does not know which connection it gets. `create` adds a list and its items in one transaction:
 
-### Create a list in one transaction <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/src/lists/list_model.gleam#L22-L44"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Create a list in one transaction <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/src/lists/list_model.gleam#L28-L56"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Creates a list and its items in one transaction: when one item cannot
@@ -103,20 +106,26 @@ pub fn create(
   name: String,
   items: List(String),
 ) -> Result(ShoppingList, ListError) {
-  let created = {
-    use transaction <- dream_postgres_client.transaction(db)
-    use id <- result.try(insert_list(transaction, name))
-    use Nil <- result.try(list.try_each(items, insert_item(transaction, id, _)))
-    Ok(ShoppingList(id:, name:, items:))
-  }
+  let created =
+    transaction(
+      db,
+      database: function.identity,
+      rollback_also_failed: keep_both_errors,
+    )
+    |> run_transaction(fn(connection) {
+      use id <- result.try(insert_list(connection, name))
+      use Nil <- result.try(
+        list.try_each(items, insert_item(connection, id, _)),
+      )
+      Ok(ShoppingList(id:, name:, items:))
+    })
   case created {
     Ok(shopping_list) -> Ok(shopping_list)
-    Error(TransactionRolledBack(ConstraintViolated(
-      constraint: "item_title_length",
-      ..,
-    ))) -> Error(ItemTooLong)
-    Error(TransactionRolledBack(error)) -> Error(QueryFailed(error))
-    Error(TransactionQueryError(error)) -> Error(QueryFailed(error))
+    Error(error) ->
+      case get_constraint_name(error) {
+        Some("item_title_length") -> Error(ItemTooLong)
+        _ -> Error(QueryFailed(error))
+      }
   }
 }
 ```
@@ -209,62 +218,71 @@ A record run removes the container and its data at the end. So each record run s
 
 ## Step 3: Connect through a recorder in the suite setup
 
-A recorder keeps the queries of a suite in one file, `<directory>/<name>.json`. The setup of the suite starts it, connects through it, and builds the services of the app with that connection. The mode comes from the environment variable `RECORDER_MODE`, and `recorder.parse_mode` reads it. With no variable, the tests play back:
+A recorder keeps the queries of a suite in one file, here `test/recordings/queries/<name>.json`. The setup of the suite starts it, connects through it, and builds the services of the app with that connection. The mode comes from the environment variable `RECORDER_MODE`, and `recorder_mode` reads it. With no variable, the tests play back:
 
-### Start the recorder and the services <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_queries/database_setup.gleam#L17-L59"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start the recorder and the services <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_queries/database_setup.gleam#L18-L68"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-/// What each lists test gets: the services of the app, and the recorder
-/// that made their connection.
+/// What each lists test gets: the services of the app.
 pub type App {
-  App(services: Services, recorder: Recorder)
+  App(services: Services)
 }
 
 /// The database of `make record`. Only a record run connects to it.
-const database_url = "postgresql://dream:dream@localhost:5441/lists"
+const database_url =
+  "postgresql://dream:dream@localhost:5441/lists?sslmode=disable"
 
 /// `RECORDER_MODE=record gleam test` records. With no `RECORDER_MODE`,
 /// the tests play back, so CI needs no database.
-pub fn recorder_mode() -> Result(recorder.Mode, String) {
+pub fn recorder_mode() -> Result(Mode, String) {
   case envoy.get("RECORDER_MODE") {
-    Ok(text) -> recorder.parse_mode(text)
-    Error(Nil) -> Ok(recorder.Playback)
+    Ok("record") -> Ok(Record)
+    Ok("playback") | Error(Nil) -> Ok(Playback)
+    Ok(other) ->
+      Error("RECORDER_MODE must be record or playback, not " <> other)
   }
 }
 
 /// Starts a recorder that keeps the queries in
 /// `test/recordings/queries/<name>.json`, and connects through it.
-pub fn start_app(mode: recorder.Mode, name: String) -> Result(App, String) {
-  use recorder <- result.try(
-    recorder.new()
-    |> recorder.directory("test/recordings/queries")
-    |> recorder.name(name)
-    |> recorder.mode(mode)
-    |> recorder.result_transformer(hide_share_tokens)
-    |> recorder.start(),
-  )
-  use config <- result.try(
-    postgres.parse_config(process.new_name("lists_database"), database_url)
-    |> result.map_error(string.inspect),
-  )
-  // In playback mode, nothing connects to the database
-  use database <- result.try(
-    recorder.connect(recorder, config) |> result.map_error(string.inspect),
-  )
-  Ok(App(services: Services(database:), recorder:))
+pub fn start_app(recorder_mode: Mode, name: String) -> Result(App, String) {
+  {
+    use test_recorder <- result.try(
+      recorder(file: "test/recordings/queries/" <> name <> ".json")
+      |> mode(recorder_mode)
+      // Each request must be the next recorded one, with the same SQL and
+      // the same parameters
+      |> match_on(sql_and_parameters)
+      |> start_recorder,
+    )
+    use config <- result.try(parse_database_url(database_url))
+    // In playback mode, nothing connects to the database
+    use database <- result.try(
+      config
+      // The file never holds a share token
+      |> secret_column("share_token", text, with: "[hidden]")
+      |> record(test_recorder)
+      |> start_pool,
+    )
+    Ok(App(services: Services(database:)))
+  }
+  |> result.map_error(describe_error)
 }
 
+/// Stops the connection, and with it the recorder, which writes the
+/// recording in record mode.
 pub fn stop_app(app: App) -> Result(Nil, String) {
-  recorder.stop(app.recorder)
-}
+  stop_pool(app.services.database)
+  Ok(Nil)
 ```
 
 How it works:
 
-- `recorder.connect` takes the `Config` of the database. In record and passthrough mode, it starts a pool. In playback mode, it starts no pool and opens no connection: the URL is not used, so the database does not have to exist.
+- `record` attaches the recorder to the `Config` of the database, and `start_pool` makes the connection. In record and passthrough mode, it starts a pool. In playback mode, it opens no connection: the URL is not used, so the database does not have to exist.
 - `Services(database:)` is the same `Services` type that the running app uses. Only the connection is different.
-- When the setup returns an `Error`, no test of the suite runs, and the report shows the message. A wrong `RECORDER_MODE` stops the suite there, with the text of `parse_mode`.
-- `hide_share_tokens` keeps a secret out of the file. [Step 7](#step-7-keep-a-secret-column-out-of-the-file) shows it.
+- When the setup returns an `Error`, no test of the suite runs, and the report shows the message. A wrong `RECORDER_MODE` stops the suite there, with the text of `recorder_mode`.
+- `secret_column` keeps a secret out of the file. [Step 7](#step-7-keep-a-secret-column-out-of-the-file) shows it.
+- `stop_app` stops the pool, and with it the recorder.
 
 ## Step 4: Test the app through its routes
 
@@ -355,19 +373,15 @@ trap 'docker compose down -v' EXIT
 RECORDER_MODE=record gleam test
 ```
 
-The tests pass as they do in playback, and the recorder writes `test/recordings/queries/lists.json`. Each query in it has its SQL, its parameters and its result. A query of a transaction is recorded like any other. This is the insert that broke the constraint, with the error of PostgreSQL as its result:
+The tests pass as they do in playback, and the recorder writes `test/recordings/queries/lists.json`. Each request is on its own line, in the order of the run, with its SQL, its parameters and the answer of PostgreSQL. Each cell is hex: the bytes that went to the server, or that came back. A query of a transaction is recorded like any other, with its `BEGIN` and its `ROLLBACK`. This is the insert that broke the constraint, with the error of PostgreSQL as its answer:
 
-### The failed insert in the recording <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recordings/queries/lists.json#L96-L100"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The failed insert in the recording <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recordings/queries/lists.json#L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```json
-    {
-      "sql": "INSERT INTO items (list_id, title) VALUES ($1, $2)",
-      "parameters": [3,"Balloons Balloons Balloons Balloons Balloons "],
-      "result": {"error":"constraint_violated","message":"new row for relation \"items\" violates check constraint \"item_title_length\"","constraint":"item_title_length","detail":"Failing row contains (6, 3, Balloons Balloons Balloons Balloons Balloons )."}
-    },
+    {"key":"statement\nINSERT INTO items (list_id, title) VALUES ($1, $2)\n$1 int4 binary 00000003\n$2 text binary 42616C6C6F6F6E732042616C6C6F6F6E732042616C6C6F6F6E732042616C6C6F6F6E732042616C6C6F6F6E7320","statement":{"outcome":{"failure":{"server_error":{"code":"23514","column":null,"constraint":"item_title_length","context":null,"data_type":null,"detail":"Failing row contains (6, 3, Balloons Balloons Balloons Balloons Balloons ).","file":"execMain.c","hint":null,"internal_position":null,"internal_query":null,"line":2125,"localized_severity":"ERROR","message":"new row for relation \"items\" violates check constraint \"item_title_length\"","other_fields":[],"position":null,"routine":"ExecConstraints","schema":"public","severity":"ERROR","table":"items"}}},"parameters":{"cells":[{"binary":"00000003"},{"binary":"42616c6c6f6f6e732042616c6c6f6f6e732042616c6c6f6f6e732042616c6c6f6f6e732042616c6c6f6f6e7320"}],"types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]},"sql":"INSERT INTO items (list_id, title) VALUES ($1, $2)","types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]}},
 ```
 
-In playback, this query fails with the same `ConstraintViolated` error. The callback of the transaction returns it, and `transaction` gives `TransactionRolledBack`, as it did on the live database. So the test of the rollback passes with no database too.
+In playback, this query fails with the same server error, and `get_constraint_name` gives `item_title_length`. The callback of the transaction returns it, and the transaction rolls back, as it did on the live database. So the test of the rollback passes with no database too.
 
 Read the file before you commit it. A record run accepts whatever the database answered. Then commit `test/recordings/queries` with the tests.
 
@@ -390,65 +404,45 @@ Summary: 5 run, 0 failed, 5 passed in 0ms
 
 The example sets each time to `0ms` in its outputs, so that the outputs do not change from run to run. `make test` in the example plays back, and the integration job of Dream's CI runs it with no database.
 
-In playback mode, each query gets the first recording that it was not given yet, with the same SQL and the same parameters. So the same query two times gets its two results in recorded order. The order of different queries does not matter. [Test database code with recorded queries](https://hexdocs.pm/dream_postgres/2.0.0/guides/recorded-queries.html#how-a-query-finds-its-recording) gives the other keys, for example SQL with other whitespace.
+In playback mode, the requests must come in the order of the record run. Each request must be the next one of the recording, with the same SQL and, with `match_on(sql_and_parameters)`, the same parameters. So the tests run one at a time, in the order of the suite. [Test database code with recorded queries](https://github.com/TrustBound/dream_postgres/blob/3.0.0/docs/guides/recorded-queries.md#how-a-request-finds-its-answer) gives the other keys.
 
 ## Step 7: Keep a secret column out of the file
 
-The `share_token` column of a list is a secret: anyone with the link can read the list. The recording must not hold it. A result transformer changes a result before the recorder writes it, in record mode only. `hide_share_tokens` puts `[hidden]` in place of each token:
+The `share_token` column of a list is a secret: anyone with the link can read the list. The recording must not hold it. `secret_column` on the config puts `[hidden]` in place of each value of the column, before the value reaches a recording, an error or a span:
 
-### Hide the share tokens <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_queries/database_setup.gleam#L61-L75"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Hide the share tokens <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_queries/database_setup.gleam#L52-L58"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-/// Runs in record mode only, before the recorder writes a result: the
-/// file never holds a share token.
-fn hide_share_tokens(
-  query: RecordedQuery,
-  result: RecordedResult,
-) -> RecordedResult {
-  case string.starts_with(query.sql, "SELECT share_token"), result {
-    True, Returned(count:, rows:) ->
-      Returned(
-        count:,
-        rows: list.map(rows, fn(_row) { Tuple([Text("[hidden]")]) }),
-      )
-    _, _ -> result
-  }
-}
+    use database <- result.try(
+      config
+      // The file never holds a share token
+      |> secret_column("share_token", text, with: "[hidden]")
+      |> record(test_recorder)
+      |> start_pool,
+    )
 ```
 
 The recording of the share query holds no token:
 
-### The share query in the recording <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recordings/queries/lists.json#L130-L139"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The share query in the recording <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recordings/queries/lists.json#L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```json
-    {
-      "sql": "SELECT share_token FROM lists WHERE id = $1",
-      "parameters": [4],
-      "result": {
-        "count": 1,
-        "rows": [
-          {"tuple":["[hidden]"]}
-        ]
-      }
-    },
+    {"key":"statement\nSELECT share_token FROM lists WHERE id = $1\n$1 int4 binary 00000004","statement":{"outcome":{"answer":{"description":{"columns":[{"column_number":3,"name":"share_token","table_id":16386,"type_id":25,"type_modifier":-1}],"parameter_type_ids":[23]},"result":{"count":1,"rows":[[{"binary":"5b68696464656e5d"}]],"tag":"SELECT 1"}}},"parameters":{"cells":[{"binary":"00000004"}],"types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"}]},"sql":"SELECT share_token FROM lists WHERE id = $1","types":[{"id":23,"kind":{"base":{}},"name":"int4","schema":"pg_catalog"},{"id":25,"kind":{"base":{}},"name":"text","schema":"pg_catalog"}]}},
 ```
 
-The live app reads a real token. In playback, the app reads `[hidden]`, so `GET /lists/4/share` answers `{"url":"/shared/[hidden]"}`. That is why the test of the share link checks the start of the URL, and not the token. To hide a secret in the parameters of a query, use a query transformer: see [Test database code with recorded queries](https://hexdocs.pm/dream_postgres/2.0.0/guides/recorded-queries.html#step-6-keep-a-secret-out-of-the-file).
+The live app reads a real token. In playback, the app reads `[hidden]`, so `GET /lists/4/share` answers `{"url":"/shared/[hidden]"}`. That is why the test of the share link checks the start of the URL, and not the token. To keep a secret out of the parameters of a query, use `secret_parameter`: see [Test database code with recorded queries](https://github.com/TrustBound/dream_postgres/blob/3.0.0/docs/guides/recorded-queries.md#secret-parameters).
 
 ## Step 8: Read a query with no recording
 
-In playback mode, a query with no recording never reaches a database. It fails with `dream_postgres_client.InterceptorFailed`. Through a route, the app answers `500` with `{"error":"Database error"}`: the controller keeps the cause in the server, as a production app must. To read the cause, test the model with the same connection. `recorder.error` reads the `RecorderError` back from the query error, and `recorder.describe_error` writes it as text:
+In playback mode, a query that is not the next request of the recording never reaches a database. It fails with the reason `RequestNotMatched`, of the kind `Failed`. Through a route, the app answers `500` with `{"error":"Database error"}`: the controller keeps the cause in the server, as a production app must. To read the cause, test the model with the same connection. `describe_error` writes the error as text, with the name of the query and the SQL:
 
-### The text of a query error <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_queries/database_setup.gleam#L77-L84"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The text of a query error <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_queries/database_setup.gleam#L71-L75"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-/// The text of a query error: for a query that the recorder failed, the
-/// text of its `RecorderError`.
-pub fn describe_query_error(error: QueryError) -> String {
-  case recorder.error(error) {
-    Ok(recorder_error) -> recorder.describe_error(recorder_error)
-    Error(Nil) -> string.inspect(error)
-  }
+/// The text of a query error: for a query that the recording has no
+/// answer to, the text names the SQL.
+pub fn describe_query_error(error: Error(PostgresError)) -> String {
+  describe_error(error)
 }
 ```
 
@@ -487,36 +481,20 @@ The test fails, and the report shows the query and the nearest recordings:
 Lists
   ✗ finds list 7
     fail_with
-      Message: No recording matches SELECT name FROM lists WHERE id = $1 with [7]
-               Nearest recording in test/recordings/queries/lists.json:
-                 parameters:
-                 - [2]
-                 + [7]
-               Next nearest recording in test/recordings/queries/lists.json:
-                 parameters:
-                 - [999]
-                 + [7]
+      Message: failed: lists.get_name: the request is not the next request of the recording: SELECT name FROM lists WHERE id = $1, the recording has: BEGIN
     Run it alone: gleam test -- --only "Lists/finds list 7"
 
 Failures:
 Lists
   ✗ finds list 7
     fail_with
-      Message: No recording matches SELECT name FROM lists WHERE id = $1 with [7]
-               Nearest recording in test/recordings/queries/lists.json:
-                 parameters:
-                 - [2]
-                 + [7]
-               Next nearest recording in test/recordings/queries/lists.json:
-                 parameters:
-                 - [999]
-                 + [7]
+      Message: failed: lists.get_name: the request is not the next request of the recording: SELECT name FROM lists WHERE id = $1, the recording has: BEGIN
     Run it alone: gleam test -- --only "Lists/finds list 7"
 
 Summary: 1 run, 1 failed, 0 passed in 0ms
 ```
 
-A nearest recording has the same SQL. The report shows its parameters on the `-` line, and the parameters of the query on the `+` line. When no recording has the SQL, the report says that no recording matches, with no nearest recording: the SQL changed since the record run.
+The message names the query, `lists.get_name`, its SQL, and the request that the recording has next. Here the next request is the `BEGIN` of the first test, because this test runs first.
 
 Each failed test ends with a `Run it alone:` line. It is the command that runs only that test. In the example, this test runs only from the output checks, so the command finds it only in your own suite.
 
@@ -532,13 +510,13 @@ A record run writes the file of the suite again, from the queries of that run.
 
 ## Common pitfalls
 
-**A query that changed since the record run.** *Symptom:* playback fails with `No recording matches`. *Fix:* the SQL or the parameters changed. Record again.
+**A query that changed since the record run.** *Symptom:* playback fails with `the request is not the next request of the recording`. *Fix:* the SQL, the parameters or the order changed. Record again.
 
-**A test that runs a query more often than in the record run.** *Symptom:* `recorder.describe_error` writes `Each recording of <sql> with <parameters> in <path> was played already`. *Fix:* each recording answers one query. Record again.
+**A test that runs a query more often than in the record run.** *Symptom:* `describe_error` writes `the recording has no answer to the request`. *Fix:* each recorded request answers one query. Record again.
 
 **Tests that depend on the order of the suite.** *Symptom:* a test passes alone and fails in the suite, or the other way. *Fix:* the tests share one database. Run the suite with `max_concurrency: 1`, and make each test create the rows that it reads, as the tests above do.
 
-**A secret in the committed file.** *Symptom:* a token or a password shows in `lists.json`. *Fix:* add a result transformer or a query transformer that hides it, record again, and delete the old file from the history of your repository.
+**A secret in the committed file.** *Symptom:* a token or a password shows in `lists.json`. *Fix:* add `secret_column` or `secret_parameter`, record again, and delete the old file from the history of your repository.
 
 **Port 5432 in use.** *Symptom:* the record run cannot start PostgreSQL. *Fix:* the example maps PostgreSQL to port 5441. Use a free port, and the same port in the URL of the suite.
 
@@ -548,5 +526,5 @@ A record run writes the file of the suite again, from the queries of that run.
 - [Test your controllers and your app](https://hexdocs.pm/dream/3.0.0/guides/testing.html): matchers, fixtures and tests through the routes.
 - [Build a database-backed JSON API](https://hexdocs.pm/dream/3.0.0/guides/database-api.html): models, operations and migrations.
 - [Grow a JSON API](https://hexdocs.pm/dream/3.0.0/guides/api-patterns.html): services, errors and the other patterns of a JSON API.
-- [Test database code with recorded queries](https://hexdocs.pm/dream_postgres/2.0.0/guides/recorded-queries.html): the full API of the recorder.
+- [Test database code with recorded queries](https://github.com/TrustBound/dream_postgres/blob/3.0.0/docs/guides/recorded-queries.md): the full API of the recorder.
 - [Mock at the system boundary](https://hexdocs.pm/dream_test/3.0.0/guides/mock-at-the-boundary.html): why a recording at the edge of your app beats a mock of your own models.

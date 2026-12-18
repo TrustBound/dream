@@ -12,11 +12,14 @@ import dream/http.{
 import dream/http/request.{Get}
 import dream/router.{type Router, route, router}
 import dream/servers/mist/server
-import dream_postgres_client
+import dream_errors.{type Error}
+import dream_postgres/config.{pool_size}
+import dream_postgres/error.{type PostgresError, describe_error}
+import dream_postgres/pool.{type Connection, start_pool}
+import dream_postgres/query.{affected, named, query}
+import dream_postgres/url.{parse_database_url}
 import envoy
-import gleam/erlang/process
 import gleam/int
-import gleam/otp/actor
 import gleam/result
 import gleam/string
 
@@ -57,29 +60,23 @@ fn read_port() -> Result(Int, String) {
   }
 }
 
-fn connect(
-  database_url: String,
-) -> Result(dream_postgres_client.Connection, String) {
-  let pool_name = process.new_name("app_database")
-  use config <- result.try(
-    dream_postgres_client.url_config(pool_name, database_url)
-    |> result.replace_error("DATABASE_URL is not a PostgreSQL URL"),
-  )
-  case
-    dream_postgres_client.start(config |> dream_postgres_client.pool_size(5))
-  {
-    Ok(actor.Started(_pid, connection)) -> Ok(connection)
-    Error(_start_error) -> Error("the PostgreSQL pool did not start")
-  }
+fn connect(database_url: String) -> Result(Connection, String) {
+  database_url
+  |> parse_database_url
+  |> result.map(pool_size(_, 5))
+  |> result.try(start_pool)
+  |> result.map_error(describe_error)
 }
 
-fn check_database(
-  connection: dream_postgres_client.Connection,
-) -> Result(Nil, String) {
-  dream_postgres_client.query("SELECT 1")
-  |> dream_postgres_client.execute(on: connection)
+fn check_database(connection: Connection) -> Result(Nil, String) {
+  "SELECT 1"
+  |> query
+  |> named("health.check")
+  |> affected(connection)
   |> result.replace(Nil)
-  |> result.replace_error("Database unavailable")
+  |> result.map_error(fn(_error: Error(PostgresError)) {
+    "Database unavailable"
+  })
 }
 
 fn index(

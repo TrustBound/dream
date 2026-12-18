@@ -44,8 +44,8 @@ The app needs `dream_opensearch`, and `dream_http_client` for the base request o
 ### The dependencies <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/gleam.toml#L8-L9"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_opensearch = ">= 4.0.0 and < 5.0.0"
-dream_http_client = ">= 6.0.0 and < 7.0.0"
+dream_opensearch = { git = "https://github.com/TrustBound/dream_opensearch.git", ref = "0ebea299a14c05cdcbdd1b6185d8edc18cc50c87" }
+dream_http_client = { git = "https://github.com/TrustBound/dream_http_client.git", ref = "670b51b63a9e98e56cc52893321c10f5f13b2488" }
 ```
 
 ## Step 1: Keep the client in services

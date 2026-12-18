@@ -573,14 +573,13 @@ Five jobs on every PR:
 
 ### Environment
 
-#### The environment of the integration job <a href="https://github.com/TrustBound/dream/blob/3.0.0/.github/workflows/ci.yml#L194-L198"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The environment of the integration job <a href="https://github.com/TrustBound/dream/blob/3.0.0/.github/workflows/ci.yml#L194-L197"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```yaml
         env:
           CI: "true"
           PGPASSWORD: postgres
-          DATABASE_URL: postgres://postgres:postgres@localhost:5435/dream_example_database_db
-          POSTGRES_PORT: "5435"
+          DATABASE_URL: postgres://postgres:postgres@localhost:5435/dream_example_database_db?sslmode=disable
 ```
 
 ## Adding Tests

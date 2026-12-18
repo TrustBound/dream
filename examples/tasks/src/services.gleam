@@ -1,9 +1,9 @@
 import config.{type Config}
-import dream_postgres_client
+import dream_postgres/pool.{type Connection}
 import services/database
 
 pub type Services {
-  Services(db: dream_postgres_client.Connection)
+  Services(db: Connection)
 }
 
 /// Initialize services with config

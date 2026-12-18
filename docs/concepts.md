@@ -388,39 +388,33 @@ Use operations when you coordinate 2 or more models, when an action has steps th
 
 Models handle data access. They take a database connection (explicit dependency, no globals), run queries, and convert database rows into your domain types. Controller actions call models, not SQL directly.
 
-### Model functions <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L23-L44"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Model functions <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L25-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Get a single user by ID
-pub fn get(
-  db: dream_postgres_client.Connection,
-  id: Int,
-) -> Result(User, Error) {
-  case sql.get_user(db, id) {
-    Ok(returned) -> extract_first_user(returned)
-    Error(_) -> Error(InternalServerError("Database error"))
-  }
+pub fn get(db: Connection, id: Int) -> Result(User, Error) {
+  sql.get_user(db, id)
+  |> result.map(row_to_user)
+  |> result.map_error(to_http_error)
 }
 
 /// Create a new user
 pub fn create(
-  db: dream_postgres_client.Connection,
+  db: Connection,
   name: String,
   email: String,
 ) -> Result(User, Error) {
-  case sql.create_user(db, name, email) {
-    Ok(returned) -> extract_created_user(returned)
-    Error(_) -> Error(InternalServerError("Database error"))
-  }
-}
+  sql.create_user(db, name, email)
+  |> result.map(row_to_user)
+  |> result.map_error(to_http_error)
 ```
 
-A private function converts each `dream_sql_generator` row to the domain type:
+A private function converts each row of the generated module to the domain type:
 
-### Converting a row to a domain type <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L115-L122"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Converting a row to a domain type <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L71-L78"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-fn row_to_user(row: sql.GetUserRow) -> User {
+fn row_to_user(row: sql.User) -> User {
   User(
     id: row.id,
     name: row.name,

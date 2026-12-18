@@ -5,8 +5,8 @@ licences = ["MIT"]
 
 [dependencies]
 dream = { path = "../.." }
-dream_opensearch = ">= 4.0.0 and < 5.0.0"
-dream_http_client = ">= 6.0.0 and < 7.0.0"
+dream_opensearch = { git = "https://github.com/TrustBound/dream_opensearch.git", ref = "0ebea299a14c05cdcbdd1b6185d8edc18cc50c87" }
+dream_http_client = { git = "https://github.com/TrustBound/dream_http_client.git", ref = "670b51b63a9e98e56cc52893321c10f5f13b2488" }
 envoy = ">= 1.0.2 and < 2.0.0"
 gleam_erlang = ">= 1.0.0 and < 2.0.0"
 gleam_http = ">= 4.3.0 and < 5.0.0"
@@ -15,5 +15,5 @@ gleam_otp = ">= 1.2.0 and < 2.0.0"
 gleam_stdlib = ">= 0.44.0 and < 2.0.0"
 
 [dev-dependencies]
-dream_test = ">= 3.0.0 and < 4.0.0"
+dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "d717fffd561c8b52caa34a17c62137900c56a033" }
 simplifile = ">= 2.3.0 and < 3.0.0"

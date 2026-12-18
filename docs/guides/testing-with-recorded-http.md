@@ -40,11 +40,10 @@ You need a Dream app, and Dream Test for its tests. If you do not have them, sta
 
 The app needs the HTTP client. The tests read the mode from the environment with `envoy`:
 
-### The dependencies <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/gleam.toml#L8-L9"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The dependencies <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/gleam.toml#L8-L8"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_http_client = ">= 6.0.0 and < 7.0.0"
-envoy = ">= 1.0.2 and < 2.0.0"
+dream_http_client = { git = "https://github.com/TrustBound/dream_http_client.git", ref = "670b51b63a9e98e56cc52893321c10f5f13b2488" }
 ```
 
 The record run uses [`dream_mock_server`](https://hexdocs.pm/dream_mock_server/2.0.0/) as a fake carrier API, so this guide needs no internet. With a real API, you do not need it:
@@ -53,7 +52,7 @@ The record run uses [`dream_mock_server`](https://hexdocs.pm/dream_mock_server/2
 
 ```toml
 dream_mock_server = ">= 2.0.0 and < 3.0.0"
-dream_test = ">= 3.0.0 and < 4.0.0"
+dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "d717fffd561c8b52caa34a17c62137900c56a033" }
 ```
 
 ## Which mode to use
