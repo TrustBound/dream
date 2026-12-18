@@ -964,21 +964,21 @@ curl -i http://localhost:3002/users/3
 ```text
 HTTP/1.1 201 Created
 content-type: application/json; charset=utf-8
-content-length: 94
+content-length: (the length of a body with a time)
 date: (the time of the request)
 connection: keep-alive
 
 {"id":3,"name":"Grace","email":"grace@example.com","created_at":"(a time)"}
 HTTP/1.1 200 OK
 content-type: application/json; charset=utf-8
-content-length: 94
+content-length: (the length of a body with a time)
 date: (the time of the request)
 connection: keep-alive
 
 {"id":3,"name":"Grace","email":"grace@example.com","created_at":"(a time)"}
 ```
 
-`created_at` holds the real time of the insert. On this page it's replaced with `(a time)`, so the output stays the same on every run.
+`created_at` holds the real time of the insert. On this page it's replaced with `(a time)`, so the output stays the same on every run. The length of the body depends on that time, because a time leaves out the zeros at the end of its fraction, so `content-length` is replaced too.
 
 Now the failures. A user that doesn't exist, an id that isn't a number, and a body with no `email`:
 
