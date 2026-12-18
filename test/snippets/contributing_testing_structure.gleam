@@ -4,9 +4,9 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 
 pub fn tests() -> TestSuite {
-  describe("dream/http/error", [
-    group("to_status_code", [
-      it("returns 500 for InternalServerError", fn() {
+  describe("answering an error", [
+    group("choosing a status code", [
+      it("answers a server failure with 500", fn() {
         // Arrange
         let database_error = InternalServerError("Database connection failed")
 

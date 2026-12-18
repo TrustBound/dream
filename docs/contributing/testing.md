@@ -47,9 +47,9 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 
 pub fn tests() -> TestSuite {
-  describe("dream/http/error", [
-    group("to_status_code", [
-      it("returns 500 for InternalServerError", fn() {
+  describe("answering an error", [
+    group("choosing a status code", [
+      it("answers a server failure with 500", fn() {
         // Arrange
         let database_error = InternalServerError("Database connection failed")
 
@@ -126,7 +126,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(404)
       |> or_fail_with("Expected 404")
     }),
-    it("chains matchers", fn() {
+    it("checks a value inside a result", fn() {
       let request =
         test_request.create_request_with_params(Get, "/users/42", [
           #("id", "42"),
@@ -249,13 +249,13 @@ pub fn tests() -> TestSuite {
       // Runs after each test
       Ok(Nil)
     }),
-    it("returns 404 for NotFound", fn() {
+    it("answers a missing resource with 404", fn() {
       error.to_status_code(NotFound("User not found"))
       |> should()
       |> be_equal(404)
       |> or_fail_with("Expected 404")
     }),
-    it("returns 400 for BadRequest", fn() {
+    it("answers a bad request with 400", fn() {
       error.to_status_code(BadRequest("Invalid email format"))
       |> should()
       |> be_equal(400)
@@ -288,8 +288,8 @@ import gleam/int
 import gleam/io
 
 pub fn tests() -> TestSuite {
-  describe("router benchmarks", [
-    it("100 routes lookup", fn() {
+  describe("router speed", [
+    it("finds a route among 100 routes", fn() {
       let resource_router = build_router(100)
       let request = test_request.create_request(Get, "/resources/99")
       let elapsed = time_lookups(resource_router, request, 10_000)
@@ -389,6 +389,28 @@ One example, from the repository root:
 
 ## Test Standards
 
+### Try to Make the Code Fail
+
+No number of tests proves that code works. A test can only show that it fails. So be as hostile to your own code as you can. Assume that it has bugs, and write as many tests as you can think of to make it break.
+
+Before you write the tests, ask how this code can fail. Try each attack that applies:
+
+| Attack | Examples |
+| --- | --- |
+| Nothing | an empty text, an empty list, zero, a missing field |
+| The edges | the smallest and the largest allowed value, then one step past each |
+| The wrong thing | letters for a number, broken JSON, bytes that are not UTF-8 |
+| Too much | a very long text, a deep tree, a million rows |
+| The wrong order | close before open, the same call two times, two calls at the same time |
+| A broken world | the database is down, the answer is late, the answer stops halfway |
+| A hostile user | SQL in a name, `../` in a path, the id of another user |
+
+**A bug that you find is a success.** Keep its test. Run that test on the old code and see it fail, then fix the code and see it pass. Then attack the code near the bug, and look for the same mistake in other places.
+
+**A test that cannot fail attacks nothing.** Break the code on purpose, and make sure that a test notices.
+
+**Full coverage is the start, not the goal.** Coverage shows that a line ran. It does not show that anybody tried to break it.
+
 ### Requirements
 
 | Requirement | Unit Tests | Integration Tests |
@@ -400,14 +422,19 @@ One example, from the repository root:
 
 ### Naming Convention
 
-```text illustration
-<function_name>_<condition>_<expected_result>
-```
+A test name states the behavior, not how it is tested. This is the black-box rule for names.
 
-Examples:
-- `creates user with valid data`
-- `returns error for missing field`
-- `extracts param from path`
+**Why:** the name is then independent of the implementation. You can rewrite the code, or test the same behavior in a different way, and the name is still true. A name changes only when the behavior changes.
+
+**Check:** imagine that you rename the function, change the error type and test the behavior through a different call. If the name must change, it describes the implementation.
+
+| ❌ Describes the implementation | ✅ States the behavior |
+| --- | --- |
+| `create_user_with_empty_name_returns_error_test` | refuses a user with no name |
+| `get_header returns None` | reports a header that is not there |
+| `trim returns Ada for two spaces on each side` | ignores spaces around the name |
+
+Leave function names, constructors, error values and internal steps out of the names of `describe`, `group` and `it`. Be exact: `works` and `returns an error` do not say which behavior the test protects.
 
 ### One Assertion Per Test
 
@@ -416,15 +443,15 @@ Examples:
 ```gleam
 // ✅ Good - focused tests
 pub fn focused_tests() -> UnitNode {
-  group("find_route", [
-    it("returns route for exact path", fn() {
+  group("finding a route", [
+    it("finds the route of an exact path", fn() {
       let request = test_request.create_request(Get, "/users")
       find_route(create_user_router(), request)
       |> should()
       |> be_some()
       |> or_fail_with("Expected a route for /users")
     }),
-    it("extracts params from path", fn() {
+    it("reads the parameters of a path", fn() {
       let request = test_request.create_request(Get, "/users/42")
       find_route(create_user_router(), request)
       |> should()
@@ -438,7 +465,7 @@ pub fn focused_tests() -> UnitNode {
 
 // ❌ Bad - multiple assertions
 pub fn unfocused_test() -> UnitNode {
-  it("finds route and extracts params", fn() {
+  it("finds a route and reads its parameters", fn() {
     // Two things being tested
     let request = test_request.create_request(Get, "/users/42")
     let route_found =

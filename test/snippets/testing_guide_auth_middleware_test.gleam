@@ -15,8 +15,8 @@ fn success_handler(_request, _context, _services) {
 }
 
 pub fn tests() -> TestSuite {
-  describe("auth middleware", [
-    it("returns 401 without token", fn() {
+  describe("protecting a page", [
+    it("refuses a visitor who did not sign in", fn() {
       let request = test_request.create_request(Get, "/protected")
       let context = AppContext("test-id")
 
@@ -25,7 +25,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(401)
       |> or_fail_with("Should reject without token")
     }),
-    it("calls next with valid token", fn() {
+    it("lets a signed-in user through", fn() {
       let request =
         Request(..test_request.create_request(Get, "/protected"), headers: [
           Header("Authorization", "Bearer valid"),

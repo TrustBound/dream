@@ -92,6 +92,24 @@ pub fn controller(
 
 The signature shows that the controller reads `services`, and a test can pass in any database.
 
+**Captures are allowed when passed straight on.** A capture is a call with `_` in place of one argument, such as `discount_order(_, percent)`. It is allowed when you pass it straight to another function. It can hold no logic, and the reader sees every value that it uses.
+
+#### Good: the capture goes straight to `map` <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/design_principles_captures.gleam#L15-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn discount_orders(orders: List(Order), percent: Int) -> List(Order) {
+  map(orders, discount_order(_, percent))
+}
+```
+
+#### Bad: the capture is returned, so it hides the percent that it holds, like any closure <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/design_principles_captures.gleam#L19-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn create_discount(percent: Int) -> fn(Order) -> Order {
+  discount_order(_, percent)
+}
+```
+
 Future you will thank present you.
 
 ### 4. Type Safety First

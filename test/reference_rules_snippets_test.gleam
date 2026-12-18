@@ -26,6 +26,8 @@ import snippets/api_design_worker_person
 import snippets/api_design_worker_query
 import snippets/naming_property
 import snippets/naming_run
+import snippets/public_api/headers_closed
+import snippets/public_api/headers_open
 import snippets/public_api_range
 import snippets/public_api_vector
 
@@ -259,6 +261,27 @@ pub fn tests() -> TestSuite {
       |> should()
       |> be_equal(Ok(#([1.0, 2.0], 2)))
       |> or_fail_with("public_api_vector should give Ok(#([1.0, 2.0], 2))")
+    }),
+    it("both header parsers read each name and value", fn() {
+      // Arrange
+      let text = "Host: localhost:3000\nbroken line\nAccept: text/html"
+
+      // Act
+      let result = #(
+        headers_open.parse_headers(text),
+        headers_closed.parse_headers(text),
+      )
+
+      // Assert
+      result
+      |> should()
+      |> be_equal(
+        #([#("Host", " localhost:3000"), #("Accept", " text/html")], [
+          #("Host", " localhost:3000"),
+          #("Accept", " text/html"),
+        ]),
+      )
+      |> or_fail_with("both parsers skip the broken line")
     }),
     it("a range from today starts on that day", fn() {
       // Act

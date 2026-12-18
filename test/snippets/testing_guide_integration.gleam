@@ -7,7 +7,7 @@ import simplifile
 const test_directory = "tmp/testing_guide_integration"
 
 pub fn tests() -> TestSuite {
-  describe("file storage integration", [
+  describe("saving users", [
     before_each(fn() {
       // Delete files from earlier runs
       case simplifile.delete_all([test_directory]) {
@@ -15,7 +15,7 @@ pub fn tests() -> TestSuite {
         Error(_) -> Error("Could not delete test files")
       }
     }),
-    it("saves user to disk", fn() {
+    it("keeps a user after the request ends", fn() {
       // Uses the real file system
       save_user(test_directory, "alice", "Alice")
       |> should()

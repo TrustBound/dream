@@ -13,8 +13,8 @@ import gleam/int
 import gleam/io
 
 pub fn tests() -> TestSuite {
-  describe("router benchmarks", [
-    it("100 routes lookup", fn() {
+  describe("router speed", [
+    it("finds a route among 100 routes", fn() {
       let resource_router = build_router(100)
       let request = test_request.create_request(Get, "/resources/99")
       let elapsed = time_lookups(resource_router, request, 10_000)
