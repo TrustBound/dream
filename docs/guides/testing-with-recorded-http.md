@@ -332,22 +332,24 @@ pub fn have_answer(
 
 `send` and `body_text` are small helpers of the example, in [`test/app_request.gleam`](https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/app_request.gleam). `send` builds a `Request` and calls `dream.route_request`, as in [Test the whole app through its routes](https://hexdocs.pm/dream/3.0.0/guides/testing.html#step-9-test-the-whole-app-through-its-routes).
 
-The suite runs from the test `main`. The output checks compare the reports with the outputs on this page, so a record run leaves them out:
+The suite runs from the test `main`. The output checks compare the reports with the outputs on this page, so a record run leaves them out. Two output checks play back the same query recording, and a recording has one recorder at a time, so the output checks also run one at a time:
 
-### The test main <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/dream_example_recorded_tests_test.gleam#L8-L24"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The test main <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/dream_example_recorded_tests_test.gleam#L8-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn main() {
   runner.new([parcels_tests.tests()])
   |> runner.add_suites_with_config(one_at_a_time(), [lists_tests.tests()])
-  |> runner.add_suites(output_checks())
+  |> runner.add_suites_with_config(one_at_a_time(), output_checks())
   |> runner.results_reporters([bdd.new()])
   |> runner.exit_on_failure()
   |> runner.run()
 }
 
 /// The output checks compare the reports of a playback run with the
-/// outputs that the guides show, so a record run leaves them out.
+/// outputs that the guides show, so a record run leaves them out. Two of
+/// them play back the same recording, and a recording has one recorder at
+/// a time, so they run one at a time.
 fn output_checks() {
   case envoy.get("RECORDER_MODE") {
     Ok("record") -> []
