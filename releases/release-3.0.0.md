@@ -19,7 +19,7 @@ It is a major version because a request body now has one type, `RequestBody`, fo
 - **405 for a known path with another method (breaking)**: `DELETE /` on a router with only `GET /` gets `405 Method Not Allowed` with `Allow: GET`. A path that no route matches still gets `404`
 - **A body the server did not read is never read as a request**: after an answer to a request whose body it did not read, the server closes the connection, so a body that holds a second request is never answered
 - **Every validation error (breaking)**: `validate_json` returns a list with one `ValidationError` for each field that failed
-- **Requests finish when the app stops**: on `SIGTERM`, the server refuses new connections and lets running requests finish, for at most 30 seconds. `server.stop_gracefully(handle, within: 30_000)` does the same from code
+- **Requests finish when the app stops**: on `SIGTERM`, the server refuses new connections and lets running requests finish, for at most 30 seconds. `server.shutdown_gracefully(handle, within: 30_000)` does the same from code
 - **Route groups with `router.scope`**: `scope(path: "/members", with: require_member, routes: member_routes())` puts a group of routes under a prefix and an entry function. The entry function can change the context type, so a controller in the group can get, for example, a context with the signed-in user
 - **`Conflict` answers 409 (breaking)**: `Error` has `Conflict(String)` for a request that clashes with the current state, such as a taken email. A `case` over every `Error` needs a new branch
 - **`listen` returns a `Result` (breaking)**: a server that cannot start returns `Error`, and Dream's `src` has no `panic`. `dream.get_server` takes `RisksUnderstood`, and `response.convert` takes every body type
@@ -105,7 +105,7 @@ The large memory gain is mostly a macOS effect. Linux gets a smaller one, about 
 
 In Dream 2, a deploy cut off every running request: on `SIGTERM`, the Erlang VM closed the connections at once. Now a server that `listen` started drains first. It closes the listening socket and the idle keep-alive connections at once. Each running request gets its full response, with `connection: close`. Then the VM stops. The server waits at most 30 seconds, the time that Kubernetes waits after `SIGTERM`. Set a time below the grace period of your platform with `server.shutdown_timeout`. Docker waits 10 seconds.
 
-In code, `server.stop_gracefully(handle, within: 30_000)` drains the same way and returns when the server is down. `server.stop(handle)` still stops at once. See [Start, stop and troubleshoot the server](https://hexdocs.pm/dream/3.0.0/guides/operating.html#stopping-in-production).
+In code, `server.shutdown_gracefully(handle, within: 30_000)` drains the same way and returns when the server is down. `server.stop(handle)` still stops at once. See [Start, stop and troubleshoot the server](https://hexdocs.pm/dream/3.0.0/guides/operating.html#stopping-in-production).
 
 ### Dream's HTTP Server Packages
 

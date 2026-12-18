@@ -87,7 +87,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   routes with no prefix. Scoped routes give the same `404` and `405` answers as
   other routes and keep their streaming flag. A later route with the same
   method and path replaces an earlier one.
-- `server.stop_gracefully(handle, within: milliseconds)` stops a server and
+- `server.shutdown_gracefully(handle, within: milliseconds)` stops a server and
   lets its running requests finish first. The server refuses new
   connections and closes idle keep-alive connections at once. Each running
   request gets its full response with `connection: close`. When the time

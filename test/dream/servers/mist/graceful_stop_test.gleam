@@ -1,4 +1,4 @@
-//// Tests for `stop_gracefully`, the plain `stop`, and the drain
+//// Tests for `shutdown_gracefully`, the plain `stop`, and the drain
 //// on `SIGTERM`, against a real server on a free port.
 
 import dream/http.{type Request, type Response, ok, text_response}
@@ -6,7 +6,7 @@ import dream/http/request.{Get}
 import dream/router.{route}
 import dream/servers/mist/server.{
   type ServerHandle, bind, listen_with_handle, router, server, services,
-  shutdown_timeout, stop, stop_gracefully,
+  shutdown_gracefully, shutdown_timeout, stop,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -29,14 +29,14 @@ const timeout_ms = 3000
 
 pub fn tests() -> TestSuite {
   describe("server stop", [
-    stop_gracefully_tests(),
+    shutdown_gracefully_tests(),
     stop_tests(),
     sigterm_tests(),
   ])
 }
 
-fn stop_gracefully_tests() -> UnitNode {
-  group("stop_gracefully", [
+fn shutdown_gracefully_tests() -> UnitNode {
+  group("shutdown_gracefully", [
     it("lets a running request finish with connection: close", fn() {
       // Arrange
       let port = free_port()
@@ -46,7 +46,7 @@ fn stop_gracefully_tests() -> UnitNode {
       let _started = await_started(events)
 
       // Act
-      let stopped = stop_gracefully_in_background(handle, timeout_ms)
+      let stopped = shutdown_gracefully_in_background(handle, timeout_ms)
       let _released = on_drain(events, fn() { Nil })
       let described =
         process.receive(response, timeout_ms) |> result.map(describe_response)
@@ -67,7 +67,7 @@ fn stop_gracefully_tests() -> UnitNode {
       let _started = await_started(events)
 
       // Act
-      let stopped = stop_gracefully_in_background(handle, timeout_ms)
+      let stopped = shutdown_gracefully_in_background(handle, timeout_ms)
       let connected = on_drain(events, fn() { connect(port) })
       let _stopped = process.receive(stopped, timeout_ms)
 
@@ -87,7 +87,7 @@ fn stop_gracefully_tests() -> UnitNode {
       let _started = await_started(events)
 
       // Act
-      let stopped = stop_gracefully_in_background(handle, timeout_ms)
+      let stopped = shutdown_gracefully_in_background(handle, timeout_ms)
       let closed = on_drain(events, fn() { closed_within(idle, timeout_ms) })
       let _stopped = process.receive(stopped, timeout_ms)
 
@@ -107,7 +107,7 @@ fn stop_gracefully_tests() -> UnitNode {
 
       // Act
       let started = now_ms()
-      stop_gracefully(handle, within: 300)
+      shutdown_gracefully(handle, within: 300)
       let elapsed = now_ms() - started
 
       // Assert
@@ -125,7 +125,7 @@ fn stop_gracefully_tests() -> UnitNode {
 
       // Act
       let started = now_ms()
-      stop_gracefully(handle, within: timeout_ms)
+      shutdown_gracefully(handle, within: timeout_ms)
       let elapsed = now_ms() - started
 
       // Assert
@@ -141,13 +141,13 @@ fn stop_gracefully_tests() -> UnitNode {
       stop(handle)
 
       // Act
-      let result = stop_gracefully(handle, within: 300)
+      let result = shutdown_gracefully(handle, within: 300)
 
       // Assert
       result
       |> should()
       |> be_equal(Nil)
-      |> or_fail_with("stop_gracefully on a stopped server must return Nil")
+      |> or_fail_with("shutdown_gracefully on a stopped server must return Nil")
     }),
   ])
 }
@@ -347,13 +347,13 @@ fn request_in_background(port: Int, request: String) -> Subject(BitArray) {
   response
 }
 
-fn stop_gracefully_in_background(
+fn shutdown_gracefully_in_background(
   handle: ServerHandle,
   within: Int,
 ) -> Subject(Nil) {
   let stopped = process.new_subject()
   process.spawn_unlinked(fn() {
-    stop_gracefully(handle, within:)
+    shutdown_gracefully(handle, within:)
     process.send(stopped, Nil)
   })
   stopped

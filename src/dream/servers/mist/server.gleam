@@ -495,7 +495,7 @@ pub fn max_body_size(
 /// Set a time that is shorter than the grace period of your platform:
 /// Docker waits 10 seconds.
 ///
-/// `stop_gracefully()` takes its own time, and `stop()` does not wait.
+/// `shutdown_gracefully()` takes its own time, and `stop()` does not wait.
 ///
 /// ## Example
 ///
@@ -720,7 +720,7 @@ pub fn listen_with_handle(
 /// `normal`. The process that started the server keeps running. A request
 /// that is in progress when `stop` is called does not get a response: its
 /// connection closes. To let running requests finish, use
-/// `stop_gracefully()`.
+/// `shutdown_gracefully()`.
 ///
 /// `stop` is idempotent. If the server is already down, `stop` returns `Nil`
 /// and does not crash the caller.
@@ -755,35 +755,35 @@ pub fn listen_with_handle(
 ///
 /// Guide: [Start, stop and troubleshoot the server](https://hexdocs.pm/dream/3.0.0/guides/operating.html).
 pub fn stop(handle: ServerHandle) -> Nil {
-  stop_gracefully(handle, within: 0)
+  shutdown_gracefully(handle, within: 0)
 }
 
-/// Stop a server, and let its running requests finish first
+/// Shut a server down, and let its running requests finish first
 ///
 /// The server closes the listening socket at once, so a new connection is
 /// refused. It closes each idle keep-alive connection at once. Each running
 /// request gets its full response, with `connection: close`. When the
 /// running requests are done, or when `within` milliseconds end, the server
-/// closes the connections that remain and stops. `stop_gracefully` returns
+/// closes the connections that remain and stops. `shutdown_gracefully` returns
 /// when the server is down.
 ///
 /// After a response with `connection: close`, the server waits for the client
 /// to close the connection, at most 5 seconds. A client such as `curl` closes
 /// it at once.
 ///
-/// `stop_gracefully(handle, within: 0)` is the same as `stop(handle)`. Like
+/// `shutdown_gracefully(handle, within: 0)` is the same as `stop(handle)`. Like
 /// `stop`, it is idempotent.
 ///
 /// ## Example
 ///
-/// ### Stop a server gracefully <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_stop_gracefully.gleam#L3-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Shut down a server gracefully <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_shutdown_gracefully.gleam#L3-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream/http.{ok, text_response}
 /// import dream/http/request.{Get}
 /// import dream/router.{route}
 /// import dream/servers/mist/server.{
-///   listen_with_handle, router, server, stop_gracefully,
+///   listen_with_handle, router, server, shutdown_gracefully,
 /// }
 /// import gleam/otp/actor
 /// import gleam/result
@@ -795,11 +795,11 @@ pub fn stop(handle: ServerHandle) -> Nil {
 ///     |> listen_with_handle(port)
 ///
 ///   // Let running requests finish, but wait at most 30 seconds
-///   result.map(started, stop_gracefully(_, within: 30_000))
+///   result.map(started, shutdown_gracefully(_, within: 30_000))
 /// ```
 ///
 /// Guide: [Start, stop and troubleshoot the server](https://hexdocs.pm/dream/3.0.0/guides/operating.html).
-pub fn stop_gracefully(handle: ServerHandle, within timeout: Int) -> Nil {
+pub fn shutdown_gracefully(handle: ServerHandle, within timeout: Int) -> Nil {
   case handle {
     ServerHandle(process_pid) -> {
       mist.drain(process_pid, within: timeout)
