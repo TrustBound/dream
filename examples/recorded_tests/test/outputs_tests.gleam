@@ -59,8 +59,8 @@ pub fn tests() -> TestSuite {
   ])
 }
 
-/// The lists tests share one database, so they run one at a time, in
-/// order.
+/// The lists tests share one database, and the output checks share one
+/// recording, so each of these suites runs one test at a time, in order.
 pub fn one_at_a_time() -> ParallelConfig {
   ParallelConfig(max_concurrency: 1, default_timeout_ms: 10_000)
 }
