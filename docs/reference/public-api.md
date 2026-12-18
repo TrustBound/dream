@@ -18,14 +18,9 @@ Only the way we build things stays hidden.
 
 Users can build the type and read each part of it. When it makes sense, users can also turn it into text. Do not wait for someone to ask for the missing function.
 
-✅ **Good:** the user can build a `Vector`, read its numbers back and ask for its size.
+#### ✅ Good: the user can build a `Vector`, read its numbers back and ask for its size <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/public_api_vector.gleam#L10-L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_postgres/vector.{
-  type VectorError, list_to_vector, vector_dimensions, vector_to_list,
-}
-import gleam/result.{try}
-
 pub fn numbers_and_size(
   floats: List(Float),
 ) -> Result(#(List(Float), Int), VectorError) {
@@ -44,14 +39,9 @@ The wire format, process messages, caches and other parts of how the package wor
 
 When users build a value or match on it, the type is a plain public type with its constructors.
 
-✅ **Good:** users build and match on a range, so its constructors are public.
+#### ✅ Good: users build and match on a range, so its constructors are public <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/public_api_range.gleam#L10-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_postgres/range.{
-  type Range, EmptyRange, Exclusive, Inclusive, Range, Unbounded,
-}
-import gleam/int
-
 pub fn from_today(today: Int) -> Range(Int) {
   Range(lower: Inclusive(today), upper: Unbounded)
 }
@@ -76,11 +66,7 @@ Each public type, constructor, function and constant has a doc comment. Black-bo
 
 No public docs page shows a hidden type. When a page shows `@internal`, users see a name they cannot import or read about.
 
-❌ **Bad:** this is what HexDocs prints when a public function takes a hidden type.
-
-```gleam
-pub fn named_connection(name: process.Name(@internal PoolMessage(config.Settings)), …)
-```
+❌ **Bad:** when a public function takes a hidden type, HexDocs prints its signature as `pub fn named_connection(name: process.Name(@internal PoolMessage(config.Settings)), …)`.
 
 ### 6. A public type is declared in its public module
 
@@ -88,11 +74,9 @@ Declare each public type in the public module that users import. Do not make it 
 
 Gleam does not re-export a type. The compiler replaces an alias with the type it points to. So the docs print the hidden type, and on the alias line they print it with `@internal`.
 
-❌ **Bad:** `pool.gleam` makes the public name an alias of a hidden type.
+#### ❌ Bad: `pool.gleam` makes the public name an alias of a hidden type <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/public_api_alias_bad.gleam#L12-L13"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_postgres/driver/pool/pool_message
-
 pub type PoolName =
   process.Name(pool_message.PoolMessage(Settings))
 ```

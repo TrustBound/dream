@@ -137,12 +137,13 @@ pub fn build_cookie(builder: CookieBuilder) -> Cookie {
 
 **Use when:** Extracting one field from a single record/type instance, such as a path, a line, a state or a count. The noun is the thing the property belongs to; the property is what is read.
 
-**Examples:**
+##### Reading a property of an error <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_property.gleam#L11-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
 ```gleam
-pub fn constraint_name(error: Error(PostgresError)) -> Option(String)
-pub fn sql_state(error: Error(PostgresError)) -> Option(SqlState)
-pub fn migration_path(error: Error(MigrateError)) -> Option(String)
-pub fn line_number(error: Error(MigrateError)) -> Option(Int)
+  let constraint = constraint_name(error)
+  let state = sql_state(error)
+  let path = migration_path(migrate_error)
+  let line = line_number(migrate_error)
 ```
 
 **Do NOT use when:**
@@ -615,11 +616,12 @@ pub fn start_server(port: Int) {
 
 **Use when:** Executing work that is finished when the function returns, such as SQL, a transaction or a command line.
 
-**Examples:**
+##### Running SQL, a transaction and the command line <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_run.gleam#L11-L13"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
 ```gleam
-pub fn run_sql(sql: String, connection: Connection) -> Result(Nil, Error(PostgresError))
-pub fn run_transaction(plan: Transaction(Nil, cause, NoSteps), callback: fn(Connection) -> Result(value, Error(cause))) -> Result(value, Error(cause))
-pub fn run_command_line(settings: Settings, database: Database(connection)) -> Nil
+  let created = run_sql("CREATE TABLE notes (id int)", connection)
+  let saved = run_transaction(plan, save_note)
+  let Nil = run_command_line(settings, database)
 ```
 
 **Do NOT use when:** Starting something that keeps running after the call returns (use `start_{noun}` instead), or processing an HTTP request (use `handle_{noun}` instead).

@@ -20,16 +20,16 @@ The value a function acts on is its first argument.
 
 **Test:** can you write the call as `subject |> verb(..)` with no `_`?
 
-❌ **Bad:** the order is steered into second place.
+#### ❌ Bad: the order is steered into second place <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_subject_bad.gleam#L7"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-order |> save_order(connection, _)
+  order |> save_order(connection, _)
 ```
 
-✅ **Good:**
+#### ✅ Good: the order is the subject <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_subject_good.gleam#L7"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-order |> save_order(connection)
+  order |> save_order(connection)
 ```
 
 A pipe reads top to bottom, one step per line. A `_` in a pipe means the function's arguments are in the wrong order.
@@ -40,19 +40,21 @@ For a collection, such as a table or a cache, the collection is the subject. Gle
 
 Most calls need something long-lived to do their work: a database connection, an HTTP client, a running server. It is never the subject. It is the last plain argument, after the subject and before any labels.
 
-✅ **Good:** real, from dream_postgres. The query is the subject. The connection comes last.
+#### ✅ Good: real, from dream_postgres. The query is the subject. The connection comes last <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_worker_query.gleam#L12-L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-"SELECT id, email, name FROM users WHERE email = $1"
-|> query
-|> parameter(text, email)
-|> maybe_one(user_row(), connection)
+  "SELECT id, email, name FROM users WHERE email = $1"
+  |> query
+  |> parameter(text, email)
+  |> maybe_one(user_row(), connection)
 ```
 
 When a call is made on behalf of a person, the person is always the label `by:`.
 
+#### ✅ Good: the person is the label `by:` <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_worker_person.gleam#L7"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
 ```gleam
-invoice |> approve_invoice(billing, by: clerk)
+  invoice |> approve_invoice(billing, by: clerk)
 ```
 
 **Test:** across the package, is the order always subject, then what does the work, then labels? Is the person always `by:`?
@@ -61,29 +63,31 @@ invoice |> approve_invoice(billing, by: clerk)
 
 Facts that are always needed are arguments of the constructor. Facts that are optional or can repeat are pipe steps. One function ends the pipe and does the work.
 
-✅ **Good:** real, from dream_http_client.
+#### ✅ Good: real, from dream_http_client <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_pipe_http_client.gleam#L4-L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_http_client/client.{add_header, host, method, path, scheme, send}
 import gleam/http.{Get, Https}
 
-client.new
-|> method(Get)
-|> scheme(Https)
-|> host("api.example.com")
-|> path("/users/123")
-|> add_header("Authorization", "Bearer " <> token)
-|> send()
+pub fn load_user(token: String) {
+  client.new()
+  |> method(Get)
+  |> scheme(Https)
+  |> host("api.example.com")
+  |> path("/users/123")
+  |> add_header("Authorization", "Bearer " <> token)
+  |> send()
+}
 ```
 
-✅ **Good:** real, from dream_test.
+#### ✅ Good: real, from dream_test <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_pipe_matchers.gleam#L9-L13"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-"  hello  "
-|> string.trim()
-|> should
-|> be_equal("hello")
-|> or_fail_with("Should remove surrounding whitespace")
+  "  hello  "
+  |> string.trim()
+  |> should
+  |> be_equal("hello")
+  |> or_fail_with("Should remove surrounding whitespace")
 ```
 
 **Test:** is any optional fact passed as an argument where a pipe step would do?
@@ -96,16 +100,16 @@ No two arguments of one call carry the same fact.
 
 **Test:** can two arguments of this call disagree?
 
-❌ **Bad:** `admin` is a person, and a person already holds an organization. An admin of "globex" can pass "acme" here, so the function must decide which one to believe.
+#### ❌ Bad: two arguments carry the organization <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_fact_once_bad.gleam#L7"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-report |> save_report(connection, organization: "acme", by: admin)
+  report |> save_report(connection, organization: "acme", by: admin)
 ```
 
-✅ **Good:**
+#### ✅ Good: the person holds the organization <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_fact_once_good.gleam#L7"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-report |> save_report(connection, by: admin)
+  report |> save_report(connection, by: admin)
 ```
 
 This rule is about one call. Passing the same connection and the same person to three calls in a row is three statements, each complete on its own. It is not repetition.
@@ -116,18 +120,18 @@ Two values may become one when they belong together: a person's id with their or
 
 **Test:** does the joined value mix something short-lived with something long-lived?
 
-❌ **Bad:** the person is hidden inside a value that looks like a service.
+#### ❌ Bad: the person is hidden inside a value that looks like a service <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_join_bad.gleam#L7-L9"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-let billing_as_clerk = bind_person(billing, clerk)
+  let billing_as_clerk = bind_person(billing, clerk)
 
-approve_invoice(invoice, billing_as_clerk)
+  approve_invoice(invoice, billing_as_clerk)
 ```
 
-✅ **Good:**
+#### ✅ Good: the person is the label `by:` <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_worker_person.gleam#L7"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-invoice |> approve_invoice(billing, by: clerk)
+  invoice |> approve_invoice(billing, by: clerk)
 ```
 
 A joined value hides one thing inside the other, so the signature no longer shows what the function needs. Dream's web toolkit draws the same line between `context`, which is per request, and `services`, which are shared.
@@ -138,20 +142,24 @@ Related features share one interface.
 
 **Test:** write every case side by side. Do they read alike?
 
-❌ **Bad:** three labels for one idea, in two argument orders.
+#### ❌ Bad: three labels for one idea, in two argument orders <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_one_shape_bad.gleam#L12-L16"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-load_invoice(billing, invoice_id, as_person: clerk)
-approve_invoice(billing, invoice_id, by: clerk)
-create_invoice(request, started_by: clerk)
+  [
+    load_invoice(billing, invoice_id, as_person: clerk),
+    approve_invoice(billing, invoice_id, by: clerk),
+    create_invoice(request, started_by: clerk),
+  ]
 ```
 
-✅ **Good:**
+#### ✅ Good: one shape for every call <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_one_shape_good.gleam#L12-L16"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-load_invoice(invoice_id, billing, by: clerk)
-approve_invoice(invoice_id, billing, by: clerk)
-create_invoice(request, billing, by: clerk)
+  [
+    load_invoice(invoice_id, billing, by: clerk),
+    approve_invoice(invoice_id, billing, by: clerk),
+    create_invoice(request, billing, by: clerk),
+  ]
 ```
 
 A new feature that needs its own way of being called is a sign that it is a case of something the package already has.
@@ -174,18 +182,28 @@ Most calls need the subject, what does the work, sometimes the person.
 
 A required fact is an argument, so it cannot be left out. When a required fact is set by a pipe step, the unfinished value gets its own type.
 
-✅ **Good:** a reminder with no time is a `ReminderDraft`. `add_reminder` does not accept one.
+#### ✅ Good: a reminder with no time is a `ReminderDraft`. `add_reminder` does not accept one <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_draft_type.gleam#L4-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-pub fn reminder(name name: String, to topic: Topic(message)) -> ReminderDraft(message)
+pub fn reminder(
+  name name: String,
+  to topic: Topic(message),
+) -> ReminderDraft(message) {
+  ReminderDraft(name:, topic:)
+}
 
 pub fn daily_at(
   draft: ReminderDraft(message),
   hour hour: Int,
   minute minute: Int,
-) -> Reminder(message)
+) -> Reminder(message) {
+  Reminder(draft:, hour:, minute:)
+}
 
-pub fn add_reminder(config: Config, reminder: Reminder(message)) -> Config
+pub fn add_reminder(config: Config, reminder: Reminder(message)) -> Config {
+  Config(reminder_names: [reminder.draft.name, ..config.reminder_names])
+}
+
 ```
 
 ### 9. Pass values, never names as text
@@ -194,18 +212,23 @@ A thing is named once, in its own constructor. Everywhere else it is passed as a
 
 **Test:** is anything identified by a string that a typo could break?
 
-❌ **Bad:**
+#### ❌ Bad: the topic is a name as text <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_values_bad.gleam#L7"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-subscribe(to: "order_paid", handler: send_receipt)
+  subscribe(to: "order_paid", handler: send_receipt)
 ```
 
-✅ **Good:** the value carries its type, so a handler for the wrong kind of message does not compile.
+#### ✅ Good: the value carries its type, so a handler for the wrong kind of message does not compile <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_values_good.gleam#L5-L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-pub fn order_paid() -> Topic(OrderPaid)
+pub fn order_paid() -> Topic(OrderPaid) {
+  Topic(name: "order_paid")
+}
 
-subscribe(to: order_paid(), handler: send_receipt)
+pub fn subscribe_receipts() -> Nil {
+  subscribe(to: order_paid(), handler: send_receipt)
+}
+
 ```
 
 ### 10. A value gets its shape before its name
@@ -220,7 +243,7 @@ A value with no definition gets a vague name, because nobody yet knows what it i
 
 When an answer has a small number of outcomes, return a type with one case per outcome.
 
-✅ **Good:**
+#### ✅ Good: one case for each outcome <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_outcomes.gleam#L3-L10"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Access {
@@ -277,14 +300,23 @@ Comparing, sorting or adding times in mixed zones is where the mistakes happen. 
 
 A Dream package does not keep its own copy of what the app already knows. When it needs that data, it asks through a named function the app supplies.
 
-✅ **Good:**
+#### ✅ Good: the package asks the app through a named function <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_app_data.gleam#L6-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-pub fn load_organizations(connection: Connection) -> Result(List(String), Error(ShopError)) {
+pub fn load_organizations(
+  connection: Connection,
+) -> Result(List(String), Error(ShopError)) {
   load_active_organization_ids(connection)
 }
 
-reminder(name: "digest", to: digest_due(), for: every_organization(load_organizations))
+pub fn digest_reminder(connection: Connection) -> Reminder {
+  reminder(
+    name: "digest",
+    to: digest_due(),
+    for: every_organization(load_organizations, connection),
+  )
+}
+
 ```
 
 **Test:** does the package store something that can go stale when the app's own data changes?
