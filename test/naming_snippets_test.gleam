@@ -1046,6 +1046,31 @@ fn search_tests() -> UnitNode {
       |> be_equal(#(Ok(bob), [bob]))
       |> or_fail_with("the search should give Bob both times")
     }),
+    it("gives each import of a file, or the one import of a module", fn() {
+      // Arrange
+      let lines = [
+        "import gleam/list",
+        "import gleam/string.{trim}",
+        "pub fn main() {",
+      ]
+
+      // Act
+      let found = #(
+        naming_search.find_imports(lines),
+        naming_search.find_import(lines, "gleam/string"),
+        naming_search.find_import(lines, "gleam/int"),
+      )
+
+      // Assert
+      found
+      |> should()
+      |> be_equal(#(
+        ["import gleam/list", "import gleam/string.{trim}"],
+        Ok("import gleam/string.{trim}"),
+        Error(Nil),
+      ))
+      |> or_fail_with("the plural gives a list, the singular one match")
+    }),
     it("counts only the active users", fn() {
       // Arrange
       let users = [ada, bob, ada]

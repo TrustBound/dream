@@ -4,7 +4,7 @@
 
 import gleam/list.{count, filter, find}
 import gleam/order.{type Order}
-import gleam/string.{compare}
+import gleam/string.{compare, starts_with}
 
 pub type User {
   User(id: Int, name: String, email: String, active: Bool)
@@ -39,4 +39,20 @@ fn is_active(user: User) -> Bool {
 
 fn is_inactive(user: User) -> Bool {
   !user.active
+}
+
+pub fn find_imports(lines: List(String)) -> List(String) {
+  filter(lines, is_import)
+}
+
+pub fn find_import(lines: List(String), module: String) -> Result(String, Nil) {
+  find(lines, is_import_of(_, module))
+}
+
+fn is_import(line: String) -> Bool {
+  starts_with(line, "import ")
+}
+
+fn is_import_of(line: String, module: String) -> Bool {
+  line == "import " <> module || starts_with(line, "import " <> module <> ".")
 }

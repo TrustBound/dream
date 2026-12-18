@@ -171,7 +171,22 @@ pub fn walk_folder(folder: Folder) -> List(String) {
 #### `find_{noun}`
 **Purpose:** Searches a value and gives what matches: one part, or each part that matches.
 
-**Use when:** The function tests the parts of a value and can find nothing. The return type says how many it gives: a `Result` for one, a list for each match. When it gives a list, the noun is plural.
+**Use when:** The function tests the parts of a value and can find nothing. The return type says how many it gives: a `Result` for one, a list for each match.
+
+**The noun shows how many.** `find_` says nothing about how many items come back. When a `find_` function gives more than one item, its noun is plural, where the word has a plural: `find_imports` gives a list, `find_import` gives one. The return type is the proof for the compiler. The plural is for the reader of the call.
+
+##### A plural noun for a list, a singular noun for one item <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_search.gleam#L44-L50"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn find_imports(lines: List(String)) -> List(String) {
+  filter(lines, is_import)
+}
+
+pub fn find_import(lines: List(String), module: String) -> Result(String, Nil) {
+  find(lines, is_import_of(_, module))
+}
+```
+
 
 ##### Finding a user by email, and each inactive user <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_search.gleam#L13-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
