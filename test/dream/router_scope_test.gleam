@@ -20,7 +20,7 @@ import dream_test/unit.{type UnitNode, describe, group, it}
 import fixtures/handler.{test_handler}
 import fixtures/request as test_request
 import gleam/int
-import gleam/option.{type Option}
+import gleam/option.{type Option, Some}
 import matchers/extract_route_params.{extract_route_params}
 import matchers/extract_streaming_flag.{extract_streaming_flag}
 
@@ -50,6 +50,7 @@ pub fn tests() -> TestSuite {
     streaming_tests(),
     no_match_tests(),
     replacement_tests(),
+    hostile_tests(),
   ])
 }
 
@@ -483,6 +484,49 @@ fn replacement_tests() -> UnitNode {
 // ============================================================================
 
 /// A router with one GET route of `path` under `prefix`, and no context change
+fn hostile_tests() -> UnitNode {
+  group("a scope in a scope with hard routes", [
+    it("keeps each route of the inner router at its full path", fn() {
+      // Arrange
+      let inner_routes =
+        router()
+        |> route(Get, "/items/:id", answer_with("first get"), [])
+        |> route(Post, "/items/:id", answer_with("post"), [])
+        |> route(Get, "/items/:id", answer_with("second get"), [])
+        |> route(Get, "/files/**path", answer_with("files"), [])
+      let middle_routes =
+        router()
+        |> scope(path: "/v1", with: pass_through, routes: inner_routes)
+      let app_router =
+        router()
+        |> scope(path: "/api", with: pass_through, routes: middle_routes)
+
+      // Act
+      let answers = #(
+        send(app_router, Get, "/api/v1/items/7"),
+        send(app_router, Post, "/api/v1/items/7"),
+        send(app_router, Get, "/api/v1/files/a/b/c.txt"),
+        allow_of(app_router, Delete, "/api/v1/items/7"),
+        send(app_router, Get, "/v1/items/7"),
+      )
+
+      // Assert
+      answers
+      |> should()
+      |> be_equal(#(
+        #(200, Text("second get")),
+        #(200, Text("post")),
+        #(200, Text("files")),
+        #(405, Some("GET, POST")),
+        #(404, Text("Route not found")),
+      ))
+      |> or_fail_with(
+        "the later GET, the POST and the wildcard keep their full paths",
+      )
+    }),
+  ])
+}
+
 fn same_type_scope(
   prefix: String,
   path: String,

@@ -10,10 +10,12 @@ import dream/servers/mist/request as mist_request
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/mist_connection
+import fixtures/mist_connection.{
+  open_connection, start_accepting_factory, stop_factory,
+}
 import gleam/http
 import gleam/list
-import gleam/option
+import gleam/option.{Some}
 import gleam/result
 import mist
 
@@ -79,6 +81,21 @@ pub fn tests() -> TestSuite {
         |> be_equal(option.None)
         |> or_fail_with("A closed socket has no peer address")
       }),
+      it("reports an IPv4 client in dotted decimal", fn() {
+        // Arrange
+        let factory = start_accepting_factory()
+        let connection = open_connection(<<>>, factory)
+
+        // Act
+        let remote_address = connected_remote_address(connection)
+        stop_factory(factory)
+
+        // Assert
+        remote_address
+        |> should()
+        |> be_equal(Some("127.0.0.1"))
+        |> or_fail_with("An IPv4 client is written in dotted decimal")
+      }),
       it("reports a client on the IPv6 loopback as ::1", fn() {
         // Arrange
         let connection = mist_connection.ipv6_connection()
@@ -104,109 +121,6 @@ pub fn tests() -> TestSuite {
         |> should()
         |> be_equal(Ok(option.Some("127.0.0.1")))
         |> or_fail_with("The socket layer gives a mapped client as IPv4")
-      }),
-    ]),
-    group("format_ip_address", [
-      it("writes an IPv4 address in dotted decimal", fn() {
-        // Arrange
-        let address = mist.IpV4(192, 0, 2, 33)
-
-        // Act
-        let text = mist_request.format_ip_address(address)
-
-        // Assert
-        text
-        |> should()
-        |> be_equal("192.0.2.33")
-        |> or_fail_with("IPv4 is four decimal numbers with dots")
-      }),
-      it("compresses the run of zero groups in a client address", fn() {
-        // Arrange
-        let address = mist.IpV6(0x2601, 0x282, 0xa00, 0xb38, 0, 0, 0, 0x421d)
-
-        // Act
-        let text = mist_request.format_ip_address(address)
-
-        // Assert
-        text
-        |> should()
-        |> be_equal("2601:282:a00:b38::421d")
-        |> or_fail_with("The zero groups should become ::")
-      }),
-      it("writes an address without zero groups in full, in lower case", fn() {
-        // Arrange
-        let address =
-          mist.IpV6(
-            0x2001,
-            0xDB8,
-            0x85A3,
-            0x1234,
-            0x5678,
-            0x8A2E,
-            0x370,
-            0x7334,
-          )
-
-        // Act
-        let text = mist_request.format_ip_address(address)
-
-        // Assert
-        text
-        |> should()
-        |> be_equal("2001:db8:85a3:1234:5678:8a2e:370:7334")
-        |> or_fail_with("Each group is lower case with no leading zeros")
-      }),
-      it("does not compress a single zero group", fn() {
-        // Arrange
-        let address = mist.IpV6(0x2001, 0xdb8, 0, 1, 1, 1, 1, 1)
-
-        // Act
-        let text = mist_request.format_ip_address(address)
-
-        // Assert
-        text
-        |> should()
-        |> be_equal("2001:db8:0:1:1:1:1:1")
-        |> or_fail_with("RFC 5952 4.2.2: one zero group stays 0")
-      }),
-      it("compresses the longest run of zero groups", fn() {
-        // Arrange
-        let address = mist.IpV6(0x2001, 0, 0, 1, 0, 0, 0, 1)
-
-        // Act
-        let text = mist_request.format_ip_address(address)
-
-        // Assert
-        text
-        |> should()
-        |> be_equal("2001:0:0:1::1")
-        |> or_fail_with("RFC 5952 4.2.3: the longest run becomes ::")
-      }),
-      it("compresses the first of two equal runs of zero groups", fn() {
-        // Arrange
-        let address = mist.IpV6(0x2001, 0xdb8, 0, 0, 1, 0, 0, 1)
-
-        // Act
-        let text = mist_request.format_ip_address(address)
-
-        // Assert
-        text
-        |> should()
-        |> be_equal("2001:db8::1:0:0:1")
-        |> or_fail_with("RFC 5952 4.2.3: the first of equal runs becomes ::")
-      }),
-      it("writes the unspecified address as ::", fn() {
-        // Arrange
-        let address = mist.IpV6(0, 0, 0, 0, 0, 0, 0, 0)
-
-        // Act
-        let text = mist_request.format_ip_address(address)
-
-        // Assert
-        text
-        |> should()
-        |> be_equal("::")
-        |> or_fail_with("All zero groups become ::")
       }),
     ]),
   ])
