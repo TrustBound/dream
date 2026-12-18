@@ -888,7 +888,7 @@ pub fn create_router() -> Router(Context, EmptyServices) {
 Other additions:
 
 - **`Conflict` and 409.** Return `Conflict(message)` when a request clashes with the current state of a resource. [Step 11](#step-11-answer-the-conflict-error) shows it.
-- **`server.stop_gracefully`.** It stops a server and lets running requests finish, for at most the time that you give. On `SIGTERM`, a server that `listen` started does the same. [Start, stop and troubleshoot the server](https://hexdocs.pm/dream/3.0.0/guides/operating.html#step-4-start-and-stop-a-server-from-code) shows it.
+- **`server.shutdown_gracefully`.** It stops a server and lets running requests finish, for at most the time that you give. On `SIGTERM`, a server that `listen` started does the same. [Start, stop and troubleshoot the server](https://hexdocs.pm/dream/3.0.0/guides/operating.html#step-4-start-and-stop-a-server-from-code) shows it.
 - **HTTPS and HTTP/2.** `server.tls` serves HTTPS, and clients get HTTP/2. [Serve HTTPS and HTTP/2](https://hexdocs.pm/dream/3.0.0/guides/http2.html) shows the setup.
 - **`require_json` and `body_as_string`.** They read a request body in one step. [Read request data safely](https://hexdocs.pm/dream/3.0.0/guides/request-data.html) shows them.
 - **New guides.** The guides now cover routing, configuration, calls to other APIs, caches and rate limits, background work, search, and tests with recorded HTTP calls, recorded queries and a fake API. [Guides](https://hexdocs.pm/dream/3.0.0/guides/index.html) lists them all.

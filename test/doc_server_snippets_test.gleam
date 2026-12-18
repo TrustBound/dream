@@ -49,6 +49,7 @@ import snippets/doc_server_request_id
 import snippets/doc_server_response_convert
 import snippets/doc_server_router
 import snippets/doc_server_services
+import snippets/doc_server_shutdown_gracefully
 import snippets/doc_server_shutdown_timeout
 import snippets/doc_server_sse_events
 import snippets/doc_server_sse_selector
@@ -57,7 +58,6 @@ import snippets/doc_server_sse_stop
 import snippets/doc_server_sse_ticker
 import snippets/doc_server_sse_upgrade
 import snippets/doc_server_stop
-import snippets/doc_server_stop_gracefully
 import snippets/doc_server_websocket_chat
 import snippets/doc_server_websocket_selector
 import snippets/doc_server_websocket_send
@@ -316,12 +316,12 @@ fn server_module_tests() -> UnitNode {
       |> be_equal(Ok(Nil))
       |> or_fail_with("test_server should return Ok(Nil)")
     }),
-    it("stop_gracefully example starts and stops a server", fn() {
+    it("shutdown_gracefully example starts and stops a server", fn() {
       // Arrange
       let port = free_port()
 
       // Act
-      let result = doc_server_stop_gracefully.serve_then_stop(port)
+      let result = doc_server_shutdown_gracefully.serve_then_stop(port)
 
       // Assert
       result

@@ -193,16 +193,16 @@ pub fn test_server(port: Int) -> Result(String, String) {
 }
 ```
 
-`stop` doesn't wait for running requests: a request that runs when you call it gets no response. To let running requests finish, call `stop_gracefully` with the longest time to wait, in milliseconds:
+`stop` doesn't wait for running requests: a request that runs when you call it gets no response. To let running requests finish, call `shutdown_gracefully` with the longest time to wait, in milliseconds:
 
-### Stop a server gracefully <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_stop_gracefully.gleam#L3-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Shut down a server gracefully <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_shutdown_gracefully.gleam#L3-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/http.{ok, text_response}
 import dream/http/request.{Get}
 import dream/router.{route}
 import dream/servers/mist/server.{
-  listen_with_handle, router, server, stop_gracefully,
+  listen_with_handle, router, server, shutdown_gracefully,
 }
 import gleam/otp/actor
 import gleam/result
@@ -214,10 +214,10 @@ pub fn serve_then_stop(port: Int) -> Result(Nil, actor.StartError) {
     |> listen_with_handle(port)
 
   // Let running requests finish, but wait at most 30 seconds
-  result.map(started, stop_gracefully(_, within: 30_000))
+  result.map(started, shutdown_gracefully(_, within: 30_000))
 ```
 
-`stop_gracefully` closes the listening socket at once, so a new connection is refused. It closes each idle keep-alive connection at once. Each running request gets its full response, with `connection: close`. When the requests are done, or when the time ends, it closes the connections that remain and returns. The tests of `stop_gracefully` check each of these steps with a real server.
+`shutdown_gracefully` closes the listening socket at once, so a new connection is refused. It closes each idle keep-alive connection at once. Each running request gets its full response, with `connection: close`. When the requests are done, or when the time ends, it closes the connections that remain and returns. The tests of `shutdown_gracefully` check each of these steps with a real server.
 
 ## Stopping in production
 
@@ -225,7 +225,7 @@ In production, start the app with the `entrypoint.sh` of `gleam export erlang-sh
 
 When the platform stops a copy of your app, it sends `SIGTERM`, and the Erlang VM shuts down: `entrypoint.sh` replaces itself with the VM, so the VM is the process that gets the signal. In the Docker test of the `deployment` example, `docker compose stop` takes about 0.2 seconds, and the app's exit status is `0`. Don't start the app with `gleam run` in production: `gleam run` doesn't pass `SIGTERM` on to the VM, so the platform waits for its grace period, 10 seconds in Docker, and then kills the app.
 
-On `SIGTERM`, a server that `listen` started drains before the VM stops, as `stop_gracefully` does. Each running request gets its full response, with `connection: close`. Then the VM logs `SIGTERM received - shutting down` and stops. The server waits at most 30 seconds, the time that Kubernetes waits after `SIGTERM` before it kills the app. Set a time that is shorter than the grace period of your platform with `shutdown_timeout`. Docker waits 10 seconds:
+On `SIGTERM`, a server that `listen` started drains before the VM stops, as `shutdown_gracefully` does. Each running request gets its full response, with `connection: close`. Then the VM logs `SIGTERM received - shutting down` and stops. The server waits at most 30 seconds, the time that Kubernetes waits after `SIGTERM` before it kills the app. Set a time that is shorter than the grace period of your platform with `shutdown_timeout`. Docker waits 10 seconds:
 
 ### Wait at most 8 seconds on SIGTERM <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_shutdown_timeout.gleam#L3-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
