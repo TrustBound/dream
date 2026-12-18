@@ -5,9 +5,11 @@ on:
     branches:
       - main
       - develop
+      - "release/**"
   push:
     branches:
       - main
+      - "release/**"
 
 env:
   # A read-only Hex key. With it, dependency lookups do not hit the limit for requests with no key.
