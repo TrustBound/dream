@@ -830,7 +830,7 @@ import dream/http.{
   type Request, type Response, bad_request, created, internal_server_error,
   json_response,
 }
-import dream/http/request.{body_as_string}
+import dream/http/request.{get_body_as_string}
 import gleam/bit_array
 import gleam/json
 import gleam/list
@@ -873,7 +873,7 @@ fn success_json(filename: String) -> String {
 
 The upload directory comes from your `Services`. Dream has no multipart
 parser, so `parse_multipart` and `generate_filename` are small helpers in the
-snippet file. `parse_multipart` reads the body with `body_as_string`, so
+snippet file. `parse_multipart` reads the body with `get_body_as_string`, so
 these examples only handle files whose content is valid UTF-8. A binary file
 arrives as `Bytes`, and `parse_multipart` gives `Error(Nil)` for it.
 

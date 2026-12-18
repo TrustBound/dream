@@ -1,7 +1,7 @@
 //// Concepts: validation and response building stay separate
 
 import dream/http.{type Request, type Response, json_response, validate_json}
-import dream/http/request.{body_as_string}
+import dream/http/request.{get_body_as_string}
 import dream/http/status
 import dream/http/validation.{type ValidationError}
 import gleam/dynamic/decode.{type Decoder}
@@ -22,7 +22,7 @@ pub fn create_note(
   _context: context,
   services: Services,
 ) -> Response {
-  case body_as_string(request) {
+  case get_body_as_string(request) {
     Ok(body) -> create_from_body(services, body)
     Error(Nil) ->
       json_response(

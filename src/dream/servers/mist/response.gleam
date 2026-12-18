@@ -9,7 +9,7 @@
 //// Most applications won't need to use this directly.
 
 import dream/http/cookie.{type Cookie, Cookie, Lax, None, Strict}
-import dream/http/header.{type Header, header_name, header_value}
+import dream/http/header.{type Header, get_header_name, get_header_value}
 import dream/http/response.{type Response, Bytes as DreamBytes, Stream, Text}
 import gleam/bytes_tree
 import gleam/erlang/process
@@ -156,7 +156,7 @@ fn start_draining(
 const chunk_actor_start_timeout_ms = 1000
 
 fn convert_header_to_tuple(header: Header) -> #(String, String) {
-  #(string.lowercase(header_name(header)), header_value(header))
+  #(string.lowercase(get_header_name(header)), get_header_value(header))
 }
 
 fn add_cookie_header(

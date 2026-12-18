@@ -1,7 +1,7 @@
 //// Doc comment example: dream/servers/mist/max_body_size
 
 import dream/http.{bad_request, ok, text_response}
-import dream/http/request.{type Request, Post, body_as_string}
+import dream/http/request.{type Request, Post, get_body_as_string}
 import dream/router.{route}
 import dream/servers/mist/server.{
   listen, max_body_size, router, server, services,
@@ -31,7 +31,7 @@ pub fn my_router() {
 }
 
 fn upload(request: Request, _context, services: Services) {
-  case body_as_string(request) {
+  case get_body_as_string(request) {
     Ok(body) -> text_response(ok, services.greeting <> " " <> body)
     Error(Nil) -> text_response(bad_request, "Request body is not text")
   }

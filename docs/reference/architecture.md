@@ -453,7 +453,10 @@ pub fn show_task(
   case task_result {
     Ok(task) -> respond_with_task(request, task)
     Error(http_error) ->
-      text_response(error.to_status_code(http_error), error.message(http_error))
+      text_response(
+        error.to_status_code(http_error),
+        error.get_error_message(http_error),
+      )
   }
 }
 
@@ -508,7 +511,7 @@ This coordination belongs in an Operation, not a Controller. See [Move a workflo
 - Keep them thin—coordinate, don't calculate
 - Use `require_*` functions for parameter validation
 - Use flat `use` chains instead of nested `case` statements
-- Map errors to responses in one place, for example with `error.to_status_code` and `error.message` from `dream/http/error`
+- Map errors to responses in one place, for example with `error.to_status_code` and `error.get_error_message` from `dream/http/error`
 
 **Models:**
 - Return domain types, not SQL row types

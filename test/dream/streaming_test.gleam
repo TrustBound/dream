@@ -5,7 +5,7 @@
 
 import dream/context
 import dream/dream
-import dream/http/request.{type Request, Post, Request, body_as_string}
+import dream/http/request.{type Request, Post, Request, get_body_as_string}
 import dream/http/response.{type Response, Response, Text}
 import dream/router.{
   type EmptyServices, EmptyServices, Middleware, build_controller_chain, route,
@@ -37,14 +37,14 @@ pub fn tests() -> TestSuite {
 }
 
 fn body_as_string_tests() -> UnitNode {
-  group("body_as_string", [
+  group("get_body_as_string", [
     it("returns empty string for empty stream", fn() {
       // Arrange
       let stream = yielder.empty()
       let request = test_request.create_streaming_request(Post, "/test", stream)
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
@@ -59,7 +59,7 @@ fn body_as_string_tests() -> UnitNode {
       let request = test_request.create_streaming_request(Post, "/test", stream)
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
@@ -77,7 +77,7 @@ fn body_as_string_tests() -> UnitNode {
       let request = test_request.create_streaming_request(Post, "/test", stream)
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
@@ -99,7 +99,7 @@ fn body_as_string_tests() -> UnitNode {
       let request = test_request.create_streaming_request(Post, "/test", stream)
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
@@ -113,7 +113,7 @@ fn body_as_string_tests() -> UnitNode {
       let request = test_request.create_request_with_body(Post, "/test", "")
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
@@ -156,7 +156,7 @@ fn middleware_streaming_tests() -> UnitNode {
         services,
         next,
       ) {
-        case body_as_string(inner_request) {
+        case get_body_as_string(inner_request) {
           Ok(body) -> {
             let new_request = Request(..inner_request, body: request.Text(body))
             next(new_request, app_context, services)
@@ -194,7 +194,7 @@ fn middleware_streaming_tests() -> UnitNode {
         services,
         next,
       ) {
-        case body_as_string(inner_request) {
+        case get_body_as_string(inner_request) {
           Ok(body) -> {
             let new_request = Request(..inner_request, body: request.Text(body))
             next(new_request, app_context, services)
@@ -235,7 +235,7 @@ fn stream_error_tests() -> UnitNode {
       let request = test_request.create_streaming_request(Post, "/test", stream)
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
@@ -249,7 +249,7 @@ fn stream_error_tests() -> UnitNode {
       let request = test_request.create_streaming_request(Post, "/test", stream)
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result

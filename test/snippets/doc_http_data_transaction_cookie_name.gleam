@@ -1,9 +1,9 @@
-//// Example for the doc of `transaction.cookie_name`.
+//// Example for the doc of `transaction.get_cookie_name`.
 
-import dream/http/transaction.{cookie_name, simple_cookie}
+import dream/http/transaction.{get_cookie_name, simple_cookie}
 
 pub fn theme_cookie_name() -> String {
   let cookie = simple_cookie("theme", "dark")
   // "theme"
-  cookie_name(cookie)
+  get_cookie_name(cookie)
 }

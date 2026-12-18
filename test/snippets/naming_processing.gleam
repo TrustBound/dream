@@ -6,7 +6,9 @@
 
 import dream/dream
 import dream/http.{type Request, type Response}
-import dream/http/error.{type Error, Unauthorized, message, to_status_code}
+import dream/http/error.{
+  type Error, Unauthorized, get_error_message, to_status_code,
+}
 import dream/http/request.{type Method, Get}
 import dream/router
 import gleam/list
@@ -21,7 +23,7 @@ pub fn handle_request(request: Request) -> Response {
 }
 
 pub fn handle_error(error: Error) -> Response {
-  http.text_response(to_status_code(error), message(error))
+  http.text_response(to_status_code(error), get_error_message(error))
 }
 
 pub fn handle_authentication(request: Request) -> Result(Request, Error) {

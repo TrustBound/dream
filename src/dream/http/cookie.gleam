@@ -25,7 +25,7 @@
 ////
 //// pub fn session_status(request: Request) -> String {
 ////   // Get cookie from request
-////   case cookie.get_cookie_value(request.cookies, "session_id") {
+////   case cookie.get_cookie_value_by_name(request.cookies, "session_id") {
 ////     Some(id) -> "Session " <> id
 ////     None -> "No session cookie"
 ////   }
@@ -151,10 +151,10 @@ pub type Cookie {
 /// pub fn session_cookie_name() -> String {
 ///   let session_cookie = cookie.simple_cookie("session_id", "abc123")
 ///   // Returns "session_id"
-///   cookie.cookie_name(session_cookie)
+///   cookie.get_cookie_name(session_cookie)
 /// }
 /// ```
-pub fn cookie_name(cookie: Cookie) -> String {
+pub fn get_cookie_name(cookie: Cookie) -> String {
   let Cookie(name, _, _, _, _, _, _, _, _) = cookie
   name
 }
@@ -173,10 +173,10 @@ pub fn cookie_name(cookie: Cookie) -> String {
 /// pub fn session_cookie_value() -> String {
 ///   let session_cookie = cookie.simple_cookie("session_id", "abc123")
 ///   // Returns "abc123"
-///   cookie.cookie_value(session_cookie)
+///   cookie.get_cookie_value(session_cookie)
 /// }
 /// ```
-pub fn cookie_value(cookie: Cookie) -> String {
+pub fn get_cookie_value(cookie: Cookie) -> String {
   let Cookie(_, value, _, _, _, _, _, _, _) = cookie
   value
 }
@@ -298,7 +298,7 @@ pub fn secure_cookie(name: String, value: String) -> Cookie {
 /// pub fn session_value(cookies: List(Cookie)) -> String {
 ///   case cookie.get_cookie(cookies, "session_id") {
 ///     // "abc123"
-///     Some(session_cookie) -> cookie.cookie_value(session_cookie)
+///     Some(session_cookie) -> cookie.get_cookie_value(session_cookie)
 ///     None -> "no session"
 ///   }
 /// }
@@ -323,7 +323,7 @@ fn find_cookie(
   case cookies {
     [] -> option.None
     [cookie, ..rest] -> {
-      let cookie_normalized = string.lowercase(cookie_name(cookie))
+      let cookie_normalized = string.lowercase(get_cookie_name(cookie))
       let matches = cookie_normalized == normalized_name
       case matches {
         True -> option.Some(cookie)
@@ -353,18 +353,18 @@ fn find_cookie(
 ///   ]
 ///
 ///   // Some("dark")
-///   let theme = cookie.get_cookie_value(cookies, "theme")
+///   let theme = cookie.get_cookie_value_by_name(cookies, "theme")
 ///   // None
-///   let missing = cookie.get_cookie_value(cookies, "missing")
+///   let missing = cookie.get_cookie_value_by_name(cookies, "missing")
 ///   #(theme, missing)
 /// }
 /// ```
-pub fn get_cookie_value(
+pub fn get_cookie_value_by_name(
   cookies: List(Cookie),
   name: String,
 ) -> option.Option(String) {
   case get_cookie(cookies, name) {
-    option.Some(cookie) -> option.Some(cookie_value(cookie))
+    option.Some(cookie) -> option.Some(get_cookie_value(cookie))
     option.None -> option.None
   }
 }
@@ -401,7 +401,7 @@ pub fn get_cookie_value(
 /// }
 /// ```
 pub fn set_cookie(cookies: List(Cookie), cookie: Cookie) -> List(Cookie) {
-  let normalized_name = string.lowercase(cookie_name(cookie))
+  let normalized_name = string.lowercase(get_cookie_name(cookie))
   let filtered = filter_matching_cookies(cookies, normalized_name)
   [cookie, ..filtered]
 }
@@ -421,7 +421,7 @@ fn filter_cookies_recursive(
   case cookies {
     [] -> list.reverse(kept_cookies)
     [cookie, ..rest] -> {
-      let cookie_normalized = string.lowercase(cookie_name(cookie))
+      let cookie_normalized = string.lowercase(get_cookie_name(cookie))
       let should_keep = cookie_normalized != normalized_name
       case should_keep {
         True ->

@@ -73,11 +73,11 @@ The example runs from the Dream repository with `make run` in `examples/simple`,
 | A path segment such as `:id` | `http.require_int(request, "id")` or `http.require_string` | `Result(Int, Error)` or `Result(String, Error)` |
 | A path segment, with a `String` error you map yourself | `request.get_int_param`, `request.get_string_param`, or `request.get_param` for the whole `PathParam` with its `format` | `Result(_, String)` |
 | A query parameter | `request.get_query_param(request.query, "q")` | `Option(String)`, already percent-decoded |
-| A JSON body, all errors at once | `request.body_as_string`, then `http.validate_json(body, decoder)` | `Result(value, List(ValidationError))` |
+| A JSON body, all errors at once | `request.get_body_as_string`, then `http.validate_json(body, decoder)` | `Result(value, List(ValidationError))` |
 | A JSON body, first error only | `http.require_json(request, decoder)` | `Result(value, Error)` with a `BadRequest` message |
-| A form (`application/x-www-form-urlencoded`) | `http.require_form`, then `http.require_field`, `http.require_field_int`, `http.field_optional` | The fields as a list of pairs, then each field |
+| A form (`application/x-www-form-urlencoded`) | `http.require_form`, then `http.require_field`, `http.require_field_int`, `http.get_optional_field` | The fields as a list of pairs, then each field |
 | A header | `http.get_header(request.headers, "Authorization")` | `Option(String)`, name matched without case |
-| A cookie | `http.get_cookie_value(request.cookies, "visits")` | `Option(String)`; see [Send responses, cookies and files](https://hexdocs.pm/dream/3.0.0/guides/responses.html) |
+| A cookie | `http.get_cookie_value_by_name(request.cookies, "visits")` | `Option(String)`; see [Send responses, cookies and files](https://hexdocs.pm/dream/3.0.0/guides/responses.html) |
 
 The `require_` helpers return Dream's `Error` type, so a controller can chain them with `use ... <- result.try(...)` and turn any failure into an answer in one place.
 
@@ -217,7 +217,7 @@ pub fn create_signup(
   _context: EmptyContext,
   _services: EmptyServices,
 ) -> Response {
-  case body_as_string(request) {
+  case get_body_as_string(request) {
     Ok(body) -> signup_from_json(body)
     Error(Nil) ->
       text_response(status.bad_request, "Bad Request: the body is not text")
@@ -327,7 +327,7 @@ When the first error is enough, `http.require_json(request, decoder)` is shorter
 
 ## Step 4: Read a form
 
-An HTML form posts `application/x-www-form-urlencoded` data. `require_form` parses the body into a list of name and value pairs and decodes each value. `require_field` takes a required field, and `field_optional` an optional one:
+An HTML form posts `application/x-www-form-urlencoded` data. `require_form` parses the body into a list of name and value pairs and decodes each value. `require_field` takes a required field, and `get_optional_field` an optional one:
 
 ### Read a contact form <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/src/controllers/request_data_controller.gleam#L105-L123"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -341,7 +341,7 @@ pub fn create_contact(
   let contact = {
     use form <- result.try(http.require_form(request))
     use email <- result.try(http.require_field(form, "email"))
-    let topic = option.unwrap(http.field_optional(form, "topic"), "general")
+    let topic = option.unwrap(http.get_optional_field(form, "topic"), "general")
     Ok(#(email, topic))
   }
 
@@ -476,7 +476,7 @@ fn create_product(
 fn error_to_response(create_error: Error) -> Response {
   json_response(
     error.to_status_code(create_error),
-    error_json(error.message(create_error)),
+    error_json(error.get_error_message(create_error)),
   )
 }
 
@@ -486,7 +486,7 @@ fn error_json(message: String) -> String {
 }
 ```
 
-`error_to_response` uses `error.to_status_code` and `error.message`, so each `Error` variant gets its own status code. A negative price answers `422` with `{"error":"Price cannot be negative"}`.
+`error_to_response` uses `error.to_status_code` and `error.get_error_message`, so each `Error` variant gets its own status code. A negative price answers `422` with `{"error":"Price cannot be negative"}`.
 
 ## Turn errors into answers
 
@@ -629,9 +629,9 @@ The second test compares the whole body, so it fails if a message changes or one
 
 ## Common pitfalls
 
-- **Only the first error reaches the client.** `require_json` stops at the first problem. Use `body_as_string` and `validate_json` when the client should see all of them.
+- **Only the first error reaches the client.** `require_json` stops at the first problem. Use `get_body_as_string` and `validate_json` when the client should see all of them.
 - **A missing query parameter isn't a routing error.** `/search` matches with no query at all, so check for `None` in the controller.
-- **The body is bytes, not text.** A body that isn't valid UTF-8 arrives as `Bytes`, and `body_as_string` returns `Error(Nil)`. Answer `400` for it, as `create_signup` does.
+- **The body is bytes, not text.** A body that isn't valid UTF-8 arrives as `Bytes`, and `get_body_as_string` returns `Error(Nil)`. Answer `400` for it, as `create_signup` does.
 - **Decoding and validating in one step.** A decoder that checks business rules gives decode errors for rule failures, and the client can't tell a typo from a bad value. Decode, then validate.
 - **A body over the size limit never reaches the controller.** The server answers `413 Content Too Large` with `Request body too large`. [Start, stop and troubleshoot the server](https://hexdocs.pm/dream/3.0.0/guides/operating.html) shows the limit and the answer.
 - **The route parameter name and the controller's name differ.** `require_int(request, "id")` on a route with `:user_id` always answers `400`.

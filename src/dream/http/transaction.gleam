@@ -208,15 +208,15 @@ pub type Response {
 /// ### Get the cookie name <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_cookie_name.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/transaction.{cookie_name, simple_cookie}
+/// import dream/http/transaction.{get_cookie_name, simple_cookie}
 ///
 /// pub fn theme_cookie_name() -> String {
 ///   let cookie = simple_cookie("theme", "dark")
 ///   // "theme"
-///   cookie_name(cookie)
+///   get_cookie_name(cookie)
 /// }
 /// ```
-pub fn cookie_name(cookie: Cookie) -> String {
+pub fn get_cookie_name(cookie: Cookie) -> String {
   let Cookie(name, _, _, _, _, _, _, _, _) = cookie
   name
 }
@@ -228,15 +228,15 @@ pub fn cookie_name(cookie: Cookie) -> String {
 /// ### Get the cookie value <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_cookie_value.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/transaction.{cookie_value, simple_cookie}
+/// import dream/http/transaction.{get_cookie_value, simple_cookie}
 ///
 /// pub fn theme_cookie_value() -> String {
 ///   let cookie = simple_cookie("theme", "dark")
 ///   // "dark"
-///   cookie_value(cookie)
+///   get_cookie_value(cookie)
 /// }
 /// ```
-pub fn cookie_value(cookie: Cookie) -> String {
+pub fn get_cookie_value(cookie: Cookie) -> String {
   let Cookie(_, value, _, _, _, _, _, _, _) = cookie
   value
 }
@@ -313,15 +313,15 @@ pub fn secure_cookie(name: String, value: String) -> Cookie {
 /// ### Get the header name <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_header_name.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/transaction.{Header, header_name}
+/// import dream/http/transaction.{Header, get_header_name}
 ///
 /// pub fn content_type_name() -> String {
 ///   let header = Header("Content-Type", "text/html")
 ///   // "Content-Type"
-///   header_name(header)
+///   get_header_name(header)
 /// }
 /// ```
-pub fn header_name(header: Header) -> String {
+pub fn get_header_name(header: Header) -> String {
   case header {
     Header(name, _) -> name
   }
@@ -334,15 +334,15 @@ pub fn header_name(header: Header) -> String {
 /// ### Get the header value <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_header_value.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/transaction.{Header, header_value}
+/// import dream/http/transaction.{Header, get_header_value}
 ///
 /// pub fn content_type_value() -> String {
 ///   let header = Header("Content-Type", "text/html")
 ///   // "text/html"
-///   header_value(header)
+///   get_header_value(header)
 /// }
 /// ```
-pub fn header_value(header: Header) -> String {
+pub fn get_header_value(header: Header) -> String {
   case header {
     Header(_, value) -> value
   }
@@ -379,8 +379,8 @@ fn get_header_recursive(
 ) -> option.Option(String) {
   case headers {
     [] -> option.None
-    [Header(header_name, value), ..rest] -> {
-      let header_normalized = string.lowercase(header_name)
+    [Header(name, value), ..rest] -> {
+      let header_normalized = string.lowercase(name)
       let matches = header_normalized == normalized_name
       case matches {
         True -> option.Some(value)
@@ -420,7 +420,7 @@ pub fn set_header(
 
 /// Check if a header's name doesn't match the normalized name
 fn header_name_mismatch(normalized_name: String) -> fn(Header) -> Bool {
-  fn(header) { string.lowercase(header_name(header)) != normalized_name }
+  fn(header) { string.lowercase(get_header_name(header)) != normalized_name }
 }
 
 /// Add a header without removing existing ones with the same name
@@ -510,7 +510,7 @@ fn get_cookie_recursive(
   case cookies {
     [] -> option.None
     [cookie, ..rest] -> {
-      let cookie_normalized = string.lowercase(cookie_name(cookie))
+      let cookie_normalized = string.lowercase(get_cookie_name(cookie))
       let matches = cookie_normalized == normalized_name
       case matches {
         True -> option.Some(cookie)
@@ -527,21 +527,21 @@ fn get_cookie_recursive(
 /// ### Read a cookie value <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_get_cookie_value.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/transaction.{get_cookie_value, simple_cookie}
+/// import dream/http/transaction.{get_cookie_value_by_name, simple_cookie}
 /// import gleam/option.{type Option}
 ///
 /// pub fn theme() -> Option(String) {
 ///   let cookies = [simple_cookie("theme", "dark")]
 ///   // Some("dark")
-///   get_cookie_value(cookies, "theme")
+///   get_cookie_value_by_name(cookies, "theme")
 /// }
 /// ```
-pub fn get_cookie_value(
+pub fn get_cookie_value_by_name(
   cookies: List(Cookie),
   name: String,
 ) -> option.Option(String) {
   case get_cookie(cookies, name) {
-    option.Some(cookie) -> option.Some(cookie_value(cookie))
+    option.Some(cookie) -> option.Some(get_cookie_value(cookie))
     option.None -> option.None
   }
 }
@@ -562,7 +562,7 @@ pub fn get_cookie_value(
 /// }
 /// ```
 pub fn set_cookie(cookies: List(Cookie), cookie: Cookie) -> List(Cookie) {
-  let normalized_name = string.lowercase(cookie_name(cookie))
+  let normalized_name = string.lowercase(get_cookie_name(cookie))
   let filtered = list.filter(cookies, cookie_name_mismatch(normalized_name))
   [cookie, ..filtered]
 }
@@ -595,7 +595,7 @@ fn cookie_name_mismatch(normalized_name: String) -> fn(Cookie) -> Bool {
 
 /// Check if a cookie's name doesn't match the normalized name
 fn check_cookie_name_mismatch(normalized_name: String) -> fn(Cookie) -> Bool {
-  fn(cookie) { string.lowercase(cookie_name(cookie)) != normalized_name }
+  fn(cookie) { string.lowercase(get_cookie_name(cookie)) != normalized_name }
 }
 
 // Method conversion utilities

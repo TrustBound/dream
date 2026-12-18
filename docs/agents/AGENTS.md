@@ -41,7 +41,7 @@ These rules come from the Dream guides and from Dream's [design principles](http
 - **Read parameters with the `require_*` functions.** They return an error that you can send back, so you do not need `let assert`.
 - **No nested `case`.** Use a flat `use` chain, or put the inner `case` in a named helper function.
 - **Errors are values.** Return `Result`. Never discard an error with `Error(_)`: bind it and handle it.
-- **Map errors to responses in one place,** for example with `error.to_status_code` and `error.message` from `dream/http/error`.
+- **Map errors to responses in one place,** for example with `error.to_status_code` and `error.get_error_message` from `dream/http/error`.
 - **Models know nothing about HTTP.** A model returns a `Result`, not a `Response`.
 - **Names.** A function name is `{verb}_{noun}`. Do not repeat the module name in the function name. Use full words (`request`, not `req`). Domain abbreviations such as `id`, `http`, `json` and `url` are permitted.
 - **Simple over clever.** Abstract when you have three examples, not one.

@@ -130,7 +130,7 @@ fn store_failure(error: StoreError) -> Response {
 fn bad_request(error: http_error.Error) -> Response {
   json_response(
     http_error.to_status_code(error),
-    views.error_json(http_error.message(error)),
+    views.error_json(http_error.get_error_message(error)),
   )
 }
 

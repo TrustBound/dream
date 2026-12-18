@@ -85,7 +85,7 @@ fn with_city(request: Request, next: fn(String) -> Response) -> Response {
     Error(problem) ->
       json_response(
         error.to_status_code(problem),
-        error_json(error.message(problem)),
+        error_json(error.get_error_message(problem)),
       )
   }
 }

@@ -22,6 +22,8 @@ Here's what a controller module (`controllers/hello_controller.gleam`) looks lik
 ### A controller with two actions <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/concepts_hello_controller.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
+//// Concepts: a controller module with two actions
+
 import dream/context.{type EmptyContext}
 import dream/http.{type Request, type Response, require_string, text_response}
 import dream/http/error
@@ -49,7 +51,8 @@ pub fn greet_person(
 
   case result {
     Ok(name) -> text_response(status.ok, "Hello, " <> name <> "!")
-    Error(err) -> text_response(error.to_status_code(err), error.message(err))
+    Error(err) ->
+      text_response(error.to_status_code(err), error.get_error_message(err))
   }
 }
 ```

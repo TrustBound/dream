@@ -99,12 +99,22 @@ if [ -f "$COMMANDS" ]; then
   tr -d '\r' < "$WORK.raw" \
     | sed -e 's/^date: .*$/date: (the time of the request)/' \
       -e 's/[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]\(\.[0-9]*\)\{0,1\}Z/(a time)/g' \
-    > "$WORK.out"
+    > "$WORK.times"
+  # A time drops the zeros at the end of its fraction, so a body with a time
+  # has no fixed length. Hide the content-length of such a response only.
+  awk 'NR == FNR {
+         if ($0 ~ /^HTTP\//) length_line = 0
+         if ($0 ~ /^content-length:/) length_line = FNR
+         if (index($0, "(a time)") && length_line) hidden[length_line] = 1
+         next
+       }
+       FNR in hidden { print "content-length: (the length of a body with a time)"; next }
+       { print }' "$WORK.times" "$WORK.times" > "$WORK.out"
   if ! diff -u "$EXPECTED" "$WORK.out"; then
     echo "The README commands gave other output than $EXPECTED."
     exit 1
   fi
-  rm -rf "$WORK" "$WORK.raw" "$WORK.out"
+  rm -rf "$WORK" "$WORK.raw" "$WORK.times" "$WORK.out"
   echo "The README commands gave the expected output."
 fi
 

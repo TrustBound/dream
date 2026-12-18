@@ -83,13 +83,13 @@ Example:
 fn message_tests() -> UnitNode {
   group("message", [
     it("returns the message of a BadRequest", fn() {
-      error.message(BadRequest("Invalid email format"))
+      error.get_error_message(BadRequest("Invalid email format"))
       |> should()
       |> be_equal("Invalid email format")
       |> or_fail_with("Expected the BadRequest message")
     }),
     it("returns the message of an InternalServerError", fn() {
-      error.message(InternalServerError("Database connection failed"))
+      error.get_error_message(InternalServerError("Database connection failed"))
       |> should()
       |> be_equal("Database connection failed")
       |> or_fail_with("Expected the InternalServerError message")

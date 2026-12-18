@@ -438,7 +438,7 @@ pub fn bind(
 ///
 /// ```gleam
 /// import dream/http.{bad_request, ok, text_response}
-/// import dream/http/request.{type Request, Post, body_as_string}
+/// import dream/http/request.{type Request, Post, get_body_as_string}
 /// import dream/router.{route}
 /// import dream/servers/mist/server.{
 ///   listen, max_body_size, router, server, services,

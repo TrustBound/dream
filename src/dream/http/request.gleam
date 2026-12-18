@@ -176,7 +176,7 @@ pub type Version {
 ///   let path = request.path
 ///
 ///   // Read the body as text and the path parameter as an Int
-///   case body_as_string(request), get_int_param(request, "id") {
+///   case get_body_as_string(request), get_int_param(request, "id") {
 ///     Ok(body), Ok(id) ->
 ///       text_response(
 ///         status.ok,
@@ -290,7 +290,7 @@ pub type BodyReadError {
 ///
 /// ```gleam
 /// pub fn show_body(request: Request, _context, _services) -> Response {
-///   case body_as_string(request) {
+///   case get_body_as_string(request) {
 ///     Ok(body) -> text_response(status.ok, body)
 ///     Error(_) -> text_response(status.bad_request, "Body is not valid UTF-8")
 ///   }
@@ -298,7 +298,7 @@ pub type BodyReadError {
 /// ```
 ///
 /// Guide: [Read request data safely](https://hexdocs.pm/dream/3.0.0/guides/request-data.html).
-pub fn body_as_string(request: Request) -> Result(String, Nil) {
+pub fn get_body_as_string(request: Request) -> Result(String, Nil) {
   case request.body {
     Text(text) -> Ok(text)
     Bytes(bytes) -> bit_array.to_string(bytes)

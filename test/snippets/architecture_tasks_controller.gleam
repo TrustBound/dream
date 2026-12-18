@@ -33,7 +33,10 @@ pub fn show_task(
   case task_result {
     Ok(task) -> respond_with_task(request, task)
     Error(http_error) ->
-      text_response(error.to_status_code(http_error), error.message(http_error))
+      text_response(
+        error.to_status_code(http_error),
+        error.get_error_message(http_error),
+      )
   }
 }
 

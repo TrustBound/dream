@@ -2,8 +2,8 @@
 
 import dream/http/error.{BadRequest}
 import dream/http/params.{
-  field_optional, require_field, require_field_int, require_form, require_int,
-  require_json, require_string,
+  get_optional_field, require_field, require_field_int, require_form,
+  require_int, require_json, require_string,
 }
 import dream/http/request.{Get, Post}
 import dream_test/matchers.{
@@ -762,13 +762,13 @@ fn require_field_int_tests() -> UnitNode {
 }
 
 fn field_optional_tests() -> UnitNode {
-  group("field_optional", [
+  group("get_optional_field", [
     it("returns Some for existing field", fn() {
       // Arrange
       let form = [#("description", "Some text")]
 
       // Act
-      let result = field_optional(form, "description")
+      let result = get_optional_field(form, "description")
 
       // Assert
       result
@@ -782,7 +782,7 @@ fn field_optional_tests() -> UnitNode {
       let form = [#("other", "value")]
 
       // Act
-      let result = field_optional(form, "description")
+      let result = get_optional_field(form, "description")
 
       // Assert
       result
@@ -795,7 +795,7 @@ fn field_optional_tests() -> UnitNode {
       let form = [#("description", "")]
 
       // Act
-      let result = field_optional(form, "description")
+      let result = get_optional_field(form, "description")
 
       // Assert
       result
@@ -808,7 +808,7 @@ fn field_optional_tests() -> UnitNode {
       let form = []
 
       // Act
-      let result = field_optional(form, "description")
+      let result = get_optional_field(form, "description")
 
       // Assert
       result
@@ -821,7 +821,7 @@ fn field_optional_tests() -> UnitNode {
       let form = [#("description", "   ")]
 
       // Act
-      let result = field_optional(form, "description")
+      let result = get_optional_field(form, "description")
 
       // Assert
       result

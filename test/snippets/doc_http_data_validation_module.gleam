@@ -1,6 +1,6 @@
 //// Example for the module doc of `dream/http/validation`.
 
-import dream/http/request.{type Request, body_as_string}
+import dream/http/request.{type Request, get_body_as_string}
 import dream/http/response.{type Response}
 import dream/http/status
 import dream/http/validation.{type ValidationError}
@@ -20,7 +20,7 @@ fn user_decoder() -> decode.Decoder(CreateUser) {
 }
 
 pub fn create(request: Request, _context, _services) -> Response {
-  case body_as_string(request) {
+  case get_body_as_string(request) {
     Ok(body) -> create_from_json(body)
     Error(Nil) ->
       response.json_response(

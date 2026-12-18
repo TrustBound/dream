@@ -374,7 +374,7 @@ pub fn share(
   case require_string(request, "id") {
     Ok(id) -> text_response(status.ok, share_link(services, id))
     Error(param_error) ->
-      text_response(status.bad_request, error.message(param_error))
+      text_response(status.bad_request, error.get_error_message(param_error))
   }
 }
 

@@ -38,8 +38,8 @@ fn check_header_contains(
 ) -> MatchResult(Response(ResponseData)) {
   let has_header =
     list.any(response.headers, fn(header) {
-      let #(header_name, header_value) = header
-      header_name == name && string.contains(header_value, substring)
+      let #(get_header_name, get_header_value) = header
+      get_header_name == name && string.contains(get_header_value, substring)
     })
 
   case has_header {
@@ -66,8 +66,8 @@ fn header_not_found_failure(
 fn format_headers(headers: List(#(String, String))) -> String {
   headers
   |> list.map(fn(header) {
-    let #(header_name, header_value) = header
-    header_name <> ": " <> header_value
+    let #(get_header_name, get_header_value) = header
+    get_header_name <> ": " <> get_header_value
   })
   |> string.join(", ")
 }

@@ -28,7 +28,10 @@ pub fn show(
   case require_string(request, "id") {
     Ok(id) -> show_product(services, id)
     Error(problem) ->
-      text_response(error.to_status_code(problem), error.message(problem))
+      text_response(
+        error.to_status_code(problem),
+        error.get_error_message(problem),
+      )
   }
 }
 
@@ -56,10 +59,10 @@ pub fn update(
 
 fn read_price_change(request: Request) -> Result(#(String, Int), String) {
   use id <- result.try(
-    require_string(request, "id") |> result.map_error(error.message),
+    require_string(request, "id") |> result.map_error(error.get_error_message),
   )
   use body <- result.try(
-    request.body_as_string(request)
+    request.get_body_as_string(request)
     |> result.replace_error("The body is not text"),
   )
   use price_in_cents <- result.map(

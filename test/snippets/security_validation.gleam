@@ -19,7 +19,8 @@ pub fn show_user(request: Request, db: Database) -> Response {
   case require_int(request, "user_id") {
     // YOU must validate business rules
     Ok(user_id) -> show_valid_user(db, user_id)
-    Error(param_error) -> text_response(bad_request, error.message(param_error))
+    Error(param_error) ->
+      text_response(bad_request, error.get_error_message(param_error))
   }
 }
 

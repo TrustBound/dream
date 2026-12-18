@@ -13,7 +13,7 @@ pub fn example_cookies() -> List(Cookie) {
 pub fn session_value(cookies: List(Cookie)) -> String {
   case cookie.get_cookie(cookies, "session_id") {
     // "abc123"
-    Some(session_cookie) -> cookie.cookie_value(session_cookie)
+    Some(session_cookie) -> cookie.get_cookie_value(session_cookie)
     None -> "no session"
   }
 }

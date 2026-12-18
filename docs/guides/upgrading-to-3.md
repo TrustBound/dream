@@ -24,6 +24,7 @@ Dream 3.0.0 has breaking changes. A request body is one `RequestBody` value, the
 - [Step 13: Update your tests to dream_test 3](#step-13-update-your-tests-to-dream_test-3)
 - [Step 14: Replace path dependencies on the Dream modules](#step-14-replace-path-dependencies-on-the-dream-modules)
 - [Step 15: Upgrade the Dream modules to their new major versions](#step-15-upgrade-the-dream-modules-to-their-new-major-versions)
+- [Step 16: Rename the property readers](#step-16-rename-the-property-readers)
 - [Test your code](#test-your-code)
 - [Common pitfalls](#common-pitfalls)
 - [What is new in Dream 3](#what-is-new-in-dream-3)
@@ -66,6 +67,7 @@ Do the steps in order. Steps 1 and 3 apply to most projects. The other steps app
 | Tests from the Dream 2 testing guide | No change is necessary. The new guide uses `dream_test` 3. | [Step 13](#step-13-update-your-tests-to-dream_test-3) |
 | A `path =` dependency on a module folder of Dream, such as `deps/dream/modules/http_client` | The modules left the Dream repository. Each one is a Hex package. | [Step 14](#step-14-replace-path-dependencies-on-the-dream-modules) |
 | `dream_http_client`, `dream_mock_server`, `dream_postgres`, `dream_config`, `dream_ets`, `dream_json`, `dream_opensearch` or `dream_test` | Each module has a new major version with breaking changes. | [Step 15](#step-15-upgrade-the-dream-modules-to-their-new-major-versions) |
+| `cookie_name`, `cookie_value`, `get_cookie_value`, `header_name`, `header_value`, `field_optional` or `error.message` | Each one starts with `get_`. | [Step 16](#step-16-rename-the-property-readers) |
 
 ## Step 1: Update the dependency
 
@@ -202,13 +204,13 @@ Use `validate_json(text, decoder)` when you already have a `String`. It returns 
 
 ### A controller that needs the body as text
 
-Use `body_as_string(request)`. It returns `Error(Nil)` when the body is not valid UTF-8:
+Use `get_body_as_string(request)`. It returns `Error(Nil)` when the body is not valid UTF-8:
 
-### Read a text body with `body_as_string` <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_request.gleam#L46-L51"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Read a text body with `get_body_as_string` <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_request.gleam#L46-L51"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn show_body(request: Request, _context, _services) -> Response {
-  case body_as_string(request) {
+  case get_body_as_string(request) {
     Ok(body) -> text_response(status.ok, body)
     Error(_) -> text_response(status.bad_request, "Body is not valid UTF-8")
   }
@@ -845,6 +847,32 @@ Then run `gleam deps update`, and delete the Dream checkout if nothing else uses
 - **The Erlang module changed.** Requests go through gun, not `httpc`. Code that calls the Erlang module directly, such as a test double, must change: `dream_httpc_shim:request_sync/5` is now `dream_http_shim:request_sync/8`. The arguments are the method, the URL, the headers, the body, the timeout, the connection timeout, the redirect flag and the connection settings.
 - **Header order on the wire.** `add_header` puts the new header at the start of the list, as in 5.x. 6.0.0 sends the headers in the order of the list, so the header that you add last goes first. In 5.x, `httpc` moved standard headers, such as `content-type` and `authorization`, to its own fixed places. A server or a test that reads the headers in the order they arrive can see a new order.
 
+## Step 16: Rename the property readers
+
+**What changed.** A function that reads one property of a value starts with `get_`, like every other reader in Dream. The old names are gone, with no alias. The compiler names each call that you must change.
+
+| Dream 2 | Dream 3 | Module |
+|:---|:---|:---|
+| `cookie_name(cookie)` | `get_cookie_name(cookie)` | `dream/http/cookie`, `dream/http/transaction`, `dream/http` |
+| `cookie_value(cookie)` | `get_cookie_value(cookie)` | `dream/http/cookie`, `dream/http/transaction`, `dream/http` |
+| `get_cookie_value(cookies, name)` | `get_cookie_value_by_name(cookies, name)` | `dream/http/cookie`, `dream/http/transaction`, `dream/http` |
+| `header_name(header)` | `get_header_name(header)` | `dream/http/header`, `dream/http/transaction`, `dream/http` |
+| `header_value(header)` | `get_header_value(header)` | `dream/http/header`, `dream/http/transaction`, `dream/http` |
+| `field_optional(form, name)` | `get_optional_field(form, name)` | `dream/http/params`, `dream/http` |
+| `error.message(error)` | `error.get_error_message(error)` | `dream/http/error` |
+
+**How to fix it.** Rename each call. Take care with `get_cookie_value`: in Dream 2 it looked up a cookie by name in a list. In Dream 3 that lookup is `get_cookie_value_by_name`, and `get_cookie_value` reads the value of one cookie. A call with the Dream 2 arguments does not compile, so the compiler finds each one.
+
+### Read cookies, headers, form fields and errors in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/upgrading_property_readers.gleam#L23-L27"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+  let theme = http.get_cookie_value_by_name(cookies, "theme")
+  let header_name = http.get_header_name(header)
+  let header_value = http.get_header_value(header)
+  let note = http.get_optional_field(form, "note")
+  let message = error.get_error_message(failure)
+```
+
 ## Test your code
 
 Run your tests:
@@ -890,7 +918,7 @@ Other additions:
 - **`Conflict` and 409.** Return `Conflict(message)` when a request clashes with the current state of a resource. [Step 11](#step-11-answer-the-conflict-error) shows it.
 - **`server.shutdown_gracefully`.** It stops a server and lets running requests finish, for at most the time that you give. On `SIGTERM`, a server that `listen` started does the same. [Start, stop and troubleshoot the server](https://hexdocs.pm/dream/3.0.0/guides/operating.html#step-4-start-and-stop-a-server-from-code) shows it.
 - **HTTPS and HTTP/2.** `server.tls` serves HTTPS, and clients get HTTP/2. [Serve HTTPS and HTTP/2](https://hexdocs.pm/dream/3.0.0/guides/http2.html) shows the setup.
-- **`require_json` and `body_as_string`.** They read a request body in one step. [Read request data safely](https://hexdocs.pm/dream/3.0.0/guides/request-data.html) shows them.
+- **`require_json` and `get_body_as_string`.** They read a request body in one step. [Read request data safely](https://hexdocs.pm/dream/3.0.0/guides/request-data.html) shows them.
 - **New guides.** The guides now cover routing, configuration, calls to other APIs, caches and rate limits, background work, search, and tests with recorded HTTP calls, recorded queries and a fake API. [Guides](https://hexdocs.pm/dream/3.0.0/guides/index.html) lists them all.
 
 ## Where to go next

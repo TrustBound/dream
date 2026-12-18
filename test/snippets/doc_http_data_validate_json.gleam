@@ -1,4 +1,4 @@
-import dream/http/request.{type Request, body_as_string}
+import dream/http/request.{type Request, get_body_as_string}
 import dream/http/response.{type Response, json_response}
 import dream/http/status.{bad_request, created}
 import dream/http/validation.{type ValidationError, validate_json}
@@ -18,7 +18,7 @@ fn post_decoder() -> decode.Decoder(CreatePost) {
 }
 
 pub fn create_post(request: Request, _context, _services) -> Response {
-  case body_as_string(request) {
+  case get_body_as_string(request) {
     Ok(body) -> create_post_from_json(body)
     Error(Nil) -> json_response(bad_request, not_text_json())
   }

@@ -45,7 +45,7 @@
 //// - Response builders: `text_response`, `json_response`, `html_response`, etc.
 //// - Status codes: `ok`, `created`, `bad_request`, `not_found`, etc.
 //// - Parameter validation: `require_int`, `require_string`, `require_form`, `require_json`, etc.
-//// - Header utilities: `get_header`, `header_name` and `header_value`. Import `dream/http/header` for `set_header`, `add_header` and `remove_header`.
+//// - Header utilities: `get_header`, `get_header_name` and `get_header_value`. Import `dream/http/header` for `set_header`, `add_header` and `remove_header`.
 //// - Cookie utilities: `get_cookie`, `simple_cookie`, `secure_cookie`, etc.
 //// - Request utilities: `get_param`, `get_query_param`, `has_content_type`, etc.
 ////
@@ -161,10 +161,10 @@ pub type Header =
 
 // Header constructor (re-export by importing qualified)
 /// Gets the name of a header. Re-exported from `dream/http/header`.
-pub const header_name = header.header_name
+pub const get_header_name = header.get_header_name
 
 /// Gets the value of a header. Re-exported from `dream/http/header`.
-pub const header_value = header.header_value
+pub const get_header_value = header.get_header_value
 
 /// Gets the value of a header by name. The name match ignores case. Re-exported from `dream/http/header`.
 pub const get_header = header.get_header
@@ -181,10 +181,10 @@ pub type SameSite =
 // Cookie and SameSite constructors (re-export by importing qualified)
 
 /// Gets the name of a cookie. Re-exported from `dream/http/cookie`.
-pub const cookie_name = cookie.cookie_name
+pub const get_cookie_name = cookie.get_cookie_name
 
 /// Gets the value of a cookie. Re-exported from `dream/http/cookie`.
-pub const cookie_value = cookie.cookie_value
+pub const get_cookie_value = cookie.get_cookie_value
 
 /// Creates a cookie with only a name and a value. Re-exported from `dream/http/cookie`.
 pub const simple_cookie = cookie.simple_cookie
@@ -196,7 +196,7 @@ pub const secure_cookie = cookie.secure_cookie
 pub const get_cookie = cookie.get_cookie
 
 /// Gets the value of a cookie by name. Re-exported from `dream/http/cookie`.
-pub const get_cookie_value = cookie.get_cookie_value
+pub const get_cookie_value_by_name = cookie.get_cookie_value_by_name
 
 // Re-export status codes
 /// Status code 200 OK. Re-exported from `dream/http/status`.
@@ -281,7 +281,7 @@ pub const require_field = params.require_field
 pub const require_field_int = params.require_field_int
 
 /// Gets an optional field from form data. Re-exported from `dream/http/params`.
-pub const field_optional = params.field_optional
+pub const get_optional_field = params.get_optional_field
 
 // Re-export validation functions
 /// Decodes a JSON string and reports every field error. Re-exported from `dream/http/validation`.

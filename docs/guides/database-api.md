@@ -964,21 +964,21 @@ curl -i http://localhost:3002/users/3
 ```text
 HTTP/1.1 201 Created
 content-type: application/json; charset=utf-8
-content-length: 94
+content-length: (the length of a body with a time)
 date: (the time of the request)
 connection: keep-alive
 
 {"id":3,"name":"Grace","email":"grace@example.com","created_at":"(a time)"}
 HTTP/1.1 200 OK
 content-type: application/json; charset=utf-8
-content-length: 94
+content-length: (the length of a body with a time)
 date: (the time of the request)
 connection: keep-alive
 
 {"id":3,"name":"Grace","email":"grace@example.com","created_at":"(a time)"}
 ```
 
-`created_at` holds the real time of the insert. On this page it's replaced with `(a time)`, so the output stays the same on every run.
+`created_at` holds the real time of the insert. On this page it's replaced with `(a time)`, so the output stays the same on every run. The length of the body depends on that time, because a time leaves out the zeros at the end of its fraction, so `content-length` is replaced too.
 
 Now the failures. A user that doesn't exist, an id that isn't a number, and a body with no `email`:
 
@@ -1218,7 +1218,7 @@ pub fn create_and_add_to_task(
 
 The controller is thin:
 
-- It reads the task ID and the tag name with `require_int`, `require_form` and `require_field`. Each one returns a `Result`. For a form field that can be missing, use `field_optional`, which returns an `Option`.
+- It reads the task ID and the tag name with `require_int`, `require_form` and `require_field`. Each one returns a `Result`. For a form field that can be missing, use `get_optional_field`, which returns an `Option`.
 - It calls the operation, which returns `dream.Error` on failure.
 - It sends every error to `response_helpers.handle_error`.
 - It builds the response.
@@ -1331,7 +1331,7 @@ readable.
 All errors from the parameters and from the operation (which returns
 `Result(_, Error)`) flow into the final `case result`.
 `respond_with_error` turns each one into an HTTP response with
-`error.to_status_code` and `error.message`.
+`error.to_status_code` and `error.get_error_message`.
 
 The important shift is:
 

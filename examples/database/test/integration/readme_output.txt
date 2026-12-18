@@ -1,14 +1,14 @@
 []{"id":1,"name":"Alice","email":"alice@example.com","created_at":"(a time)"}{"id":1,"name":"Alice","email":"alice@example.com","created_at":"(a time)"}[{"id":1,"name":"Alice","email":"alice@example.com","created_at":"(a time)"}]{"id":1,"name":"Alice","email":"alice@example.com","created_at":"(a time)"}{"id":2,"name":"Bob","email":"bob@example.com","created_at":"(a time)"}{"id":1,"name":"Alice Updated","email":"alice.updated@example.com","created_at":"(a time)"}{"id":1,"user_id":1,"title":"My First Post","content":"This is my first post!","created_at":"(a time)"}[{"id":1,"user_id":1,"title":"My First Post","content":"This is my first post!","created_at":"(a time)"}]{"message": "User deleted"}
 HTTP/1.1 201 Created
 content-type: application/json; charset=utf-8
-content-length: 94
+content-length: (the length of a body with a time)
 date: (the time of the request)
 connection: keep-alive
 
 {"id":3,"name":"Grace","email":"grace@example.com","created_at":"(a time)"}
 HTTP/1.1 200 OK
 content-type: application/json; charset=utf-8
-content-length: 94
+content-length: (the length of a body with a time)
 date: (the time of the request)
 connection: keep-alive
 

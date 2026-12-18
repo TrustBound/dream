@@ -2,7 +2,7 @@
 
 import dream/http/error.{
   BadRequest, Conflict, Forbidden, InternalServerError, NotFound, Unauthorized,
-  UnprocessableContent, message, to_status_code,
+  UnprocessableContent, get_error_message, to_status_code,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -118,7 +118,7 @@ fn message_tests() -> UnitNode {
       let error = BadRequest("Invalid parameter")
 
       // Act
-      let result = message(error)
+      let result = get_error_message(error)
 
       // Assert
       result
@@ -131,7 +131,7 @@ fn message_tests() -> UnitNode {
       let error = Unauthorized("Authentication required")
 
       // Act
-      let result = message(error)
+      let result = get_error_message(error)
 
       // Assert
       result
@@ -144,7 +144,7 @@ fn message_tests() -> UnitNode {
       let error = Forbidden("Access denied")
 
       // Act
-      let result = message(error)
+      let result = get_error_message(error)
 
       // Assert
       result
@@ -157,7 +157,7 @@ fn message_tests() -> UnitNode {
       let error = NotFound("Resource not found")
 
       // Act
-      let result = message(error)
+      let result = get_error_message(error)
 
       // Assert
       result
@@ -170,7 +170,7 @@ fn message_tests() -> UnitNode {
       let error = Conflict("Email already registered")
 
       // Act
-      let result = message(error)
+      let result = get_error_message(error)
 
       // Assert
       result
@@ -183,7 +183,7 @@ fn message_tests() -> UnitNode {
       let error = UnprocessableContent("Validation failed")
 
       // Act
-      let result = message(error)
+      let result = get_error_message(error)
 
       // Assert
       result
@@ -196,7 +196,7 @@ fn message_tests() -> UnitNode {
       let error = InternalServerError("Database error")
 
       // Act
-      let result = message(error)
+      let result = get_error_message(error)
 
       // Assert
       result
@@ -209,7 +209,7 @@ fn message_tests() -> UnitNode {
       let error = BadRequest("")
 
       // Act
-      let result = message(error)
+      let result = get_error_message(error)
 
       // Assert
       result
@@ -224,7 +224,7 @@ fn message_tests() -> UnitNode {
       let error = NotFound(long_message)
 
       // Act
-      let result = message(error)
+      let result = get_error_message(error)
 
       // Assert
       result
@@ -238,7 +238,7 @@ fn message_tests() -> UnitNode {
       let error = BadRequest(special_message)
 
       // Act
-      let result = message(error)
+      let result = get_error_message(error)
 
       // Assert
       result

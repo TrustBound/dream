@@ -90,14 +90,15 @@ pub fn create(
   let result = {
     use form <- result.try(http.require_form(request))
 
-    let title = http.field_optional(form, "title") |> option.unwrap("New Task")
-    let description = http.field_optional(form, "description")
+    let title =
+      http.get_optional_field(form, "title") |> option.unwrap("New Task")
+    let description = http.get_optional_field(form, "description")
     let priority =
       http.require_field_int(form, "priority")
       |> result.unwrap(3)
-    let due_date = http.field_optional(form, "due_date")
+    let due_date = http.get_optional_field(form, "due_date")
     let project_id =
-      http.field_optional(form, "project_id")
+      http.get_optional_field(form, "project_id")
       |> option.then(fn(id_str) {
         case int.parse(id_str) {
           Ok(id) -> option.Some(id)
@@ -146,12 +147,13 @@ pub fn update(
     use form <- result.try(http.require_form(request))
 
     let title =
-      http.field_optional(form, "title") |> option.unwrap(existing_task.title)
-    let description = http.field_optional(form, "description")
+      http.get_optional_field(form, "title")
+      |> option.unwrap(existing_task.title)
+    let description = http.get_optional_field(form, "description")
     let priority =
       http.require_field_int(form, "priority")
       |> result.unwrap(existing_task.priority)
-    let due_date = http.field_optional(form, "due_date")
+    let due_date = http.get_optional_field(form, "due_date")
 
     let data =
       TaskData(
@@ -291,8 +293,8 @@ pub fn update_field(
     use task_id <- result.try(http.require_int(request, "task_id"))
     use form <- result.try(http.require_form(request))
 
-    let field = http.field_optional(form, "field") |> option.unwrap("")
-    let value = http.field_optional(form, field) |> option.unwrap("")
+    let field = http.get_optional_field(form, "field") |> option.unwrap("")
+    let value = http.get_optional_field(form, field) |> option.unwrap("")
 
     task_operations.update_field(services.db, task_id, field, value)
   }

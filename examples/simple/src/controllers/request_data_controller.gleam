@@ -6,7 +6,7 @@
 
 import dream/context.{type EmptyContext}
 import dream/http.{type Request, type Response, type ValidationError}
-import dream/http/request.{body_as_string, get_query_param}
+import dream/http/request.{get_body_as_string, get_query_param}
 import dream/http/response.{json_response, text_response}
 import dream/http/status
 import dream/router.{type EmptyServices}
@@ -63,7 +63,7 @@ pub fn create_signup(
   _context: EmptyContext,
   _services: EmptyServices,
 ) -> Response {
-  case body_as_string(request) {
+  case get_body_as_string(request) {
     Ok(body) -> signup_from_json(body)
     Error(Nil) ->
       text_response(status.bad_request, "Bad Request: the body is not text")
@@ -111,7 +111,7 @@ pub fn create_contact(
   let contact = {
     use form <- result.try(http.require_form(request))
     use email <- result.try(http.require_field(form, "email"))
-    let topic = option.unwrap(http.field_optional(form, "topic"), "general")
+    let topic = option.unwrap(http.get_optional_field(form, "topic"), "general")
     Ok(#(email, topic))
   }
 
