@@ -132,6 +132,25 @@ pub fn build_cookie(builder: CookieBuilder) -> Cookie {
 
 ---
 
+#### `{noun}_{property}`
+**Purpose:** Gets any other property of a single item, when the property is not its name or its value.
+
+**Use when:** Extracting one field from a single record/type instance, such as a path, a line, a state or a count. The noun is the thing the property belongs to; the property is what is read.
+
+**Examples:**
+```gleam
+pub fn constraint_name(error: Error(PostgresError)) -> Option(String)
+pub fn sql_state(error: Error(PostgresError)) -> Option(SqlState)
+pub fn migration_path(error: Error(MigrateError)) -> Option(String)
+pub fn line_number(error: Error(MigrateError)) -> Option(Int)
+```
+
+**Do NOT use when:**
+- Searching for an item in a collection (use `get_{noun}` instead).
+- The noun would repeat the module name (`error.error_path`); name the thing the property belongs to instead.
+
+---
+
 ### 3. Modification (Immutable)
 
 #### `set_{noun}`
@@ -590,6 +609,20 @@ pub fn start_server(port: Int) {
 ```
 
 **Do NOT use when:** Initializing resources (use `init_{noun}` instead).
+
+#### `run_{noun}`
+**Purpose:** Runs an operation to its end in the call, and gives its result.
+
+**Use when:** Executing work that is finished when the function returns, such as SQL, a transaction or a command line.
+
+**Examples:**
+```gleam
+pub fn run_sql(sql: String, connection: Connection) -> Result(Nil, Error(PostgresError))
+pub fn run_transaction(plan: Transaction(Nil, cause, NoSteps), callback: fn(Connection) -> Result(value, Error(cause))) -> Result(value, Error(cause))
+pub fn run_command_line(settings: Settings, database: Database(connection)) -> Nil
+```
+
+**Do NOT use when:** Starting something that keeps running after the call returns (use `start_{noun}` instead), or processing an HTTP request (use `handle_{noun}` instead).
 
 #### `stop_{noun}`
 **Purpose:** Stops a service or process immediately.
