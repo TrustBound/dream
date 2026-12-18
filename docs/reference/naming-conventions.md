@@ -8,6 +8,32 @@ This document outlines the naming conventions for functions in the Dream web fra
 
 **Each prefix must have a unique, unambiguous purpose. No two prefixes should overlap in their use cases.**
 
+**The noun shows how many.** A verb says nothing about how many items come back. When a function gives more than one item, its noun is plural, where the word has a plural: `find_imports` and `load_orders` give a list, `find_import` and `load_order` give one. This is true for each verb on this page. The return type is the proof for the compiler. The plural is for the reader of the call.
+
+### ✅ Good: `find_imports` gives a list, `find_import` gives one <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_search.gleam#L44-L50"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn find_imports(lines: List(String)) -> List(String) {
+  filter(lines, is_import)
+}
+
+pub fn find_import(lines: List(String), module: String) -> Result(String, Nil) {
+  find(lines, is_import_of(_, module))
+}
+```
+
+### ✅ Good: `load_orders` gives a list, `load_order` gives one <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_noun_count.gleam#L14-L20"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn load_orders(store: OrderStore, customer_id: Int) -> List(Order) {
+  filter(store.orders, is_order_of(_, customer_id))
+}
+
+pub fn load_order(store: OrderStore, id: Int) -> Result(Order, Nil) {
+  find(store.orders, has_id(_, id))
+}
+```
+
 ## Module Namespace
 
 The module name provides the namespace, so functions must **not** be prefixed with the module name.
@@ -172,21 +198,6 @@ pub fn walk_folder(folder: Folder) -> List(String) {
 **Purpose:** Searches a value and gives what matches: one part, or each part that matches.
 
 **Use when:** The function tests the parts of a value and can find nothing. The return type says how many it gives: a `Result` for one, a list for each match.
-
-**The noun shows how many.** `find_` says nothing about how many items come back. When a `find_` function gives more than one item, its noun is plural, where the word has a plural: `find_imports` gives a list, `find_import` gives one. The return type is the proof for the compiler. The plural is for the reader of the call.
-
-##### A plural noun for a list, a singular noun for one item <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_search.gleam#L44-L50"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-
-```gleam
-pub fn find_imports(lines: List(String)) -> List(String) {
-  filter(lines, is_import)
-}
-
-pub fn find_import(lines: List(String), module: String) -> Result(String, Nil) {
-  find(lines, is_import_of(_, module))
-}
-```
-
 
 ##### Finding a user by email, and each inactive user <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_search.gleam#L13-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 

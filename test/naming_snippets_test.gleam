@@ -37,6 +37,7 @@ import snippets/naming_factory
 import snippets/naming_lifecycle
 import snippets/naming_modification
 import snippets/naming_module_namespace
+import snippets/naming_noun_count.{Order, OrderStore}
 import snippets/naming_parts
 import snippets/naming_processing
 import snippets/naming_property_no_verb
@@ -58,6 +59,7 @@ import snippets/upgrading_property_readers
 
 pub fn tests() -> TestSuite {
   describe("naming conventions", [
+    noun_count_tests(),
     module_namespace_tests(),
     creation_tests(),
     retrieval_tests(),
@@ -1268,6 +1270,29 @@ fn value_name_tests() -> UnitNode {
       |> should()
       |> be_equal(#(Ok(ada), Ok(ada)))
       |> or_fail_with("the names are wrong, not the behavior")
+    }),
+  ])
+}
+
+fn noun_count_tests() -> UnitNode {
+  let first = Order(id: 1, customer_id: 7, total: 300)
+  let second = Order(id: 2, customer_id: 8, total: 150)
+  let third = Order(id: 3, customer_id: 7, total: 90)
+  let store = OrderStore(orders: [first, second, third])
+  group("the noun shows how many", [
+    it("gives each order of a customer, or the one order with an id", fn() {
+      // Act
+      let loaded = #(
+        naming_noun_count.load_orders(store, 7),
+        naming_noun_count.load_order(store, 2),
+        naming_noun_count.load_order(store, 9),
+      )
+
+      // Assert
+      loaded
+      |> should()
+      |> be_equal(#([first, third], Ok(second), Error(Nil)))
+      |> or_fail_with("the plural gives a list, the singular one order")
     }),
   ])
 }
