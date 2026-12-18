@@ -75,12 +75,12 @@ fn cookie_tests() -> UnitNode {
       |> be_equal(None)
       |> or_fail_with("An empty cookie list has no session cookie")
     }),
-    it("get_cookie_value returns None for a missing cookie", fn() {
+    it("get_cookie_value_by_name returns None for a missing cookie", fn() {
       // Arrange
       let cookies = [transaction.simple_cookie("theme", "dark")]
 
       // Act
-      let result = transaction.get_cookie_value(cookies, "session")
+      let result = transaction.get_cookie_value_by_name(cookies, "session")
 
       // Assert
       result

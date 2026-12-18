@@ -5,7 +5,7 @@
 
 import dream/context.{type EmptyContext}
 import dream/http.{type Request, type Response}
-import dream/http/cookie.{get_cookie_value, simple_cookie}
+import dream/http/cookie.{get_cookie_value_by_name, simple_cookie}
 import dream/http/response.{Response, text_response}
 import dream/http/status
 import dream/router.{type EmptyServices}
@@ -20,7 +20,7 @@ pub fn show(
   _services: EmptyServices,
 ) -> Response {
   let visits =
-    get_cookie_value(request.cookies, "visits")
+    get_cookie_value_by_name(request.cookies, "visits")
     |> option.to_result(Nil)
     |> result.try(int.parse)
     |> result.unwrap(0)

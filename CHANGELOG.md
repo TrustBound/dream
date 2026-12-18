@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- Each function that reads one property of a value starts with `get_`
+  (naming rule 4.1), with no alias for the old name:
+  - `cookie_name` is now `get_cookie_name`, and `cookie_value` is now
+    `get_cookie_value`, in `dream/http/cookie`, `dream/http/transaction`
+    and `dream/http`.
+  - `get_cookie_value(cookies, name)` is now
+    `get_cookie_value_by_name(cookies, name)`. The name `get_cookie_value`
+    now reads the value of one cookie.
+  - `header_name` is now `get_header_name`, and `header_value` is now
+    `get_header_value`, in `dream/http/header`, `dream/http/transaction`
+    and `dream/http`.
+  - `params.field_optional` is now `params.get_optional_field`, also in
+    `dream/http`.
+  - `error.message` is now `error.get_error_message`.
+  See step 16 of the
+  [upgrade guide](https://hexdocs.pm/dream/3.0.0/guides/upgrading-to-3.html).
 - `server.new()` is now `server()`, with no alias. With the builder
   functions imported unqualified, a server starts as
   `server() |> router(app_router()) |> listen(3000)`. See the Migration
@@ -107,7 +123,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `require_json(request, decoder)` reads a JSON body, decodes it and returns
   `BadRequest` with the reason when a step fails.
-- `body_as_string(request)` returns the body as text, or `Error(Nil)`.
+- `get_body_as_string(request)` returns the body as text, or `Error(Nil)`.
 - `BodyReadError` in `dream/http/request`, with the one cause the server
   reports: `MalformedBody`.
 - `broadcaster.count_subscribers`.

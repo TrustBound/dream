@@ -1,4 +1,4 @@
-//// Example for the doc of `cookie.get_cookie_value`.
+//// Example for the doc of `cookie.get_cookie_value_by_name`.
 
 import dream/http/cookie
 import gleam/option.{type Option}
@@ -10,8 +10,8 @@ pub fn lookups() -> #(Option(String), Option(String)) {
   ]
 
   // Some("dark")
-  let theme = cookie.get_cookie_value(cookies, "theme")
+  let theme = cookie.get_cookie_value_by_name(cookies, "theme")
   // None
-  let missing = cookie.get_cookie_value(cookies, "missing")
+  let missing = cookie.get_cookie_value_by_name(cookies, "missing")
   #(theme, missing)
 }

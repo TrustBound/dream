@@ -1,8 +1,8 @@
 //// Examples for the doc comments of `dream/http/request`.
 
 import dream/http/request.{
-  type Request, Http, Http1, Http2, Http3, Https, body_as_string, get_int_param,
-  get_param, get_string_param, method_to_string,
+  type Request, Http, Http1, Http2, Http3, Https, get_body_as_string,
+  get_int_param, get_param, get_string_param, method_to_string,
 }
 import dream/http/response.{type Response, json_response, text_response}
 import dream/http/status
@@ -31,7 +31,7 @@ pub fn show_user(request: Request, _context, _services) -> Response {
   let path = request.path
 
   // Read the body as text and the path parameter as an Int
-  case body_as_string(request), get_int_param(request, "id") {
+  case get_body_as_string(request), get_int_param(request, "id") {
     Ok(body), Ok(id) ->
       text_response(
         status.ok,
@@ -44,7 +44,7 @@ pub fn show_user(request: Request, _context, _services) -> Response {
 }
 
 pub fn show_body(request: Request, _context, _services) -> Response {
-  case body_as_string(request) {
+  case get_body_as_string(request) {
     Ok(body) -> text_response(status.ok, body)
     Error(_) -> text_response(status.bad_request, "Body is not valid UTF-8")
   }

@@ -126,7 +126,10 @@ fn error_response(list_error: ListError) -> Response {
 }
 
 fn bad_request(request_error: error.Error) -> Response {
-  json_response(status.bad_request, error_json(error.message(request_error)))
+  json_response(
+    status.bad_request,
+    error_json(error.get_error_message(request_error)),
+  )
 }
 
 fn error_json(message: String) -> String {

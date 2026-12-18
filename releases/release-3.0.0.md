@@ -295,7 +295,7 @@ gleam deps update dream
 
 1. Update the `dream` requirement, and `gleam_stdlib` to 1.x. If your app used the Dream modules by path (`deps/dream/modules/*`), move them to Hex now (step 14).
 2. Replace `mist` with `dream_http_server`, and `glisten` with `dream_socket_server`.
-3. Read request bodies as a `RequestBody`: `Text`, `Bytes` or `Stream`. Use `require_json` or `body_as_string`, and answer the `Error` item of a stream.
+3. Read request bodies as a `RequestBody`: `Text`, `Bytes` or `Stream`. Use `require_json` or `get_body_as_string`, and answer the `Error` item of a stream.
 4. Call `context()` and `services()` before `router()`, and add the fourth type parameter where you write the `Dream` type.
 5. Add branches for `Connect`, `Trace` and `Other(String)` to a `case` over every `Method`.
 6. Answer the list of errors that `validate_json` returns.
@@ -308,6 +308,7 @@ gleam deps update dream
 13. Optionally, update your tests to `dream_test` 3.
 14. Replace path dependencies on the Dream modules with the Hex packages.
 15. Upgrade the Dream modules to their new major versions. The guide has a table with the main changes of each module and a link to its release notes.
+16. Rename the property readers: `cookie_name`, `cookie_value`, `header_name`, `header_value`, `field_optional` and `error.message` start with `get_`, and `get_cookie_value(cookies, name)` is now `get_cookie_value_by_name`.
 
 ## Acknowledgements
 

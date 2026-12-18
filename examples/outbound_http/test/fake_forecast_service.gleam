@@ -73,7 +73,7 @@ fn forecast(
     Ok("broken") -> text_response(500, "The database is down")
     Ok("slow") -> answer_when_released(services.slow_requests)
     Ok(city) -> unknown_city(city)
-    Error(problem) -> text_response(400, error.message(problem))
+    Error(problem) -> text_response(400, error.get_error_message(problem))
   }
 }
 
@@ -99,7 +99,7 @@ fn hourly(
       |> yielder.from_list
       |> stream_response(200, _, "text/plain")
     Ok(city) -> unknown_city(city)
-    Error(problem) -> text_response(400, error.message(problem))
+    Error(problem) -> text_response(400, error.get_error_message(problem))
   }
 }
 
@@ -109,7 +109,7 @@ fn create_watch(
   _services: FakeServices,
 ) -> Response {
   let city_decoder = decode.field("city", decode.string, decode.success)
-  case request.body_as_string(request) {
+  case request.get_body_as_string(request) {
     Ok(body) -> watch_response(json.parse(body, city_decoder))
     Error(Nil) -> text_response(400, "The body is not text")
   }

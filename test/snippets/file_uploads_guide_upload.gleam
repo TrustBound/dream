@@ -3,7 +3,7 @@ import dream/http.{
   type Request, type Response, bad_request, created, internal_server_error,
   json_response,
 }
-import dream/http/request.{body_as_string}
+import dream/http/request.{get_body_as_string}
 import gleam/bit_array
 import gleam/json
 import gleam/list
@@ -55,7 +55,7 @@ pub type Services {
 /// Read the first file from a multipart/form-data request body.
 ///
 /// Dream has no multipart parser. This minimal one is enough for the guide's
-/// examples. It reads the body with `body_as_string`, so it only handles
+/// examples. It reads the body with `get_body_as_string`, so it only handles
 /// files whose content is valid UTF-8: a binary upload arrives as `Bytes`
 /// and gives `Error(Nil)` here.
 pub fn parse_multipart(request: Request) -> Result(FileData, Nil) {
@@ -67,7 +67,7 @@ pub fn parse_multipart(request: Request) -> Result(FileData, Nil) {
 pub fn parse_multipart_files(request: Request) -> Result(List(FileData), Nil) {
   use content_type <- result.try(option.to_result(request.content_type, Nil))
   use #(_, boundary) <- result.try(string.split_once(content_type, "boundary="))
-  use body <- result.try(body_as_string(request))
+  use body <- result.try(get_body_as_string(request))
   let files =
     body
     |> string.split("--" <> boundary)
@@ -84,9 +84,9 @@ fn require_files(files: List(FileData)) -> Result(List(FileData), Nil) {
 
 fn parse_part(part: String) -> Result(FileData, Nil) {
   use #(head, content) <- result.try(string.split_once(part, "\r\n\r\n"))
-  use filename <- result.try(quoted_parameter(head, "filename=\""))
+  use filename <- result.try(get_quoted_parameter(head, "filename=\""))
   let content_type =
-    header_value(head, "Content-Type: ")
+    get_part_header(head, "Content-Type: ")
     |> result.unwrap("application/octet-stream")
   Ok(FileData(
     original_name: filename,
@@ -95,13 +95,13 @@ fn parse_part(part: String) -> Result(FileData, Nil) {
   ))
 }
 
-fn quoted_parameter(head: String, prefix: String) -> Result(String, Nil) {
+fn get_quoted_parameter(head: String, prefix: String) -> Result(String, Nil) {
   use #(_, rest) <- result.try(string.split_once(head, prefix))
   use #(value, _) <- result.try(string.split_once(rest, "\""))
   Ok(value)
 }
 
-fn header_value(head: String, prefix: String) -> Result(String, Nil) {
+fn get_part_header(head: String, prefix: String) -> Result(String, Nil) {
   use #(_, rest) <- result.try(string.split_once(head, prefix))
   string.split_once(rest, "\r\n")
   |> result.map(fn(pair) { pair.0 })

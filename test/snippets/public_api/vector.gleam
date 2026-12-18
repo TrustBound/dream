@@ -20,7 +20,7 @@ pub fn vector_to_list(vector: Vector) -> List(Float) {
   vector.numbers
 }
 
-pub fn vector_dimensions(vector: Vector) -> Int {
+pub fn get_vector_dimensions(vector: Vector) -> Int {
   count(vector.numbers, 0)
 }
 

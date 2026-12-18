@@ -4,12 +4,12 @@
 
 import gleam/result.{try}
 import snippets/public_api/vector.{
-  type VectorError, list_to_vector, vector_dimensions, vector_to_list,
+  type VectorError, get_vector_dimensions, list_to_vector, vector_to_list,
 }
 
 pub fn numbers_and_size(
   floats: List(Float),
 ) -> Result(#(List(Float), Int), VectorError) {
   use embedding <- try(list_to_vector(floats))
-  Ok(#(vector_to_list(embedding), vector_dimensions(embedding)))
+  Ok(#(vector_to_list(embedding), get_vector_dimensions(embedding)))
 }

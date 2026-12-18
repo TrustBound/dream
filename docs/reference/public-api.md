@@ -25,7 +25,7 @@ pub fn numbers_and_size(
   floats: List(Float),
 ) -> Result(#(List(Float), Int), VectorError) {
   use embedding <- try(list_to_vector(floats))
-  Ok(#(vector_to_list(embedding), vector_dimensions(embedding)))
+  Ok(#(vector_to_list(embedding), get_vector_dimensions(embedding)))
 }
 ```
 
@@ -56,7 +56,7 @@ pub fn describe_start(days: Range(Int)) -> String {
 }
 ```
 
-Otherwise the type is opaque. It then has a function for each thing a user reads from it, as `Vector` has `vector_to_list` and `vector_dimensions`.
+Otherwise the type is opaque. It then has a function for each thing a user reads from it, as `Vector` has `vector_to_list` and `get_vector_dimensions`.
 
 ### 4. Each public name is documented and tested
 

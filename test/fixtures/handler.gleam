@@ -74,7 +74,9 @@ pub fn id_param_handler(
     Error(param_error) ->
       Response(
         status: 400,
-        body: Text("Missing id parameter: " <> error.message(param_error)),
+        body: Text(
+          "Missing id parameter: " <> error.get_error_message(param_error),
+        ),
         headers: [],
         cookies: [],
         content_type: option.None,
@@ -93,7 +95,9 @@ pub fn multi_param_handler(
     Error(user_error), _ ->
       Response(
         status: 400,
-        body: Text("Missing user_id parameter: " <> error.message(user_error)),
+        body: Text(
+          "Missing user_id parameter: " <> error.get_error_message(user_error),
+        ),
         headers: [],
         cookies: [],
         content_type: option.None,
@@ -101,7 +105,9 @@ pub fn multi_param_handler(
     Ok(_user_id), Error(post_error) ->
       Response(
         status: 400,
-        body: Text("Missing post_id parameter: " <> error.message(post_error)),
+        body: Text(
+          "Missing post_id parameter: " <> error.get_error_message(post_error),
+        ),
         headers: [],
         cookies: [],
         content_type: option.None,
@@ -150,7 +156,7 @@ pub fn echo_stream_handler(
 }
 
 fn echo_body_as_text(request: Request) -> Response {
-  case request.body_as_string(request) {
+  case request.get_body_as_string(request) {
     Ok(text) -> plain_response(200, Text(text))
     Error(Nil) -> plain_response(500, Text("Invalid UTF-8 or a broken stream"))
   }

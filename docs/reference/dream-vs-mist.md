@@ -171,7 +171,10 @@ pub fn show_user(
   case user_result {
     Ok(user) -> json_response(ok, user_to_json(user))
     Error(http_error) ->
-      text_response(error.to_status_code(http_error), error.message(http_error))
+      text_response(
+        error.to_status_code(http_error),
+        error.get_error_message(http_error),
+      )
   }
 }
 

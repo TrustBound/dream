@@ -228,7 +228,7 @@ fn request_module_tests() -> UnitNode {
       |> be_equal(#(400, Text("Request body is not text")))
       |> or_fail_with("show_user should reject a binary body")
     }),
-    it("body_as_string example returns the streamed body", fn() {
+    it("get_body_as_string example returns the streamed body", fn() {
       // Arrange
       let request =
         test_request.create_streaming_request_from_strings(Post, "/", [
@@ -705,7 +705,7 @@ fn header_module_tests() -> UnitNode {
       ])
       |> or_fail_with("response_headers should return three headers")
     }),
-    it("header_name example returns Content-Type", fn() {
+    it("get_header_name example returns Content-Type", fn() {
       // Act
       let name = doc_http_header_name.content_type_name()
 
@@ -715,7 +715,7 @@ fn header_module_tests() -> UnitNode {
       |> be_equal("Content-Type")
       |> or_fail_with("content_type_name should return Content-Type")
     }),
-    it("header_value example returns application/json", fn() {
+    it("get_header_value example returns application/json", fn() {
       // Act
       let value = doc_http_header_value.content_type_value()
 

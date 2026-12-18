@@ -3,7 +3,8 @@
 import dream/http/request.{
   type Request, type RequestBody, Bytes, Connect, Delete, Get, Head, Http, Http1,
   MalformedBody, Options, Other, Patch, Post, Put, Request, Stream, Text, Trace,
-  body_as_string, get_int_param, get_param, get_query_param, get_string_param,
+  get_body_as_string, get_int_param, get_param, get_query_param,
+  get_string_param,
 }
 import dream/http/transaction
 import dream_test/matchers.{
@@ -106,13 +107,13 @@ pub fn tests() -> TestSuite {
 }
 
 fn body_as_string_tests() -> UnitNode {
-  group("body_as_string", [
+  group("get_body_as_string", [
     it("returns text body as string", fn() {
       // Arrange
       let request = create_test_request("test body")
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
@@ -126,7 +127,7 @@ fn body_as_string_tests() -> UnitNode {
       let request = create_request_with_body(Bytes(<<"héllo":utf8>>))
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
@@ -139,7 +140,7 @@ fn body_as_string_tests() -> UnitNode {
       let request = create_request_with_body(Bytes(<<0xFF, 0xD8, 0xFF, 0x00>>))
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
@@ -155,7 +156,7 @@ fn body_as_string_tests() -> UnitNode {
       let request = create_request_with_stream(stream)
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
@@ -170,7 +171,7 @@ fn body_as_string_tests() -> UnitNode {
       let request = create_request_with_stream(stream)
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
@@ -186,7 +187,7 @@ fn body_as_string_tests() -> UnitNode {
       let request = create_request_with_stream(stream)
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
@@ -200,7 +201,7 @@ fn body_as_string_tests() -> UnitNode {
       let request = create_request_with_body(Stream(yielder.from_list(items)))
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result

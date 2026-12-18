@@ -21,7 +21,7 @@ pub fn create(
   _context: EmptyContext,
   services: Services,
 ) -> Response {
-  case request.body_as_string(request) {
+  case request.get_body_as_string(request) {
     Error(Nil) ->
       json_response(status.bad_request, error_json("The body is not text"))
     Ok(input) -> submit(services, input)

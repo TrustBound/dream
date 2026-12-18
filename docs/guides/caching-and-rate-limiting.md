@@ -262,7 +262,7 @@ The first read is a miss, so it waits for the catalog. The second read is a hit,
 
 Expiry alone is not enough when the data changes. After a price change, the cache can show the old price for up to 60 seconds. So the write removes the entry:
 
-### Change the price, then remove the entry <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/cache/src/products_controller.gleam#L72-L84"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Change the price, then remove the entry <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/cache/src/products_controller.gleam#L75-L87"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn change_price(

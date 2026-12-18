@@ -109,7 +109,7 @@ pub fn get_user_id(request: Request) -> Int {
 pub fn show_user(request: Request) -> Response {
   case require_int(request, "id") {
     Ok(id) -> text_response(200, "User " <> int.to_string(id))
-    Error(reason) -> text_response(400, error.message(reason))
+    Error(reason) -> text_response(400, error.get_error_message(reason))
   }
 }
 

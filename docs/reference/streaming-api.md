@@ -63,7 +63,7 @@ pub fn describe_request_body(body: RequestBody) -> String {
 
 `RequestBody` and `ResponseBody` use the same constructor names, so a
 module that imports both qualifies one of them, as in `request.Text`.
-`body_as_string` gives the text of any request body, and `Error(Nil)`
+`get_body_as_string` gives the text of any request body, and `Error(Nil)`
 when the bytes are not valid UTF-8.
 
 ### ResponseBody <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_types.gleam#L40-L49"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
