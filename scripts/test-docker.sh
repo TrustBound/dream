@@ -33,7 +33,12 @@ sed 's#path = "../.."#path = "dream"#' examples/deployment/manifest.toml > "$CON
 cd "$CONTEXT"
 gleam deps download
 docker build --network none -t your-app .
-sh test/docker.sh
+sh test/docker.sh || {
+  # Show why: the app log and the last health checks of the app container
+  docker compose logs app
+  docker inspect --format '{{json .State.Health}}' "$(docker compose ps -aq app)"
+  exit 1
+}
 echo ""
 echo "The image builds with no network, the app answers /health in Docker"
 echo "Compose, and it stops on SIGTERM."

@@ -157,19 +157,20 @@ pub fn create_router() -> Router(EmptyContext, Services) {
 
 Configure Docker healthcheck. The Alpine Erlang image has `wget`, not `curl`:
 
-#### The health check of the Dockerfile <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/deployment/Dockerfile#L22-L24"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The health check of the Dockerfile <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/deployment/Dockerfile#L22-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```dockerfile
-# Mark the container unhealthy when /health does not answer 200
+# Mark the container unhealthy when /health does not answer 200. Ask 127.0.0.1:
+# "localhost" can be ::1, and the app listens on IPv4 (0.0.0.0) only.
 HEALTHCHECK --interval=5s --timeout=3s \
-  CMD wget -q -O /dev/null http://localhost:3000/health || exit 1
+  CMD wget -q -O /dev/null http://127.0.0.1:3000/health || exit 1
 ```
 
 ## Step 3: Build the image
 
 Create `Dockerfile`. This is the Dockerfile of the `deployment` example, which `make test-docker` builds and starts:
 
-### Dockerfile <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/deployment/Dockerfile#L1-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Dockerfile <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/deployment/Dockerfile#L1-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```dockerfile
 # Build stage: the Gleam image compiles the app into an Erlang shipment
@@ -193,9 +194,10 @@ COPY --from=build /app/build/erlang-shipment .
 # Expose port
 EXPOSE 3000
 
-# Mark the container unhealthy when /health does not answer 200
+# Mark the container unhealthy when /health does not answer 200. Ask 127.0.0.1:
+# "localhost" can be ::1, and the app listens on IPv4 (0.0.0.0) only.
 HEALTHCHECK --interval=5s --timeout=3s \
-  CMD wget -q -O /dev/null http://localhost:3000/health || exit 1
+  CMD wget -q -O /dev/null http://127.0.0.1:3000/health || exit 1
 
 # Run: entrypoint.sh replaces itself with the Erlang VM, so the VM is the
 # first process of the container and gets the SIGTERM of docker stop

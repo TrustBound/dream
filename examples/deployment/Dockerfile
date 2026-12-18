@@ -19,9 +19,10 @@ COPY --from=build /app/build/erlang-shipment .
 # Expose port
 EXPOSE 3000
 
-# Mark the container unhealthy when /health does not answer 200
+# Mark the container unhealthy when /health does not answer 200. Ask 127.0.0.1:
+# "localhost" can be ::1, and the app listens on IPv4 (0.0.0.0) only.
 HEALTHCHECK --interval=5s --timeout=3s \
-  CMD wget -q -O /dev/null http://localhost:3000/health || exit 1
+  CMD wget -q -O /dev/null http://127.0.0.1:3000/health || exit 1
 
 # Run: entrypoint.sh replaces itself with the Erlang VM, so the VM is the
 # first process of the container and gets the SIGTERM of docker stop

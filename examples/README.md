@@ -121,7 +121,7 @@ test/integration/test_helper.exs
 
 Integration tests run automatically on all pull requests. The `integration-tests` job of `.github/workflows/ci.yml` starts PostgreSQL for the database examples:
 
-### The PostgreSQL service of CI <a href="https://github.com/TrustBound/dream/blob/3.0.0/.github/workflows/ci.yml#L137-L148"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The PostgreSQL service of CI <a href="https://github.com/TrustBound/dream/blob/3.0.0/.github/workflows/ci.yml#L139-L150"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```yaml
   integration-tests:
