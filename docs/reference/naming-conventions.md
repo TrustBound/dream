@@ -132,6 +132,26 @@ pub fn build_cookie(builder: CookieBuilder) -> Cookie {
 
 ---
 
+#### `{noun}_{property}`
+**Purpose:** Gets any other property of a single item, when the property is not its name or its value.
+
+**Use when:** Extracting one field from a single record/type instance, such as a path, a line, a state or a count. The noun is the thing the property belongs to; the property is what is read.
+
+##### Reading a property of an error <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_property.gleam#L11-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+  let constraint = constraint_name(error)
+  let state = sql_state(error)
+  let path = migration_path(migrate_error)
+  let line = line_number(migrate_error)
+```
+
+**Do NOT use when:**
+- Searching for an item in a collection (use `get_{noun}` instead).
+- The noun would repeat the module name (`error.error_path`); name the thing the property belongs to instead.
+
+---
+
 ### 3. Modification (Immutable)
 
 #### `set_{noun}`
@@ -590,6 +610,21 @@ pub fn start_server(port: Int) {
 ```
 
 **Do NOT use when:** Initializing resources (use `init_{noun}` instead).
+
+#### `run_{noun}`
+**Purpose:** Runs an operation to its end in the call, and gives its result.
+
+**Use when:** Executing work that is finished when the function returns, such as SQL, a transaction or a command line.
+
+##### Running SQL, a transaction and the command line <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_run.gleam#L11-L13"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+  let created = run_sql("CREATE TABLE notes (id int)", connection)
+  let saved = run_transaction(plan, save_note)
+  let Nil = run_command_line(settings, database)
+```
+
+**Do NOT use when:** Starting something that keeps running after the call returns (use `start_{noun}` instead), or processing an HTTP request (use `handle_{noun}` instead).
 
 #### `stop_{noun}`
 **Purpose:** Stops a service or process immediately.

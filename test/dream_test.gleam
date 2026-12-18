@@ -42,6 +42,7 @@ import guides_deployment_templates_snippets_test
 import guides_sse_websockets_rest_snippets_test
 import learning_snippets_test
 import naming_snippets_test
+import reference_rules_snippets_test
 import reference_snippets_test
 import security_snippets_test
 import snippets/streaming_api_test
@@ -107,6 +108,10 @@ pub fn main() {
       unit.to_test_cases("doc_core_snippets", doc_core_snippets_test.tests()),
       unit.to_test_cases("snippets/naming", naming_snippets_test.tests()),
       unit.to_test_cases("reference snippets", reference_snippets_test.tests()),
+      unit.to_test_cases(
+        "reference rule snippets",
+        reference_rules_snippets_test.tests(),
+      ),
       unit.to_test_cases("security snippets", security_snippets_test.tests()),
       unit.to_test_cases("snippets/streaming_api", streaming_api_test.tests()),
       unit.to_test_cases("streaming_snippets", streaming_snippets_test.tests()),
