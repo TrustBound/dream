@@ -20,7 +20,7 @@ import dream_test/unit.{type UnitNode, describe, group, it}
 import fixtures/handler.{test_handler}
 import fixtures/request as test_request
 import gleam/int
-import gleam/option.{type Option}
+import gleam/option.{type Option, Some}
 import matchers/extract_route_params.{extract_route_params}
 import matchers/extract_streaming_flag.{extract_streaming_flag}
 
@@ -517,7 +517,7 @@ fn hostile_tests() -> UnitNode {
         #(200, Text("second get")),
         #(200, Text("post")),
         #(200, Text("files")),
-        #(405, option.Some("GET, POST")),
+        #(405, Some("GET, POST")),
         #(404, Text("Route not found")),
       ))
       |> or_fail_with(

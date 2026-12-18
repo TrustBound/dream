@@ -10,10 +10,12 @@ import dream/servers/mist/request as mist_request
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/mist_connection
+import fixtures/mist_connection.{
+  open_connection, start_accepting_factory, stop_factory,
+}
 import gleam/http
 import gleam/list
-import gleam/option
+import gleam/option.{Some}
 import gleam/result
 import mist
 
@@ -81,17 +83,17 @@ pub fn tests() -> TestSuite {
       }),
       it("reports an IPv4 client in dotted decimal", fn() {
         // Arrange
-        let factory = mist_connection.start_accepting_factory()
-        let connection = mist_connection.open_connection(<<>>, factory)
+        let factory = start_accepting_factory()
+        let connection = open_connection(<<>>, factory)
 
         // Act
         let remote_address = connected_remote_address(connection)
-        mist_connection.stop_factory(factory)
+        stop_factory(factory)
 
         // Assert
         remote_address
         |> should()
-        |> be_equal(option.Some("127.0.0.1"))
+        |> be_equal(Some("127.0.0.1"))
         |> or_fail_with("An IPv4 client is written in dotted decimal")
       }),
       it("reports a client on the IPv6 loopback as ::1", fn() {

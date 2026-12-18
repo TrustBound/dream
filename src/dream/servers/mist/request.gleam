@@ -24,10 +24,12 @@ import gleam/http.{
 import gleam/http/request as http_request
 import gleam/int
 import gleam/list
-import gleam/option
+import gleam/option.{Some}
 import gleam/result
 import gleam/string
-import mist.{type Connection, type IpAddress, get_connection_info}
+import mist.{
+  type Connection, type IpAddress, get_connection_info, ip_address_to_string,
+}
 
 /// Generate a simple request ID
 ///
@@ -147,7 +149,7 @@ pub fn convert_metadata(
       let ip_address: IpAddress = connection_info.ip_address
       // Dotted decimal for IPv4, and the RFC 5952 form for IPv6. An IPv4
       // client of an IPv6 socket arrives here as IPv4.
-      mist.ip_address_to_string(ip_address) |> option.Some
+      Some(ip_address_to_string(ip_address))
     }
     Error(_) -> option.None
   }

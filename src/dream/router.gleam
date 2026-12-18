@@ -169,8 +169,8 @@
 import dream/http/request.{type Method, type Request}
 import dream/http/response.{type Response}
 import dream/router/parser
-import dream/router/trie.{type Segment} as trie_module
-import gleam/list
+import dream/router/trie.{type Segment, insert} as trie_module
+import gleam/list.{append, fold, map, reverse}
 import gleam/option
 import gleam/order
 import gleam/string
@@ -213,9 +213,9 @@ pub type Route(context, services) {
 pub opaque type Router(context, services) {
   Router(
     trie: trie_module.RadixTrie(RouteHandler(context, services)),
-    /// Each route that was added, as its method key, its segments and its
-    /// handler, the newest first. `scope` copies them into another router.
-    routes: List(#(String, List(Segment), RouteHandler(context, services))),
+    /// Each route that was added, the newest first. `scope` copies them
+    /// into another router.
+    routes: List(AddedRoute(context, services)),
     /// Each method that a route has, once. `get_allowed_methods` tries them when
     /// no route matches a request.
     methods: List(Method),
@@ -234,6 +234,32 @@ type RouteHandler(context, services) {
     /// Param names in path order (e.g., ["id", "post_id"] for /users/:id/posts/:post_id)
     /// Used to remap params extracted during trie traversal to match route's param names
     param_names: List(String),
+  )
+}
+
+/// A route as the router keeps it, so that `scope` can add it to another
+/// router
+type AddedRoute(context, services) {
+  AddedRoute(
+    /// The method key of the trie
+    method: String,
+    segments: List(Segment),
+    handler: RouteHandler(context, services),
+  )
+}
+
+/// What `scope` adds to each route of the inner router: the segments and
+/// the param names of the prefix, and the function that enters the scope
+type ScopePrefix(outer, inner, services) {
+  ScopePrefix(
+    segments: List(Segment),
+    param_names: List(String),
+    enter: fn(
+      Request,
+      outer,
+      services,
+      fn(Request, inner, services) -> Response,
+    ) -> Response,
   )
 }
 
@@ -356,7 +382,10 @@ pub fn route(
     )
 
   let updated_router =
-    insert_route(router_value, method_string, segments, handler)
+    add_route(
+      router_value,
+      AddedRoute(method: method_string, segments: segments, handler: handler),
+    )
   Router(
     ..updated_router,
     methods: add_method(router_value.methods, method_value),
@@ -431,7 +460,10 @@ pub fn stream_route(
     )
 
   let updated_router =
-    insert_route(router_value, method_string, segments, handler)
+    add_route(
+      router_value,
+      AddedRoute(method: method_string, segments: segments, handler: handler),
+    )
   Router(
     ..updated_router,
     methods: add_method(router_value.methods, method_value),
@@ -522,27 +554,39 @@ pub fn scope(
   routes inner_router: Router(inner, services),
 ) -> Router(outer, services) {
   let prefix_segments = parser.parse_pattern(prefix)
-  let prefix_param_names = extract_param_names_from_segments(prefix_segments)
+  let scope_prefix =
+    ScopePrefix(
+      segments: prefix_segments,
+      param_names: extract_param_names_from_segments(prefix_segments),
+      enter: enter,
+    )
   // The routes of the inner router, the oldest first, so that a later route
   // replaces an earlier one as it did there
   let scoped_router =
-    list.fold(
-      list.reverse(inner_router.routes),
-      router_value,
-      fn(outer_router, inner_route) {
-        let #(method_string, segments, handler) = inner_route
-        insert_route(
-          outer_router,
-          method_string,
-          list.append(prefix_segments, segments),
-          scoped_handler(handler, prefix_param_names, enter),
-        )
-      },
-    )
+    inner_router.routes
+    |> reverse
+    |> map(add_scope_prefix(_, scope_prefix))
+    |> fold(router_value, add_route)
 
   Router(
     ..scoped_router,
     methods: list.fold(inner_router.methods, router_value.methods, add_method),
+  )
+}
+
+/// A route of the inner router under the prefix of the scope
+fn add_scope_prefix(
+  added_route: AddedRoute(inner, services),
+  prefix: ScopePrefix(outer, inner, services),
+) -> AddedRoute(outer, services) {
+  AddedRoute(
+    method: added_route.method,
+    segments: append(prefix.segments, added_route.segments),
+    handler: scoped_handler(
+      added_route.handler,
+      prefix.param_names,
+      prefix.enter,
+    ),
   )
 }
 
@@ -711,26 +755,25 @@ fn compare_method_names(first: Method, second: Method) -> order.Order {
   )
 }
 
-/// Adds a method to the list of the router's methods when it is not there yet
-/// Adds a route to the trie, and to the list of routes that `scope` copies
-fn insert_route(
+/// Adds a route to the trie, and to the list of routes that `scope` copies.
+/// In the trie, it replaces a route with the same method and path.
+fn add_route(
   router_value: Router(context, services),
-  method_string: String,
-  segments: List(Segment),
-  handler: RouteHandler(context, services),
+  added_route: AddedRoute(context, services),
 ) -> Router(context, services) {
   Router(
     ..router_value,
-    trie: trie_module.insert(
+    trie: insert(
       router_value.trie,
-      method_string,
-      segments,
-      handler,
+      added_route.method,
+      added_route.segments,
+      added_route.handler,
     ),
-    routes: [#(method_string, segments, handler), ..router_value.routes],
+    routes: [added_route, ..router_value.routes],
   )
 }
 
+/// Adds a method to the list of the router's methods when it is not there yet
 fn add_method(methods: List(Method), method: Method) -> List(Method) {
   case list.contains(methods, method) {
     True -> methods
