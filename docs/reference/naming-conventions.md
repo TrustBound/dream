@@ -346,6 +346,21 @@ pub fn apply_migration(schema: Schema, migration: Migration) -> Schema {
 
 **Do NOT use when:** You give the new value itself (use `set_{noun}` instead). It only starts work (use `run_{noun}` instead).
 
+#### `sort_{noun}`
+**Purpose:** Gives the same items in another order.
+
+**Use when:** Every item comes back, and only the order changes.
+
+##### Sorting users by name <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_print_sort.gleam#L22-L24"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn sort_users_by_name(users: List(User)) -> List(User) {
+  sort(users, compare_user_names)
+}
+```
+
+**Do NOT use when:** It leaves items out (use `omit_{noun}` or `find_{noun}` instead). It gives one part (use `get_{noun}` instead).
+
 ---
 
 ### 4. Type Conversion
@@ -413,6 +428,25 @@ fn format_query_parameter(parameter: #(String, String)) -> String {
 ```
 
 **Do NOT use when:** Converting between two structured types (use `convert_{from}_to_{to}` instead).
+
+#### `print_{noun}`
+**Purpose:** Writes text to standard output or standard error.
+
+**Use when:** The text is for a person at a terminal, such as a startup message or an error of the command line.
+
+##### Printing a startup message and a config error <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_print_sort.gleam#L14-L20"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn print_startup_message(port: Int) -> Nil {
+  println(format_startup_message(port))
+}
+
+pub fn print_config_error(message: String) -> Nil {
+  println_error("The config is not valid: " <> message)
+}
+```
+
+**Do NOT use when:** It writes storage (use `save_{noun}` instead). It makes the text (use `format_{noun}` instead).
 
 #### `{from}_to_{to}`
 **Purpose:** Short conversion form when the context makes the conversion clear.
@@ -1171,11 +1205,13 @@ A function can have the name of its value, with no verb, when all four are true:
 1. **It gives the thing itself.** The return type is one type. It is not a `Result`, an `Option` or a list, so the function cannot fail and cannot give nothing.
 2. **The name says which thing.** The name ends with the last word of the return type: `json_response` gives a `Response`, and `user_decoder` gives a `Decoder(User)`. Or the value holds its own name, and the function has that name in snake case.
 3. **It only makes the value.** Its parameters set the value up. It reads nothing from storage, starts nothing and changes nothing.
-4. **Every function of the package that gives this type has the same form.** A package does not have `json_response` and `create_html_response`.
+4. **Every function of the package that gives this type has the same form.** A package does not have `json_response` and `create_html_response`. The one exception is the general maker: a function with a verb whose noun is the name of the type, such as `create_rule` for `Rule`, builds any value of the type from its parts, and it does not break the group. A function that takes a value of the type as its first argument and gives it back changed, such as `set_why` for `Rule`, makes no value, so it does not break the group either.
 
 **Why:** such a function is a named value. A caller lists it next to others of its kind, such as the responses of a controller, and reads the list. `create_` on each line tells the reader nothing that the name does not already say.
 
 `{type}_response` (section 13) is one use of this rule.
+
+A tool can prove conditions 1 and 4, and the first form of condition 2. The second form of condition 2 and condition 3 are checks for a reader. A tool also leaves to a reader a name of one word, a function with no parameter, and a function whose return type it cannot read for certain.
 
 #### ✅ Acceptable: a decoder named as the value that it gives <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_value_name.gleam#L13-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -1323,7 +1359,7 @@ Each name repeats what the types and the function already say. The extra words m
 1. **Always use `{verb}_{noun}` pattern** for function names
 2. **Never prefix with module name** - the module provides the namespace. A short conversion of the module's own type is the one exception
 3. **Each prefix has a distinct purpose** - no overlaps allowed
-4. **Use descriptive verbs**: `create`, `get`, `find`, `count`, `compare`, `set`, `add`, `remove`, `omit`, `trim`, `apply`, `convert`, `parse`, `format`, `split`, `join`, `handle`, `route`, `validate`, `require`, `start`, `stop`, `delete`, `copy`, etc.
+4. **Use descriptive verbs**: `create`, `get`, `find`, `count`, `compare`, `set`, `add`, `remove`, `omit`, `trim`, `apply`, `sort`, `convert`, `parse`, `format`, `print`, `split`, `join`, `handle`, `route`, `validate`, `require`, `start`, `stop`, `delete`, `copy`, etc.
 5. **Use descriptive nouns**: be specific about what is being acted upon
 6. **Exceptions allowed**: 
    - Builder pattern: Simple verbs in fluent APIs when context is clear

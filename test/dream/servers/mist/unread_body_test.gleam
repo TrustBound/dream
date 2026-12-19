@@ -167,7 +167,7 @@ fn head_with_hidden_body(method: String, path: String) -> String {
   <> " "
   <> path
   <> " HTTP/1.1\r\nhost: localhost\r\ncontent-length: "
-  <> int.to_string(string.byte_size(hidden_request))
+  <> int.to_string(bit_array.byte_size(bit_array.from_string(hidden_request)))
   <> "\r\n\r\n"
 }
 

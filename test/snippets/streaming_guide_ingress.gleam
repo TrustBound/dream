@@ -13,7 +13,6 @@ import dream/router.{type Router, route, router, stream_route}
 import gleam/bit_array
 import gleam/int
 import gleam/result
-import gleam/string
 import gleam/yielder
 
 pub fn create_router() -> Router(context, services) {
@@ -36,7 +35,10 @@ pub fn create_router() -> Router(context, services) {
 
 pub fn upload_buffered(request: Request, _context, _services) -> Response {
   case request.body {
-    Text(text) -> create_upload_response(Ok(string.byte_size(text)))
+    Text(text) ->
+      create_upload_response(
+        Ok(bit_array.byte_size(bit_array.from_string(text))),
+      )
     Bytes(bytes) -> create_upload_response(Ok(bit_array.byte_size(bytes)))
     Stream(_chunks) ->
       text_response(status.bad_request, "Expected buffered request body")
