@@ -1,4 +1,4 @@
-import dream/servers/mist/server.{bind, listen, router} as dream
+import dream/servers/mist/server.{bind, listen, router, server}
 import gleam/io
 import router as app_router
 import simplifile
@@ -26,8 +26,9 @@ pub fn main() {
 
   io.println("=== STARTING SERVER ON PORT 3000 ===")
 
-  dream.new()
-  |> router(router_instance)
-  |> bind("localhost")
-  |> listen(3000)
+  let assert Ok(Nil) =
+    server()
+    |> router(router_instance)
+    |> bind("localhost")
+    |> listen(3000)
 }

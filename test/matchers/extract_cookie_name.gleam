@@ -1,6 +1,6 @@
 //// Custom matcher to extract the first cookie name from a cookie list.
 
-import dream/http/cookie.{type Cookie, cookie_name}
+import dream/http/cookie.{type Cookie, get_cookie_name}
 import dream_test/types.{
   type MatchResult, AssertionFailure, CustomMatcherFailure, MatchFailed, MatchOk,
 }
@@ -23,7 +23,7 @@ pub fn extract_cookie_name(
 ) -> MatchResult(String) {
   case result {
     MatchFailed(failure) -> MatchFailed(failure)
-    MatchOk([first, ..]) -> MatchOk(cookie_name(first))
+    MatchOk([first, ..]) -> MatchOk(get_cookie_name(first))
     MatchOk([]) -> empty_cookie_list_failure()
   }
 }

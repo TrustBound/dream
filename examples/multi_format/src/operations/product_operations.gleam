@@ -4,7 +4,7 @@
 //// It returns Result types with dream.Error.
 
 import dream/http/error.{type Error}
-import dream_postgres/client.{type Connection}
+import dream_postgres/pool.{type Connection}
 import models/product as product_model
 import types/product.{type Product}
 

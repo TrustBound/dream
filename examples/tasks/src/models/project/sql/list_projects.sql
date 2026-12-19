@@ -1,5 +1,6 @@
 -- name: list_projects
 -- List all projects
+-- returns: many ListProjectsRow
 SELECT
   id,
   name,

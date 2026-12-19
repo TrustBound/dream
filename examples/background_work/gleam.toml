@@ -1,0 +1,16 @@
+name = "dream_example_background_work"
+version = "0.1.0"
+description = "Background work - a supervised job worker with a bounded queue, timeouts, a periodic cleanup and a clean stop"
+licences = ["MIT"]
+
+[dependencies]
+dream = { path = "../.." }
+dream_ets = { git = "https://github.com/TrustBound/dream_ets.git", ref = "3dd062f0fdaab32aed2ad000862285496bcc275e" }
+gleam_erlang = ">= 1.0.0 and < 2.0.0"
+gleam_json = ">= 2.2.0 and < 4.0.0"
+gleam_otp = ">= 1.2.0 and < 2.0.0"
+gleam_stdlib = ">= 0.44.0 and < 2.0.0"
+
+[dev-dependencies]
+dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "29e20450d9dd4cb86337b32395f2867adda99345" }
+simplifile = ">= 2.3.0 and < 3.0.0"

@@ -5,8 +5,7 @@ licences = ["MIT"]
 
 [dependencies]
 dream = { path = "../.." }
-dream_http_client = { path = "../../modules/http_client" }
+dream_http_client = { git = "https://github.com/TrustBound/dream_http_client.git", ref = "670b51b63a9e98e56cc52893321c10f5f13b2488" }
 gleam_http = ">= 4.0.0 and < 5.0.0"
+gleam_json = ">= 2.2.0 and < 4.0.0"
 gleam_stdlib = ">= 0.44.0 and < 2.0.0"
-mist = ">= 5.0.3 and < 6.0.0"
-

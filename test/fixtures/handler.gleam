@@ -7,10 +7,8 @@ import dream/http/params.{require_int}
 import dream/http/request.{type Request}
 import dream/http/response.{type Response, Response, Text}
 import dream/router.{type EmptyServices}
-import gleam/bit_array
 import gleam/int
 import gleam/option
-import gleam/yielder
 
 /// A generic test handler that returns a 200 response with "test" body.
 pub fn test_handler(
@@ -76,7 +74,9 @@ pub fn id_param_handler(
     Error(param_error) ->
       Response(
         status: 400,
-        body: Text("Missing id parameter: " <> error.message(param_error)),
+        body: Text(
+          "Missing id parameter: " <> error.get_error_message(param_error),
+        ),
         headers: [],
         cookies: [],
         content_type: option.None,
@@ -95,7 +95,9 @@ pub fn multi_param_handler(
     Error(user_error), _ ->
       Response(
         status: 400,
-        body: Text("Missing user_id parameter: " <> error.message(user_error)),
+        body: Text(
+          "Missing user_id parameter: " <> error.get_error_message(user_error),
+        ),
         headers: [],
         cookies: [],
         content_type: option.None,
@@ -103,7 +105,9 @@ pub fn multi_param_handler(
     Ok(_user_id), Error(post_error) ->
       Response(
         status: 400,
-        body: Text("Missing post_id parameter: " <> error.message(post_error)),
+        body: Text(
+          "Missing post_id parameter: " <> error.get_error_message(post_error),
+        ),
         headers: [],
         cookies: [],
         content_type: option.None,
@@ -130,13 +134,12 @@ pub fn echo_buffered_handler(
   _context: context.AppContext,
   _services: EmptyServices,
 ) -> Response {
-  Response(
-    status: 200,
-    body: Text(request.body),
-    headers: [],
-    cookies: [],
-    content_type: option.None,
-  )
+  case request.body {
+    request.Text(text) -> plain_response(200, Text(text))
+    request.Bytes(bytes) -> plain_response(200, response.Bytes(bytes))
+    request.Stream(_chunks) ->
+      plain_response(400, Text("Expected buffered body"))
+  }
 }
 
 /// A handler that reads and echoes a streaming body.
@@ -145,36 +148,26 @@ pub fn echo_stream_handler(
   _context: context.AppContext,
   _services: EmptyServices,
 ) -> Response {
-  case request.stream {
-    option.Some(stream) -> {
-      let body =
-        stream |> yielder.fold(<<>>, bit_array.append) |> bit_array.to_string
-      case body {
-        Ok(text) ->
-          Response(
-            status: 200,
-            body: Text(text),
-            headers: [],
-            cookies: [],
-            content_type: option.None,
-          )
-        Error(_utf8_error) ->
-          Response(
-            status: 500,
-            body: Text("Invalid UTF-8"),
-            headers: [],
-            cookies: [],
-            content_type: option.None,
-          )
-      }
-    }
-    option.None ->
-      Response(
-        status: 400,
-        body: Text("Expected stream"),
-        headers: [],
-        cookies: [],
-        content_type: option.None,
-      )
+  case request.body {
+    request.Stream(_chunks) -> echo_body_as_text(request)
+    request.Text(_text) -> plain_response(400, Text("Expected stream"))
+    request.Bytes(_bytes) -> plain_response(400, Text("Expected stream"))
   }
+}
+
+fn echo_body_as_text(request: Request) -> Response {
+  case request.get_body_as_string(request) {
+    Ok(text) -> plain_response(200, Text(text))
+    Error(Nil) -> plain_response(500, Text("Invalid UTF-8 or a broken stream"))
+  }
+}
+
+fn plain_response(status: Int, body: response.ResponseBody) -> Response {
+  Response(
+    status: status,
+    body: body,
+    headers: [],
+    cookies: [],
+    content_type: option.None,
+  )
 }

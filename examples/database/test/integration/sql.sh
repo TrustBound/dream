@@ -1,0 +1,8 @@
+# Proves the queries of src/sql/ and the code that Dream Model makes from them:
+# src/sql.gleam must be what Dream Model generates, and "make models" must
+# run. The test-integration target of the Makefile runs this script from
+# the example folder, after the migrations.
+set -eu
+export DATABASE_URL="postgres://postgres:postgres@localhost:5435/dream_example_database_db?sslmode=disable"
+gleam run -m dream_model -- --check
+make models

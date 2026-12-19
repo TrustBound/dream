@@ -1,0 +1,14 @@
+name = "dream_example_deployment"
+version = "0.1.0"
+description = "A Dream app in a Docker image, started with Docker Compose"
+licences = ["MIT"]
+
+[dependencies]
+dream = { path = "../.." }
+gleam_stdlib = ">= 0.44.0 and < 2.0.0"
+gleam_erlang = ">= 1.0.0 and < 2.0.0"
+gleam_otp = ">= 1.2.0 and < 2.0.0"
+envoy = ">= 1.0.0 and < 2.0.0"
+dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "b7154bd73cfce3bdc3f489192c0be296bc2275b5" }
+dream_errors = { git = "https://github.com/TrustBound/dream_errors.git", ref = "266ccad6bd91d1bf12e14d8d2bf86d569c70db75" }
+dream_migrate = { git = "https://github.com/TrustBound/dream_migrate.git", ref = "5a9461083b3ded73a6cfaafcc7019f1ad40b504c" }

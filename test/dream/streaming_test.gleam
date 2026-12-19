@@ -5,16 +5,15 @@
 
 import dream/context
 import dream/dream
-import dream/http/request.{type Request, Post, Request, body_as_string}
+import dream/http/request.{type Request, Post, Request, get_body_as_string}
 import dream/http/response.{type Response, Response, Text}
 import dream/router.{
   type EmptyServices, EmptyServices, Middleware, build_controller_chain, route,
   stream_route,
 }
-import dream_test/assertions/should.{
-  be_error, be_ok, equal, or_fail_with, should,
-}
-import dream_test/unit.{type UnitTest, describe, it}
+import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{type UnitNode, describe, group, it}
 import fixtures/handler.{
   echo_buffered_handler, echo_stream_handler, test_handler,
 }
@@ -28,7 +27,7 @@ import matchers/extract_body_text.{extract_body_text}
 // Tests
 // ============================================================================
 
-pub fn tests() -> UnitTest {
+pub fn tests() -> TestSuite {
   describe("streaming", [
     body_as_string_tests(),
     middleware_streaming_tests(),
@@ -37,21 +36,21 @@ pub fn tests() -> UnitTest {
   ])
 }
 
-fn body_as_string_tests() -> UnitTest {
-  describe("body_as_string", [
+fn body_as_string_tests() -> UnitNode {
+  group("get_body_as_string", [
     it("returns empty string for empty stream", fn() {
       // Arrange
       let stream = yielder.empty()
       let request = test_request.create_streaming_request(Post, "/test", stream)
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
       |> should()
       |> be_ok()
-      |> equal("")
+      |> be_equal("")
       |> or_fail_with("Empty stream should return empty string")
     }),
     it("returns error for invalid UTF-8", fn() {
@@ -60,7 +59,7 @@ fn body_as_string_tests() -> UnitTest {
       let request = test_request.create_streaming_request(Post, "/test", stream)
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
@@ -78,13 +77,13 @@ fn body_as_string_tests() -> UnitTest {
       let request = test_request.create_streaming_request(Post, "/test", stream)
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
       |> should()
       |> be_ok()
-      |> equal("Chunk 1Chunk 2")
+      |> be_equal("Chunk 1Chunk 2")
       |> or_fail_with("Should collect all chunks")
     }),
     it("handles many chunks", fn() {
@@ -100,13 +99,13 @@ fn body_as_string_tests() -> UnitTest {
       let request = test_request.create_streaming_request(Post, "/test", stream)
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
       |> should()
       |> be_ok()
-      |> equal("Chunk 1 Chunk 2 Chunk 3 Chunk 4 Chunk 5")
+      |> be_equal("Chunk 1 Chunk 2 Chunk 3 Chunk 4 Chunk 5")
       |> or_fail_with("Should handle many chunks")
     }),
     it("returns empty string for buffered empty body", fn() {
@@ -114,20 +113,20 @@ fn body_as_string_tests() -> UnitTest {
       let request = test_request.create_request_with_body(Post, "/test", "")
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
       |> should()
       |> be_ok()
-      |> equal("")
+      |> be_equal("")
       |> or_fail_with("Empty buffered body should return empty string")
     }),
   ])
 }
 
-fn middleware_streaming_tests() -> UnitTest {
-  describe("middleware with streaming", [
+fn middleware_streaming_tests() -> UnitNode {
+  group("middleware with streaming", [
     it("preserves stream through pass-through middleware", fn() {
       // Arrange
       let stream = yielder.from_list([bit_array.from_string("test")])
@@ -144,7 +143,7 @@ fn middleware_streaming_tests() -> UnitTest {
       // Assert
       response.status
       |> should()
-      |> equal(200)
+      |> be_equal(200)
       |> or_fail_with("Middleware should preserve stream")
     }),
     it("can consume stream before controller", fn() {
@@ -157,10 +156,9 @@ fn middleware_streaming_tests() -> UnitTest {
         services,
         next,
       ) {
-        case body_as_string(inner_request) {
+        case get_body_as_string(inner_request) {
           Ok(body) -> {
-            let new_request =
-              Request(..inner_request, body: body, stream: option.None)
+            let new_request = Request(..inner_request, body: request.Text(body))
             next(new_request, app_context, services)
           }
           Error(_stream_error) ->
@@ -168,7 +166,10 @@ fn middleware_streaming_tests() -> UnitTest {
         }
       }
       let controller = fn(inner_request: Request, _ctx, _svc) -> Response {
-        Response(200, Text(inner_request.body), [], [], option.None)
+        case inner_request.body {
+          request.Text(text) -> Response(200, Text(text), [], [], option.None)
+          _ -> Response(400, Text("Expected a Text body"), [], [], option.None)
+        }
       }
       let chain =
         build_controller_chain([Middleware(consuming_middleware)], controller)
@@ -180,7 +181,7 @@ fn middleware_streaming_tests() -> UnitTest {
       // Assert
       response.status
       |> should()
-      |> equal(200)
+      |> be_equal(200)
       |> or_fail_with("Status should be 200")
     }),
     it("passes consumed body to controller", fn() {
@@ -193,10 +194,9 @@ fn middleware_streaming_tests() -> UnitTest {
         services,
         next,
       ) {
-        case body_as_string(inner_request) {
+        case get_body_as_string(inner_request) {
           Ok(body) -> {
-            let new_request =
-              Request(..inner_request, body: body, stream: option.None)
+            let new_request = Request(..inner_request, body: request.Text(body))
             next(new_request, app_context, services)
           }
           Error(_stream_error) ->
@@ -204,7 +204,10 @@ fn middleware_streaming_tests() -> UnitTest {
         }
       }
       let controller = fn(inner_request: Request, _ctx, _svc) -> Response {
-        Response(200, Text(inner_request.body), [], [], option.None)
+        case inner_request.body {
+          request.Text(text) -> Response(200, Text(text), [], [], option.None)
+          _ -> Response(400, Text("Expected a Text body"), [], [], option.None)
+        }
       }
       let chain =
         build_controller_chain([Middleware(consuming_middleware)], controller)
@@ -217,14 +220,14 @@ fn middleware_streaming_tests() -> UnitTest {
       response
       |> should()
       |> extract_body_text()
-      |> equal("consumed")
+      |> be_equal("consumed")
       |> or_fail_with("Controller should receive consumed body")
     }),
   ])
 }
 
-fn stream_error_tests() -> UnitTest {
-  describe("stream error handling", [
+fn stream_error_tests() -> UnitNode {
+  group("stream error handling", [
     it("handles invalid UTF-8 gracefully", fn() {
       // Arrange
       let invalid_chunk = <<0xFF, 0xFE, 0xFD>>
@@ -232,7 +235,7 @@ fn stream_error_tests() -> UnitTest {
       let request = test_request.create_streaming_request(Post, "/test", stream)
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
@@ -246,20 +249,20 @@ fn stream_error_tests() -> UnitTest {
       let request = test_request.create_streaming_request(Post, "/test", stream)
 
       // Act
-      let result = body_as_string(request)
+      let result = get_body_as_string(request)
 
       // Assert
       result
       |> should()
       |> be_ok()
-      |> equal("test")
+      |> be_equal("test")
       |> or_fail_with("First consumption should work")
     }),
   ])
 }
 
-fn route_streaming_tests() -> UnitTest {
-  describe("route streaming", [
+fn route_streaming_tests() -> UnitNode {
+  group("route streaming", [
     it("buffered route receives full body", fn() {
       // Arrange
       let test_router = create_test_router()
@@ -275,7 +278,7 @@ fn route_streaming_tests() -> UnitTest {
       response
       |> should()
       |> extract_body_text()
-      |> equal("buffered data")
+      |> be_equal("buffered data")
       |> or_fail_with("Should receive buffered data")
     }),
     it("streaming route receives stream", fn() {
@@ -294,7 +297,7 @@ fn route_streaming_tests() -> UnitTest {
       response
       |> should()
       |> extract_body_text()
-      |> equal("streamed data")
+      |> be_equal("streamed data")
       |> or_fail_with("Should receive streamed data")
     }),
     it("streaming route handles empty stream", fn() {
@@ -313,7 +316,7 @@ fn route_streaming_tests() -> UnitTest {
       response
       |> should()
       |> extract_body_text()
-      |> equal("")
+      |> be_equal("")
       |> or_fail_with("Should handle empty stream")
     }),
     it("buffered route handles empty body", fn() {
@@ -330,7 +333,7 @@ fn route_streaming_tests() -> UnitTest {
       response
       |> should()
       |> extract_body_text()
-      |> equal("")
+      |> be_equal("")
       |> or_fail_with("Should handle empty body")
     }),
     it("returns 404 for nonexistent route", fn() {
@@ -346,7 +349,7 @@ fn route_streaming_tests() -> UnitTest {
       // Assert
       response.status
       |> should()
-      |> equal(404)
+      |> be_equal(404)
       |> or_fail_with("Should return 404")
     }),
   ])
