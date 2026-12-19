@@ -236,13 +236,12 @@ pub type Request {
 /// import dream/http/request.{type BodyReadError, type Request, Bytes, Stream, Text}
 /// import gleam/bit_array
 /// import gleam/result
-/// import gleam/string
 /// import gleam/yielder
 ///
 /// pub fn body_size(request: Request) -> Result(Int, BodyReadError) {
 ///   case request.body {
 ///     // A normal route, body is valid UTF-8
-///     Text(text) -> Ok(string.byte_size(text))
+///     Text(text) -> Ok(bit_array.byte_size(bit_array.from_string(text)))
 ///     // A normal route, body is not valid UTF-8
 ///     Bytes(bytes) -> Ok(bit_array.byte_size(bytes))
 ///     // A stream_route: add up the chunks as they arrive. An Error item means

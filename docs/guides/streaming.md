@@ -395,7 +395,7 @@ Uploaded 30 bytes successfully
 
 Routes must explicitly enable streaming to receive streamed request bodies:
 
-#### Buffered and streaming routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_guide_ingress.gleam#L6-L35"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Buffered and streaming routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_guide_ingress.gleam#L6-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/http/request.{
@@ -408,7 +408,6 @@ import dream/router.{type Router, route, router, stream_route}
 import gleam/bit_array
 import gleam/int
 import gleam/result
-import gleam/string
 import gleam/yielder
 
 pub fn create_router() -> Router(context, services) {
@@ -446,9 +445,12 @@ never handled as a complete one.
 The controller below counts the bytes with `yielder.try_fold`, which stops
 at the first `Error` item. On an `Error` it answers 400.
 
-### Process Streaming Uploads <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_guide_ingress.gleam#L46-L81"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Process Streaming Uploads <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_guide_ingress.gleam#L45-L80"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
+  }
+}
+
 pub fn upload_stream(request: Request, _context, _services) -> Response {
   case request.body {
     Stream(stream) ->
@@ -482,9 +484,6 @@ fn create_upload_response(counted: Result(Int, BodyReadError)) -> Response {
       )
     // The connection broke before the client sent the whole body
     Error(MalformedBody) ->
-      text_response(status.bad_request, "The upload stopped before its end")
-  }
-}
 ```
 
 ### Saving Streamed Files <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_guide_saving.gleam#L6-L80"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -1311,9 +1310,12 @@ fn handle_upload_result(result: Result(String, UploadError)) -> Response {
 }
 ```
 
-### 3. Use Streaming Routes Explicitly <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_guide_ingress.gleam#L83-L103"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### 3. Use Streaming Routes Explicitly <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_guide_ingress.gleam#L82-L102"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
+  }
+}
+
 // DON'T: assume every POST route streams. This body arrives buffered.
 pub fn create_buffered_upload_router() -> Router(context, services) {
   router()
@@ -1332,9 +1334,6 @@ pub fn create_streaming_upload_router() -> Router(context, services) {
     method: Post,
     path: "/upload",
     controller: upload_stream,
-    middleware: [],
-  )
-}
 ```
 
 ### 4. Clean Up Resources <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_guide_saving.gleam#L82-L138"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>

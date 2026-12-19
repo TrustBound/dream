@@ -135,7 +135,7 @@ In Dream 3 it has one:
 
 A `RequestBody` has three shapes:
 
-### The `RequestBody` type <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/http/request.gleam#L262-L276"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The `RequestBody` type <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/http/request.gleam#L261-L275"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type RequestBody {
@@ -452,7 +452,7 @@ pub fn method_to_string(method: Method) -> String {
 
 In Dream 3 it names the new ones too:
 
-### Name the new methods <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/http/request.gleam#L357-L370"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Name the new methods <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/http/request.gleam#L356-L369"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn method_to_string(method: Method) -> String {
