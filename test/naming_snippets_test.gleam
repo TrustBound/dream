@@ -39,6 +39,7 @@ import snippets/naming_modification
 import snippets/naming_module_namespace
 import snippets/naming_noun_count.{Order, OrderStore}
 import snippets/naming_parts
+import snippets/naming_print_sort
 import snippets/naming_processing
 import snippets/naming_property_no_verb
 import snippets/naming_responses
@@ -66,6 +67,7 @@ pub fn tests() -> TestSuite {
     search_tests(),
     modification_tests(),
     part_tests(),
+    print_and_sort_tests(),
     conversion_tests(),
     check_tests(),
     processing_tests(),
@@ -1293,6 +1295,40 @@ fn noun_count_tests() -> UnitNode {
       |> should()
       |> be_equal(#([first, third], Ok(second), Error(Nil)))
       |> or_fail_with("the plural gives a list, the singular one order")
+    }),
+  ])
+}
+
+fn print_and_sort_tests() -> UnitNode {
+  group("printing and sorting", [
+    it("prints without failing, and prints the text that format makes", fn() {
+      // Act
+      let printed = #(
+        naming_print_sort.print_startup_message(3000),
+        naming_print_sort.print_config_error("port is missing"),
+        naming_print_sort.format_startup_message(3000),
+      )
+
+      // Assert
+      printed
+      |> should()
+      |> be_equal(#(Nil, Nil, "Listening on port 3000"))
+      |> or_fail_with("print should write the text that format makes")
+    }),
+    it("gives every user back, ordered by name", fn() {
+      // Arrange
+      let bob = naming_print_sort.User(id: 2, name: "Bob")
+      let ada = naming_print_sort.User(id: 1, name: "Ada")
+      let cy = naming_print_sort.User(id: 3, name: "Cy")
+
+      // Act
+      let sorted = naming_print_sort.sort_users_by_name([bob, cy, ada])
+
+      // Assert
+      sorted
+      |> should()
+      |> be_equal([ada, bob, cy])
+      |> or_fail_with("the same three users, ordered by name")
     }),
   ])
 }
