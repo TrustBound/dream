@@ -1,36 +1,51 @@
 //// HTTP cookie types and utilities
 ////
+//// Guide: [Send responses, cookies and files](https://hexdocs.pm/dream/3.0.0/guides/responses.html).
+////
 //// Types and functions for working with HTTP cookies. Cookies can be used
 //// with both requests and responses.
 ////
 //// ## Quick Start
 ////
+//// ### Create and read cookies <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_cookie_module.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+////
 //// ```gleam
-//// import dream/http/cookie
+//// //// Example for the module doc of `dream/http/cookie`.
 ////
-//// // Simple cookie
-//// cookie.simple_cookie("session_id", "abc123")
+//// import dream/http/cookie.{
+////   type Cookie, create_cookie, create_secure_cookie, get_cookie_value_by_name,
+//// }
+//// import dream/http/request.{type Request}
+//// import gleam/option.{None, Some}
 ////
-//// // Secure cookie (recommended for sensitive data)
-//// cookie.secure_cookie("auth_token", "xyz789")
+//// pub fn new_cookies() -> List(Cookie) {
+////   [
+////     // Simple cookie
+////     create_cookie("theme", "dark"),
+////     // Secure cookie (recommended for sensitive data)
+////     create_secure_cookie("session_id", "abc123"),
+////   ]
+//// }
 ////
-//// // Get cookie from request
-//// case cookie.get_cookie_value(request.cookies, "session_id") {
-////   Some(id) -> // Use the session ID
-////   None -> // No session cookie
+//// pub fn session_status(request: Request) -> String {
+////   // Get cookie from request
+////   case get_cookie_value_by_name(request.cookies, "session_id") {
+////     Some(id) -> "Session " <> id
+////     None -> "No session cookie"
+////   }
 //// }
 //// ```
 ////
 //// ## Security
 ////
-//// For sensitive data (sessions, auth tokens), always use `secure_cookie()` which sets:
+//// For sensitive data (sessions, auth tokens), always use `create_secure_cookie()` which sets:
 //// - `secure=True`: Only sent over HTTPS
 //// - `httpOnly=True`: Not accessible to JavaScript (XSS protection)
 //// - `sameSite=Strict`: Prevents CSRF attacks
 
-import gleam/list
-import gleam/option
-import gleam/string
+import gleam/list.{reverse}
+import gleam/option.{type Option, Some}
+import gleam/string.{lowercase}
 
 /// SameSite cookie attribute
 ///
@@ -42,34 +57,40 @@ import gleam/string
 ///
 /// ## Example
 ///
-/// ```gleam
-/// import dream/http/cookie.{Cookie, Strict}
-/// import gleam/option
+/// ### Set SameSite <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_cookie_same_site.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
-/// Cookie(
-///   name: "session",
-///   value: "abc123",
-///   same_site: option.Some(Strict),
-///   // ... other fields
-/// )
+/// ```gleam
+/// //// Example for the doc of `cookie.SameSite`.
+///
+/// import dream/http/cookie.{type Cookie, Cookie, Lax, create_secure_cookie}
+/// import gleam/option.{Some}
+///
+/// pub fn session_cookie() -> Cookie {
+///   Cookie(..create_secure_cookie("session", "abc123"), same_site: Some(Lax))
+/// }
 /// ```
 pub type SameSite {
+  /// Restrict the cookie to same-site requests.
   Strict
+  /// Send the cookie for same-site requests and eligible top-level navigations.
   Lax
+  /// Allow cross-site cookie use. Browsers also require the Secure attribute.
   None
 }
 
 /// HTTP cookie type
 ///
 /// Represents an HTTP cookie with all standard attributes.
-/// Use `simple_cookie()` or `secure_cookie()` to create cookies
+/// Use `create_cookie()` or `create_secure_cookie()` to create cookies
 /// rather than constructing this directly.
 ///
 /// ## Fields
 ///
 /// - `name`: Cookie name (case-sensitive)
 /// - `value`: Cookie value
-/// - `expires`: Expiration as Unix timestamp (seconds since epoch)
+/// - `expires`: Expiration as Unix timestamp (seconds since epoch). The
+///   `Set-Cookie` header writes it as an HTTP date in UTC, for example
+///   `Expires=Tue, 14 Nov 2023 22:13:20 GMT`
 /// - `max_age`: Lifetime in seconds from now
 /// - `domain`: Domain where cookie is valid (defaults to current domain)
 /// - `path`: Path where cookie is valid (defaults to current path)
@@ -79,39 +100,49 @@ pub type SameSite {
 ///
 /// ## Example
 ///
+/// ### Build or construct a cookie <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_cookie_type.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
 /// ```gleam
-/// import dream/http/cookie.{Cookie, Strict}
-/// import gleam/option
+/// //// Example for the doc of `cookie.Cookie`.
 ///
-/// // Using builder (recommended)
-/// cookie.secure_cookie("auth_token", "xyz789")
+/// import dream/http/cookie.{type Cookie, Cookie, Strict, create_secure_cookie}
+/// import gleam/option.{None, Some}
 ///
-/// // Constructing manually
-/// Cookie(
-///   name: "auth_token",
-///   value: "xyz789",
-///   expires: option.None,
-///   max_age: option.Some(3600),  // 1 hour
-///   domain: option.None,
-///   path: option.Some("/"),
-///   secure: True,
-///   http_only: True,
-///   same_site: option.Some(Strict),
-/// )
+/// pub fn builder_cookie() -> Cookie {
+///   // Using builder (recommended)
+///   create_secure_cookie("auth_token", "xyz789")
+/// }
+///
+/// pub fn manual_cookie() -> Cookie {
+///   // Constructing manually
+///   Cookie(
+///     name: "auth_token",
+///     value: "xyz789",
+///     expires: None,
+///     // 1 hour
+///     max_age: Some(3600),
+///     domain: None,
+///     path: Some("/"),
+///     secure: True,
+///     http_only: True,
+///     same_site: Some(Strict),
+///   )
+/// }
 /// ```
 pub type Cookie {
+  /// A named cookie with its value and browser delivery policy.
   Cookie(
     name: String,
     value: String,
-    expires: option.Option(Int),
+    expires: Option(Int),
     // Unix timestamp
-    max_age: option.Option(Int),
+    max_age: Option(Int),
     // Seconds
-    domain: option.Option(String),
-    path: option.Option(String),
+    domain: Option(String),
+    path: Option(String),
     secure: Bool,
     http_only: Bool,
-    same_site: option.Option(SameSite),
+    same_site: Option(SameSite),
   )
 }
 
@@ -121,13 +152,20 @@ pub type Cookie {
 ///
 /// ## Example
 ///
-/// ```gleam
-/// import dream/http/cookie
+/// ### Get the name <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_cookie_name.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
-/// let c = cookie.simple_cookie("session_id", "abc123")
-/// cookie.cookie_name(c)  // "session_id"
+/// ```gleam
+/// //// Example for the doc of `cookie.get_cookie_name`.
+///
+/// import dream/http/cookie.{create_cookie, get_cookie_name}
+///
+/// pub fn session_cookie_name() -> String {
+///   let session_cookie = create_cookie("session_id", "abc123")
+///   // Returns "session_id"
+///   get_cookie_name(session_cookie)
+/// }
 /// ```
-pub fn cookie_name(cookie: Cookie) -> String {
+pub fn get_cookie_name(cookie: Cookie) -> String {
   let Cookie(name, _, _, _, _, _, _, _, _) = cookie
   name
 }
@@ -138,13 +176,20 @@ pub fn cookie_name(cookie: Cookie) -> String {
 ///
 /// ## Example
 ///
-/// ```gleam
-/// import dream/http/cookie
+/// ### Get the value <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_cookie_value.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
-/// let c = cookie.simple_cookie("session_id", "abc123")
-/// cookie.cookie_value(c)  // "abc123"
+/// ```gleam
+/// //// Example for the doc of `cookie.get_cookie_value`.
+///
+/// import dream/http/cookie.{create_cookie, get_cookie_value}
+///
+/// pub fn session_cookie_value() -> String {
+///   let session_cookie = create_cookie("session_id", "abc123")
+///   // Returns "abc123"
+///   get_cookie_value(session_cookie)
+/// }
 /// ```
-pub fn cookie_value(cookie: Cookie) -> String {
+pub fn get_cookie_value(cookie: Cookie) -> String {
   let Cookie(_, value, _, _, _, _, _, _, _) = cookie
   value
 }
@@ -152,7 +197,7 @@ pub fn cookie_value(cookie: Cookie) -> String {
 /// Create a simple cookie with just name and value
 ///
 /// Creates an unsecured cookie with no expiration or security flags.
-/// **Not recommended for sensitive data** - use `secure_cookie()` instead
+/// **Not recommended for sensitive data** - use `create_secure_cookie()` instead
 /// for sessions, auth tokens, or any sensitive information.
 ///
 /// Use simple cookies for:
@@ -162,16 +207,23 @@ pub fn cookie_value(cookie: Cookie) -> String {
 ///
 /// ## Example
 ///
+/// ### Preference cookies <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_simple_cookie.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
 /// ```gleam
-/// import dream/http/cookie
+/// //// Example for the doc of `cookie.simple_cookie`.
 ///
-/// // User preference cookie
-/// cookie.simple_cookie("theme", "dark")
+/// import dream/http/cookie.{type Cookie, create_cookie}
 ///
-/// // Language preference
-/// cookie.simple_cookie("lang", "en")
+/// pub fn preference_cookies() -> List(Cookie) {
+///   [
+///     // User preference cookie
+///     create_cookie("theme", "dark"),
+///     // Language preference
+///     create_cookie("lang", "en"),
+///   ]
+/// }
 /// ```
-pub fn simple_cookie(name: String, value: String) -> Cookie {
+pub fn create_cookie(name: String, value: String) -> Cookie {
   Cookie(
     name: name,
     value: value,
@@ -197,17 +249,27 @@ pub fn simple_cookie(name: String, value: String) -> Cookie {
 ///
 /// ## Example
 ///
+/// ### Cookies for sensitive data <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_secure_cookie.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
 /// ```gleam
-/// import dream/http/cookie
+/// //// Example for the doc of `cookie.secure_cookie`.
 ///
-/// // Session cookie
-/// cookie.secure_cookie("session_id", generate_session_id())
+/// import dream/http/cookie.{type Cookie, create_secure_cookie}
 ///
-/// // Authentication token
-/// cookie.secure_cookie("auth_token", jwt_token)
-///
-/// // CSRF token
-/// cookie.secure_cookie("csrf_token", generate_csrf_token())
+/// pub fn login_cookies(
+///   session_id: String,
+///   jwt_token: String,
+///   csrf_token: String,
+/// ) -> List(Cookie) {
+///   [
+///     // Session cookie
+///     create_secure_cookie("session_id", session_id),
+///     // Authentication token
+///     create_secure_cookie("auth_token", jwt_token),
+///     // CSRF token
+///     create_secure_cookie("csrf_token", csrf_token),
+///   ]
+/// }
 /// ```
 ///
 /// ## Security Note
@@ -215,7 +277,7 @@ pub fn simple_cookie(name: String, value: String) -> Cookie {
 /// The `httpOnly` flag prevents JavaScript from accessing the cookie,
 /// which protects against XSS attacks where malicious scripts try to
 /// steal session tokens.
-pub fn secure_cookie(name: String, value: String) -> Cookie {
+pub fn create_secure_cookie(name: String, value: String) -> Cookie {
   Cookie(
     name: name,
     value: value,
@@ -225,7 +287,7 @@ pub fn secure_cookie(name: String, value: String) -> Cookie {
     path: option.None,
     secure: True,
     http_only: True,
-    same_site: option.Some(Strict),
+    same_site: Some(Strict),
   )
 }
 
@@ -237,45 +299,39 @@ pub fn secure_cookie(name: String, value: String) -> Cookie {
 ///
 /// ## Example
 ///
+/// ### Find a cookie <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_get_cookie.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
 /// ```gleam
-/// import dream/http/cookie
+/// //// Example for the doc of `cookie.get_cookie`.
 ///
-/// let cookies = [
-///   cookie.simple_cookie("theme", "dark"),
-///   cookie.secure_cookie("session_id", "abc123"),
-/// ]
+/// import dream/http/cookie.{
+///   type Cookie, create_cookie, create_secure_cookie, get_cookie, get_cookie_value,
+/// }
+/// import gleam/option.{type Option, None, Some}
 ///
-/// case cookie.get_cookie(cookies, "session_id") {
-///   Some(c) -> cookie.cookie_value(c)  // "abc123"
-///   None -> "no session"
+/// pub fn example_cookies() -> List(Cookie) {
+///   [
+///     create_cookie("theme", "dark"),
+///     create_secure_cookie("session_id", "abc123"),
+///   ]
 /// }
 ///
-/// // Case-insensitive
-/// cookie.get_cookie(cookies, "THEME")  // Some(Cookie("theme", "dark", ...))
+/// pub fn session_value(cookies: List(Cookie)) -> String {
+///   case get_cookie(cookies, "session_id") {
+///     // "abc123"
+///     Some(session_cookie) -> get_cookie_value(session_cookie)
+///     None -> "no session"
+///   }
+/// }
+///
+/// pub fn theme_cookie(cookies: List(Cookie)) -> Option(Cookie) {
+///   // Case-insensitive: Some(Cookie("theme", "dark", ...))
+///   get_cookie(cookies, "THEME")
+/// }
 /// ```
-pub fn get_cookie(
-  cookies: List(Cookie),
-  name: String,
-) -> option.Option(Cookie) {
-  let normalized_name = string.lowercase(name)
+pub fn get_cookie(cookies: List(Cookie), name: String) -> Option(Cookie) {
+  let normalized_name = lowercase(name)
   find_cookie(cookies, normalized_name)
-}
-
-fn find_cookie(
-  cookies: List(Cookie),
-  normalized_name: String,
-) -> option.Option(Cookie) {
-  case cookies {
-    [] -> option.None
-    [cookie, ..rest] -> {
-      let cookie_normalized = string.lowercase(cookie_name(cookie))
-      let matches = cookie_normalized == normalized_name
-      case matches {
-        True -> option.Some(cookie)
-        False -> find_cookie(rest, normalized_name)
-      }
-    }
-  }
 }
 
 /// Get a cookie value by name
@@ -285,23 +341,35 @@ fn find_cookie(
 ///
 /// ## Example
 ///
+/// ### Find a cookie value <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_get_cookie_value.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
 /// ```gleam
-/// import dream/http/cookie
+/// //// Example for the doc of `cookie.get_cookie_value_by_name`.
 ///
-/// let cookies = [
-///   cookie.simple_cookie("theme", "dark"),
-///   cookie.secure_cookie("session_id", "abc123"),
-/// ]
+/// import dream/http/cookie.{
+///   create_cookie, create_secure_cookie, get_cookie_value_by_name,
+/// }
+/// import gleam/option.{type Option}
 ///
-/// cookie.get_cookie_value(cookies, "theme")  // Some("dark")
-/// cookie.get_cookie_value(cookies, "missing")  // None
+/// pub fn lookups() -> #(Option(String), Option(String)) {
+///   let cookies = [
+///     create_cookie("theme", "dark"),
+///     create_secure_cookie("session_id", "abc123"),
+///   ]
+///
+///   // Some("dark")
+///   let theme = get_cookie_value_by_name(cookies, "theme")
+///   // None
+///   let missing = get_cookie_value_by_name(cookies, "missing")
+///   #(theme, missing)
+/// }
 /// ```
-pub fn get_cookie_value(
+pub fn get_cookie_value_by_name(
   cookies: List(Cookie),
   name: String,
-) -> option.Option(String) {
+) -> Option(String) {
   case get_cookie(cookies, name) {
-    option.Some(cookie) -> option.Some(cookie_value(cookie))
+    Some(cookie) -> Some(get_cookie_value(cookie))
     option.None -> option.None
   }
 }
@@ -314,57 +382,36 @@ pub fn get_cookie_value(
 ///
 /// ## Example
 ///
+/// ### Replace and add cookies <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_set_cookie.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
 /// ```gleam
-/// import dream/http/cookie
+/// //// Example for the doc of `cookie.set_cookie`.
 ///
-/// let cookies = [cookie.simple_cookie("theme", "light")]
+/// import dream/http/cookie.{
+///   type Cookie, create_cookie, create_secure_cookie, set_cookie,
+/// }
 ///
-/// // Replace existing cookie
-/// let updated = cookie.set_cookie(
-///   cookies,
-///   cookie.simple_cookie("theme", "dark")
-/// )
-/// // Result: [Cookie("theme", "dark", ...)]
+/// pub fn updated_cookies() -> List(Cookie) {
+///   let cookies = [create_cookie("theme", "light")]
 ///
-/// // Add new cookie
-/// let with_session = cookie.set_cookie(
-///   updated,
-///   cookie.secure_cookie("session_id", "abc123")
-/// )
-/// // Result: [
-/// //   Cookie("session_id", "abc123", ...),
-/// //   Cookie("theme", "dark", ...)
-/// // ]
+///   // Replace existing cookie
+///   let updated = set_cookie(cookies, create_cookie("theme", "dark"))
+///   // Result: [Cookie("theme", "dark", ...)]
+///
+///   // Add new cookie
+///   let with_session =
+///     set_cookie(updated, create_secure_cookie("session_id", "abc123"))
+///   // Result: [
+///   //   Cookie("session_id", "abc123", ...),
+///   //   Cookie("theme", "dark", ...)
+///   // ]
+///   with_session
+/// }
 /// ```
 pub fn set_cookie(cookies: List(Cookie), cookie: Cookie) -> List(Cookie) {
-  let normalized_name = string.lowercase(cookie_name(cookie))
-  let filtered = filter_matching_cookies(cookies, normalized_name)
+  let normalized_name = lowercase(get_cookie_name(cookie))
+  let filtered = find_matching_cookies(cookies, normalized_name)
   [cookie, ..filtered]
-}
-
-fn filter_matching_cookies(
-  cookies: List(Cookie),
-  normalized_name: String,
-) -> List(Cookie) {
-  filter_cookies_recursive(cookies, normalized_name, [])
-}
-
-fn filter_cookies_recursive(
-  cookies: List(Cookie),
-  normalized_name: String,
-  acc: List(Cookie),
-) -> List(Cookie) {
-  case cookies {
-    [] -> list.reverse(acc)
-    [cookie, ..rest] -> {
-      let cookie_normalized = string.lowercase(cookie_name(cookie))
-      let should_keep = cookie_normalized != normalized_name
-      case should_keep {
-        True -> filter_cookies_recursive(rest, normalized_name, [cookie, ..acc])
-        False -> filter_cookies_recursive(rest, normalized_name, acc)
-      }
-    }
-  }
 }
 
 /// Remove a cookie by name (case-insensitive)
@@ -377,27 +424,100 @@ fn filter_cookies_recursive(
 ///
 /// ## Example
 ///
+/// ### Remove or expire a cookie <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_remove_cookie.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
 /// ```gleam
-/// import dream/http/cookie
+/// //// Example for the doc of `cookie.remove_cookie`.
 ///
-/// let cookies = [
-///   cookie.simple_cookie("theme", "dark"),
-///   cookie.secure_cookie("session_id", "abc123"),
-/// ]
+/// import dream/http/cookie.{
+///   type Cookie, Cookie, create_cookie, create_secure_cookie, remove_cookie,
+/// }
+/// import gleam/option.{Some}
 ///
-/// // Remove theme cookie from list
-/// let filtered = cookie.remove_cookie(cookies, "theme")
-/// // Result: [Cookie("session_id", "abc123", ...)]
+/// pub fn without_theme() -> List(Cookie) {
+///   let cookies = [
+///     create_cookie("theme", "dark"),
+///     create_secure_cookie("session_id", "abc123"),
+///   ]
 ///
-/// // To delete in browser, set expired cookie:
-/// let expired = Cookie(
-///   name: "session_id",
-///   value: "",
-///   max_age: option.Some(0),  // Expire immediately
-///   // ... other fields
-/// )
+///   // Remove theme cookie from list
+///   remove_cookie(cookies, "theme")
+///   // Result: [Cookie("session_id", "abc123", ...)]
+/// }
+///
+/// pub fn expired_session() -> Cookie {
+///   // To delete in browser, set expired cookie:
+///   Cookie(
+///     ..create_secure_cookie("session_id", ""),
+///     // Expire immediately
+///     max_age: Some(0),
+///   )
+/// }
 /// ```
 pub fn remove_cookie(cookies: List(Cookie), name: String) -> List(Cookie) {
-  let normalized_name = string.lowercase(name)
-  filter_matching_cookies(cookies, normalized_name)
+  let normalized_name = lowercase(name)
+  find_matching_cookies(cookies, normalized_name)
+}
+
+fn find_cookie(
+  cookies: List(Cookie),
+  normalized_name: String,
+) -> Option(Cookie) {
+  case cookies {
+    [] -> option.None
+    [cookie, ..rest] -> {
+      let cookie_normalized = lowercase(get_cookie_name(cookie))
+      let matches = cookie_normalized == normalized_name
+      find_cookie_match(matches, cookie, rest, normalized_name)
+    }
+  }
+}
+
+fn find_matching_cookies(
+  cookies: List(Cookie),
+  normalized_name: String,
+) -> List(Cookie) {
+  find_cookies_recursive(cookies, normalized_name, [])
+}
+
+fn find_cookies_recursive(
+  cookies: List(Cookie),
+  normalized_name: String,
+  kept_cookies: List(Cookie),
+) -> List(Cookie) {
+  case cookies {
+    [] -> reverse(kept_cookies)
+    [cookie, ..rest] -> {
+      let cookie_normalized = lowercase(get_cookie_name(cookie))
+      let should_keep = cookie_normalized != normalized_name
+      find_remaining_cookies(
+        should_keep,
+        rest,
+        normalized_name,
+        cookie,
+        kept_cookies,
+      )
+    }
+  }
+}
+
+fn find_cookie_match(matches, cookie, rest, normalized_name: String) {
+  case matches {
+    True -> Some(cookie)
+    False -> find_cookie(rest, normalized_name)
+  }
+}
+
+fn find_remaining_cookies(
+  should_keep,
+  rest,
+  normalized_name: String,
+  cookie,
+  kept_cookies: List(Cookie),
+) {
+  case should_keep {
+    True ->
+      find_cookies_recursive(rest, normalized_name, [cookie, ..kept_cookies])
+    False -> find_cookies_recursive(rest, normalized_name, kept_cookies)
+  }
 }

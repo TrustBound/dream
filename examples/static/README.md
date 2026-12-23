@@ -14,6 +14,8 @@ A complete example demonstrating Dream's static file controller with security, d
 
 ## Running the Example
 
+### Start the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/static/test/integration/start.sh#L3-L4"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
 ```bash
 cd examples/static
 make run
@@ -57,11 +59,23 @@ Server starts on `http://localhost:3000`
 
 The static controller automatically blocks dangerous paths:
 
+#### Send the requests <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/static/test/integration/readme.sh#L3-L6"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
 ```bash
 # All of these return 404
-curl http://localhost:3000/public/../../../etc/passwd
-curl http://localhost:3000/public/../../secrets
-curl http://localhost:3000/public/.env
+curl --path-as-is -s -o /dev/null -w "%{http_code}\n" http://localhost:3000/public/../../../etc/passwd
+curl --path-as-is -s -o /dev/null -w "%{http_code}\n" http://localhost:3000/public/../../secrets
+curl --path-as-is -s -o /dev/null -w "%{http_code}\n" http://localhost:3000/public/.env
+```
+
+Each request gets a 404 status:
+
+#### The status codes <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/static/test/integration/readme_output.txt#L1-L3"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+404
+404
+404
 ```
 
 How it works:
@@ -75,95 +89,170 @@ Static files are served as-is. No server-side execution. No code interpretation.
 
 ## File Structure
 
+The files that the example serves are in `public/` (the main folder) and `assets/` (a second folder):
+
+### List the files of public/ <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/static/test/integration/readme.sh#L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```bash
+find public -type f | sort
 ```
-examples/static/
-  src/
-    controllers/
-      static_controller.gleam     # Controller functions for each route
-  public/                          # Main static directory
-    index.html                     # Root page
-    styles.css                     # Stylesheet
-    script.js                      # JavaScript
-    about/
-      index.html                   # Nested page
-    images/
-      cat.svg                      # SVG cat image
-      logo.png                     # PNG placeholder
-      photo.jpg                    # JPG placeholder
-  assets/                          # Alternative static directory
-    data.json                      # JSON data file
-  src/
-    main.gleam                     # Application entry point
-    router.gleam                   # Route definitions
-    services.gleam                 # Empty services
+
+### The files of public/ <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/static/test/integration/readme_output.txt#L48-L56"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+public/about/index.html
+public/images/cat.svg
+public/images/logo.png
+public/images/photo.jpg
+public/index.html
+public/sample.pdf
+public/sample.ttf
+public/script.js
+public/styles.css
 ```
+
+### List the source files and assets/ <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/static/test/integration/readme.sh#L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```bash
+find src assets -type f | sort
+```
+
+### The source files and assets/ <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/static/test/integration/readme_output.txt#L57-L61"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+assets/data.json
+src/controllers/static_controller.gleam
+src/main.gleam
+src/router.gleam
+src/services.gleam
+```
+
+- `src/controllers/static_controller.gleam`: one controller function for each route.
+- The PNG, JPEG, TrueType font and PDF exercise binary downloads over HTTP/1.1 and HTTP/2.
 
 ## Using in Your Own App
 
-### Simple Setup
+Write a controller that calls `static.serve`. `get_param` gives the captured path, and `param.raw` is the path as the client sent it:
+
+### Simple Setup: controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/static/src/controllers/static_controller.gleam#L14-L44"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-// 1. Create controller
-import dream/controllers/static
-import dream/http.{type Request, type Response, get_param}
-
-pub fn serve_static(request: Request, context, services) -> Response {
-  let assert Ok(filepath) = get_param(request, "filepath")
-  static.serve(
-    request: request,
-    context: context,
-    services: services,
-    root: "./public",
-    filepath: filepath,
-    config: static.default_config(),
-  )
+/// Serve files from /public with directory listing
+///
+/// ```gleam
+/// import controllers/static_controller.{handle_public}
+///
+/// pub fn handle_request(request, context, services) {
+///   handle_public(request, context, services)
+/// }
+/// ```
+pub fn handle_public(
+  request: Request,
+  context: EmptyContext,
+  services: EmptyServices,
+) -> Response {
+  case get_param(request, "filepath") {
+    Ok(param) ->
+      serve(
+        request: request,
+        context: context,
+        services: services,
+        root: "./public",
+        filepath: param.raw,
+        config: default_config() |> set_directory_listing(),
+      )
+    Error(failure) ->
+      create_html_response(
+        bad_request,
+        "<h1>Error</h1><p>" <> get_error_message(failure) <> "</p>",
+      )
+  }
 }
+```
 
-// 2. Add route
-import dream/http/request.{Get}
-import dream/router.{route, router}
+Then send a wildcard route to the controller:
 
-pub fn create_router() {
+### Simple Setup: route <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/static/src/router.gleam#L20-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn create_router() -> Router(EmptyContext, EmptyServices) {
   router()
+  // Multi-segment named wildcard: **filepath
   |> route(
     method: Get,
     path: "/public/**filepath",
-    controller: serve_static,
+    controller: handle_public,
     middleware: [],
   )
-}
 ```
 
 ### With Configuration
 
+Chain options onto `static.default_config()`. `set_directory_listing()` makes directory indexes (`serve_public` above uses it). `remove_index()` stops the automatic `index.html` (`serve_assets` uses it). `set_custom_404(handler)` sets the page for a missing file:
+
+#### Custom 404 page <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/static/src/controllers/static_controller.gleam#L217-L253"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
 ```gleam
-static.serve(
-  request: request,
-  context: context,
-  services: services,
-  root: "./public",
-  filepath: filepath,
-  config: static.default_config()
-    |> static.with_directory_listing()  // Enable directory indexes
-    |> static.without_index()            // Don't auto-serve index.html
-    |> static.with_custom_404(custom_404_handler),
-)
+/// Serve with custom 404
+///
+/// ```gleam
+/// import controllers/static_controller.{handle_with_custom_404}
+///
+/// pub fn handle_request(request, context, services) {
+///   handle_with_custom_404(request, context, services)
+/// }
+/// ```
+pub fn handle_with_custom_404(
+  request: Request,
+  context: EmptyContext,
+  services: EmptyServices,
+) -> Response {
+  case get_param(request, "filepath") {
+    Ok(param) ->
+      serve(
+        request: request,
+        context: context,
+        services: services,
+        root: "./public",
+        filepath: param.raw,
+        config: default_config()
+          |> set_custom_404(fn(_request, _context, _svc) {
+            create_html_response(
+              not_found,
+              "<h1>Custom 404</h1><p>The requested file does not exist.</p>",
+            )
+          }),
+      )
+    Error(failure) ->
+      create_html_response(
+        bad_request,
+        "<h1>Error</h1><p>" <> get_error_message(failure) <> "</p>",
+      )
+  }
+}
 ```
 
 ### Extension Filtering
 
-Use router patterns instead of controller logic:
+Use router patterns instead of controller logic. These routes match only image files:
+
+#### Image routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/static/src/router.gleam#L57-L70"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-// Serve only images
-router
-|> route(Get, "/images/**/*.{jpg,png,gif,svg}", serve_images, [])
-
-// Serve only CSS/JS
-|> route(Get, "/assets/**/*.{css,js}", serve_assets, [])
-
-// Serve everything else
-|> route(Get, "/public/**filepath", serve_all, [])
+  // Brace expansion extension: *.{ext1,ext2}
+  |> route(
+    method: Get,
+    path: "/images/*.{jpg,png,gif,svg}",
+    controller: handle_image_file,
+    middleware: [],
+  )
+  // Multi-wildcard + extension in middle
+  |> route(
+    method: Get,
+    path: "/photos/**/*.{jpg,png}",
+    controller: handle_photo,
+    middleware: [],
+  )
 ```
 
 ## MIME Types
@@ -179,15 +268,29 @@ The controller automatically detects MIME types using the `marceau` library:
 
 ## Directory Listing
 
-When enabled, generates a clean HTML page listing all files and subdirectories:
+When enabled, generates a clean HTML page listing all files and subdirectories. Ask for the `images` folder:
+
+### Ask for the folder <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/static/test/integration/readme.sh#L8"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```bash
+curl http://localhost:3000/public/images/
+```
+
+The body of the page:
+
+### The listing <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/static/test/integration/readme_output.txt#L18-L27"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```html
-Index of /public/images/
-
-../
-cat.svg
-logo.png
-photo.jpg
+<body>
+  <h1>Index of /public/images/</h1>
+  <ul>
+    <li><a href="../">../</a></li>
+    <li><a href="cat.svg">cat.svg</a></li>
+    <li><a href="logo.png">logo.png</a></li>
+    <li><a href="photo.jpg">photo.jpg</a></li>
+  </ul>
+</body>
+</html>
 ```
 
 Directories show with trailing slash, files without.
@@ -195,7 +298,7 @@ Directories show with trailing slash, files without.
 ## Notes
 
 - **Binary files**: Currently only text files are fully supported (SVG, HTML, CSS, JS, JSON, etc.)
-- **Large files**: No streaming support yet - entire file loaded into memory
+- Files larger than 256 KiB stream in 64 KiB blocks. The transport frames the body without a fixed length.
 - **Caching**: Not implemented - every request reads from disk
 - **Compression**: Not implemented - files served as-is
 

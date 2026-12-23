@@ -1,5 +1,6 @@
 -- name: list_tags
 -- List all tags
+-- returns: many ListTagsRow
 SELECT
   id,
   name,

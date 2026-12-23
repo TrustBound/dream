@@ -1,5 +1,6 @@
 -- name: list_tasks
 -- List all tasks ordered by position
+-- returns: many ListTasksRow
 SELECT
   id,
   title,

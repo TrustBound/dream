@@ -73,17 +73,24 @@ Gleam's type system prevents many vulnerabilities:
 
 Dream's `require_*` functions validate types, not business rules:
 
+#### Check the business rules after Dream checks the type <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/security_validation.gleam#L17-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
 ```gleam
-// Dream validates this is an integer
-case require_int(request, "user_id") {
-  Ok(user_id) -> {
+pub fn show_user(request: Request, database: Database) -> Response {
+  // Dream validates this is an integer
+  case require_int(request, "user_id") {
     // YOU must validate business rules
-    case user_id > 0 {
-      True -> fetch_user(db, user_id)
-      False -> text_response(bad_request, "Invalid user ID")
-    }
+    Ok(user_id) -> show_valid_user(database, user_id)
+    Error(param_error) ->
+      create_text_response(bad_request, get_error_message(param_error))
   }
-  Error(error) -> text_response(bad_request, error.message)
+}
+
+fn show_valid_user(database: Database, user_id: Int) -> Response {
+  case user_id > 0 {
+    True -> fetch_user(database, user_id)
+    False -> create_text_response(bad_request, "Invalid user ID")
+  }
 }
 ```
 
@@ -94,7 +101,7 @@ Dream extracts and type-checks. You validate and authorize.
 Dream provides no built-in:
 - ❌ Authentication middleware
 - ❌ Authorization checks
-- ❌ SQL query builders (use Squirrel or raw SQL)
+- ❌ SQL query builders (use Dream Model or raw SQL)
 - ❌ Input sanitization (beyond type validation)
 - ❌ Rate limiting
 - ❌ CSRF tokens

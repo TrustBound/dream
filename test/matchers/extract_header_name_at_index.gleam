@@ -4,8 +4,8 @@ import dream/http/header.{type Header, Header}
 import dream_test/types.{
   type MatchResult, AssertionFailure, CustomMatcherFailure, MatchFailed, MatchOk,
 }
-import gleam/int
-import gleam/list
+import gleam/int.{to_string}
+import gleam/list.{drop, first}
 import gleam/option.{Some}
 
 /// Extract the header name at a specific index for further assertions.
@@ -42,16 +42,16 @@ fn get_header_at_index(
 
 fn get_at(items: List(a), index: Int) -> Result(a, Nil) {
   items
-  |> list.drop(index)
-  |> list.first
+  |> drop(index)
+  |> first
 }
 
 fn index_out_of_bounds_failure(index: Int, length: Int) -> MatchResult(String) {
   MatchFailed(AssertionFailure(
     operator: "extract_header_name_at_index",
-    message: "Expected header at index " <> int.to_string(index),
+    message: "Expected header at index " <> to_string(index),
     payload: Some(CustomMatcherFailure(
-      actual: "Headers list has " <> int.to_string(length) <> " items",
+      actual: "Headers list has " <> to_string(length) <> " items",
       description: "Index out of bounds",
     )),
   ))

@@ -1,10 +1,12 @@
 //// Task composition - calls task templates
 
-import gleam/int
-import gleam/option.{type Option}
-import gleam/string
-import templates/components/form_components
-import templates/components/tag_components
+import gleam/int.{to_string}
+import gleam/option.{type Option, None, Some, unwrap}
+import gleam/string.{join}
+import templates/components/form_components.{
+  create_date_field, create_priority_select, create_text_area, create_text_field,
+}
+import templates/components/tag_components.{create_tag_list}
 import templates/components/task_card
 import templates/components/task_edit_form
 import templates/components/task_editor
@@ -20,24 +22,32 @@ import templates/elements/priority_badge
 import templates/elements/textarea
 import types/tag.{type Tag}
 import types/task.{type Task}
-import utilities/html_helpers.{htmx_attribute, htmx_vals, join_attributes}
+import utilities/html_helpers.{
+  create_htmx_attribute, create_htmx_vals, join_attributes,
+}
 
-pub fn task_card(task: Task, tags: List(Tag)) -> String {
-  let task_id = int.to_string(task.id)
+/// Render the task card for the task page.
+///
+/// ```gleam
+/// import templates/components/task_components.{create_task_card}
+///
+/// pub fn render_example(task, tags) {
+///   create_task_card(task, tags)
+/// }
+/// ```
+pub fn create_task_card(task: Task, tags: List(Tag)) -> String {
+  let task_id = to_string(task.id)
 
   // Double-click is now handled via onclick in template
   let card_attrs = ""
 
-  let checked_attr = case task.completed {
-    True -> "checked"
-    False -> ""
-  }
+  let checked_attr = get_checked_attribute(task)
 
   let checkbox_attrs =
     join_attributes([
-      htmx_attribute("post", "/tasks/" <> task_id <> "/toggle"),
-      htmx_attribute("target", "closest article"),
-      htmx_attribute("swap", "outerHTML"),
+      create_htmx_attribute("post", "/tasks/" <> task_id <> "/toggle"),
+      create_htmx_attribute("target", "closest article"),
+      create_htmx_attribute("swap", "outerHTML"),
     ])
 
   let checkbox_html =
@@ -49,30 +59,24 @@ pub fn task_card(task: Task, tags: List(Tag)) -> String {
       attributes: checkbox_attrs,
     )
 
-  let priority_text = case task.priority {
-    1 -> "Urgent"
-    2 -> "High"
-    3 -> "Normal"
-    4 -> "Low"
-    _ -> "Normal"
-  }
+  let priority_text = get_priority_class(task)
   let priority_badge_html = priority_badge.render(badge_text: priority_text)
 
   let due_date_html = case task.due_date {
-    option.Some(date) -> {
+    Some(date) -> {
       let icon_html = icon.render(icon_name: "calendar")
       date_display.render(icon_html: icon_html, date_text: date)
     }
-    option.None -> ""
+    None -> ""
   }
 
-  let tags_html = tag_components.tag_list(tags)
+  let tags_html = create_tag_list(tags)
 
   let edit_btn_attrs =
     join_attributes([
-      htmx_attribute("get", "/tasks/" <> task_id <> "/edit"),
-      htmx_attribute("target", "closest article"),
-      htmx_attribute("swap", "outerHTML"),
+      create_htmx_attribute("get", "/tasks/" <> task_id <> "/edit"),
+      create_htmx_attribute("target", "closest article"),
+      create_htmx_attribute("swap", "outerHTML"),
     ])
 
   let edit_btn =
@@ -85,10 +89,10 @@ pub fn task_card(task: Task, tags: List(Tag)) -> String {
 
   let delete_btn_attrs =
     join_attributes([
-      htmx_attribute("delete", "/tasks/" <> task_id),
-      htmx_attribute("target", "closest article"),
-      htmx_attribute("swap", "outerHTML"),
-      htmx_attribute("confirm", "Delete this task?"),
+      create_htmx_attribute("delete", "/tasks/" <> task_id),
+      create_htmx_attribute("target", "closest article"),
+      create_htmx_attribute("swap", "outerHTML"),
+      create_htmx_attribute("confirm", "Delete this task?"),
     ])
 
   let delete_btn =
@@ -112,45 +116,58 @@ pub fn task_card(task: Task, tags: List(Tag)) -> String {
   )
 }
 
-pub fn task_list(
+/// Render the task list for the task page.
+///
+/// ```gleam
+/// import templates/components/task_components.{create_task_list}
+///
+/// pub fn render_example(tasks, tags_by_task) {
+///   create_task_list(tasks, tags_by_task)
+/// }
+/// ```
+pub fn create_task_list(
   tasks: List(Task),
   tags_by_task: List(#(Int, List(Tag))),
 ) -> String {
   let items =
     tasks
-    |> list_map(fn(task) {
+    |> apply_to_list(fn(task) {
       let task_tags = find_tags_for_task(task.id, tags_by_task)
-      let card = task_card(task, task_tags)
+      let card = create_task_card(task, task_tags)
       list_item.render(item_content: card)
     })
-    |> string.join("\n")
+    |> join("\n")
 
   task_list.render(list_items: items)
 }
 
-fn find_tags_for_task(
-  task_id: Int,
-  tags_by_task: List(#(Int, List(Tag))),
-) -> List(Tag) {
-  case tags_by_task {
-    [] -> []
-    [#(id, tags), ..rest] ->
-      case id == task_id {
-        True -> tags
-        False -> find_tags_for_task(task_id, rest)
-      }
-  }
-}
-
-pub fn task_form(task: Option(Task)) -> String {
+/// Render the task form for the task page.
+///
+/// ```gleam
+/// import templates/components/task_components.{create_task_form}
+///
+/// pub fn render_example(task) {
+///   create_task_form(task)
+/// }
+/// ```
+pub fn create_task_form(task: Option(Task)) -> String {
   case task {
-    option.Some(t) -> edit_form(t)
-    option.None -> create_form()
+    Some(t) -> create_edit_form(t)
+    None -> create_form()
   }
 }
 
-pub fn task_editor(task: Task, _tags: List(Tag)) -> String {
-  let task_id = int.to_string(task.id)
+/// Render the task editor for the task page.
+///
+/// ```gleam
+/// import templates/components/task_components.{create_task_editor}
+///
+/// pub fn render_example(task, tags) {
+///   create_task_editor(task, tags)
+/// }
+/// ```
+pub fn create_task_editor(task: Task, _tags: List(Tag)) -> String {
+  let task_id = to_string(task.id)
 
   let editor_attrs = ""
 
@@ -170,10 +187,12 @@ pub fn task_editor(task: Task, _tags: List(Tag)) -> String {
   // Title input with auto-save
   let title_attrs =
     join_attributes([
-      htmx_attribute("post", "/tasks/" <> task_id <> "/update-field"),
-      htmx_attribute("trigger", "input changed delay:500ms"),
-      htmx_vals("{\"field\": \"title\"}"),
-      htmx_attribute("swap", "none"),
+      create_htmx_attribute("post", "/tasks/" <> task_id <> "/update-field"),
+      create_htmx_attribute("trigger", "input changed delay:500ms"),
+      create_htmx_vals("{\"field\": \"title\"}"),
+      create_htmx_attribute("swap", "none"),
+      // htmx focuses it after the swap, so the title can be typed at once
+      "autofocus",
     ])
 
   let title_input_html =
@@ -188,13 +207,13 @@ pub fn task_editor(task: Task, _tags: List(Tag)) -> String {
     )
 
   // Description textarea with auto-save
-  let description_value = option.unwrap(task.description, "")
+  let description_value = unwrap(task.description, "")
   let description_attrs =
     join_attributes([
-      htmx_attribute("post", "/tasks/" <> task_id <> "/update-field"),
-      htmx_attribute("trigger", "input changed delay:500ms"),
-      htmx_vals("{\"field\": \"description\"}"),
-      htmx_attribute("swap", "none"),
+      create_htmx_attribute("post", "/tasks/" <> task_id <> "/update-field"),
+      create_htmx_attribute("trigger", "input changed delay:500ms"),
+      create_htmx_vals("{\"field\": \"description\"}"),
+      create_htmx_attribute("swap", "none"),
     ])
 
   let description_textarea_html =
@@ -208,13 +227,13 @@ pub fn task_editor(task: Task, _tags: List(Tag)) -> String {
     )
 
   // Due date input with auto-save
-  let due_date_value = option.unwrap(task.due_date, "")
+  let due_date_value = unwrap(task.due_date, "")
   let due_date_attrs =
     join_attributes([
-      htmx_attribute("post", "/tasks/" <> task_id <> "/update-field"),
-      htmx_attribute("trigger", "change delay:500ms"),
-      htmx_vals("{\"field\": \"due_date\"}"),
-      htmx_attribute("swap", "none"),
+      create_htmx_attribute("post", "/tasks/" <> task_id <> "/update-field"),
+      create_htmx_attribute("trigger", "change delay:500ms"),
+      create_htmx_vals("{\"field\": \"due_date\"}"),
+      create_htmx_attribute("swap", "none"),
     ])
 
   let due_date_input_html =
@@ -231,9 +250,9 @@ pub fn task_editor(task: Task, _tags: List(Tag)) -> String {
   // Tag button
   let tag_button_attrs =
     join_attributes([
-      htmx_attribute("get", "/tasks/" <> task_id <> "/tags"),
-      htmx_attribute("target", "#tag-selector-" <> task_id),
-      htmx_attribute("swap", "innerHTML"),
+      create_htmx_attribute("get", "/tasks/" <> task_id <> "/tags"),
+      create_htmx_attribute("target", "#tag-selector-" <> task_id),
+      create_htmx_attribute("swap", "innerHTML"),
     ])
 
   let tag_button_html =
@@ -258,14 +277,22 @@ pub fn task_editor(task: Task, _tags: List(Tag)) -> String {
   )
 }
 
+fn find_tags_for_task(
+  task_id: Int,
+  tags_by_task: List(#(Int, List(Tag))),
+) -> List(Tag) {
+  case tags_by_task {
+    [] -> []
+    [#(id, tags), ..rest] -> find_matching_tags(id, task_id, tags, rest)
+  }
+}
+
 fn create_form() -> String {
-  let title_field = form_components.text_field("title", "title", "Title", "")
+  let title_field = create_text_field("title", "title", "Title", "")
   let description_field =
-    form_components.text_area("description", "description", "Description", "")
-  let priority_field =
-    form_components.priority_select("priority", "priority", 3)
-  let due_date_field =
-    form_components.date_field("due_date", "due_date", "Due Date", "")
+    create_text_area("description", "description", "Description", "")
+  let priority_field = create_priority_select("priority", "priority", 3)
+  let due_date_field = create_date_field("due_date", "due_date", "Due Date", "")
 
   let fields =
     title_field
@@ -287,30 +314,24 @@ fn create_form() -> String {
   )
 }
 
-fn edit_form(task: Task) -> String {
-  let task_id = int.to_string(task.id)
+fn create_edit_form(task: Task) -> String {
+  let task_id = to_string(task.id)
   let title_value = task.title
-  let description_value = option.unwrap(task.description, "")
-  let due_date_value = option.unwrap(task.due_date, "")
+  let description_value = unwrap(task.description, "")
+  let due_date_value = unwrap(task.due_date, "")
 
-  let title_field =
-    form_components.text_field("title", "title", "Title", title_value)
+  let title_field = create_text_field("title", "title", "Title", title_value)
   let description_field =
-    form_components.text_area(
+    create_text_area(
       "description",
       "description",
       "Description",
       description_value,
     )
   let priority_field =
-    form_components.priority_select("priority", "priority", task.priority)
+    create_priority_select("priority", "priority", task.priority)
   let due_date_field =
-    form_components.date_field(
-      "due_date",
-      "due_date",
-      "Due Date",
-      due_date_value,
-    )
+    create_date_field("due_date", "due_date", "Due Date", due_date_value)
 
   let fields =
     title_field
@@ -330,9 +351,33 @@ fn edit_form(task: Task) -> String {
 }
 
 // Helper
-fn list_map(list: List(a), f: fn(a) -> b) -> List(b) {
+fn apply_to_list(list: List(a), f: fn(a) -> b) -> List(b) {
   case list {
     [] -> []
-    [head, ..tail] -> [f(head), ..list_map(tail, f)]
+    [head, ..tail] -> [f(head), ..apply_to_list(tail, f)]
+  }
+}
+
+fn get_priority_class(task: Task) {
+  case task.priority {
+    1 -> "Urgent"
+    2 -> "High"
+    3 -> "Normal"
+    4 -> "Low"
+    _ -> "Normal"
+  }
+}
+
+fn find_matching_tags(id, task_id: Int, tags, rest) {
+  case id == task_id {
+    True -> tags
+    False -> find_tags_for_task(task_id, rest)
+  }
+}
+
+fn get_checked_attribute(task: Task) {
+  case task.completed {
+    True -> "checked"
+    False -> ""
   }
 }

@@ -1,27 +1,29 @@
 //// Tests for dream/http/cookie module.
 
 import dream/http/cookie.{
-  cookie_name, cookie_value, get_cookie_value, secure_cookie, simple_cookie,
+  create_cookie, create_secure_cookie, get_cookie_name, get_cookie_value,
+  get_cookie_value_by_name,
 }
-import dream_test/assertions/should.{be_some, equal, or_fail_with, should}
-import dream_test/unit.{type UnitTest, describe, it}
+import dream_test/matchers.{be_equal, be_some, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{describe, group, it}
 
-pub fn tests() -> UnitTest {
+pub fn tests() -> TestSuite {
   describe("cookie", [
-    describe("simple_cookie", [
+    group("create_cookie", [
       it("creates cookie with correct name", fn() {
         // Arrange
         let name = "theme"
         let value = "dark"
 
         // Act
-        let cookie = simple_cookie(name, value)
+        let cookie = create_cookie(name, value)
 
         // Assert
         cookie
-        |> cookie_name()
+        |> get_cookie_name()
         |> should()
-        |> equal(name)
+        |> be_equal(name)
         |> or_fail_with("Cookie name should be 'theme'")
       }),
       it("creates cookie with correct value", fn() {
@@ -30,29 +32,29 @@ pub fn tests() -> UnitTest {
         let value = "dark"
 
         // Act
-        let cookie = simple_cookie(name, value)
+        let cookie = create_cookie(name, value)
 
         // Assert
         cookie
-        |> cookie_value()
+        |> get_cookie_value()
         |> should()
-        |> equal(value)
+        |> be_equal(value)
         |> or_fail_with("Cookie value should be 'dark'")
       }),
     ]),
-    describe("secure_cookie", [
+    group("create_secure_cookie", [
       it("creates cookie that can be retrieved by name", fn() {
         // Arrange
-        let cookie = secure_cookie("session", "token123")
+        let cookie = create_secure_cookie("session", "token123")
 
         // Act
-        let result = get_cookie_value([cookie], "session")
+        let result = get_cookie_value_by_name([cookie], "session")
 
         // Assert
         result
         |> should()
         |> be_some()
-        |> equal("token123")
+        |> be_equal("token123")
         |> or_fail_with("Secure cookie should have value 'token123'")
       }),
     ]),

@@ -1,83 +1,57 @@
-//// Rate Limit Middleware
-////
-//// Middleware that enforces rate limits using dream_ets.
-//// Demonstrates practical use of services and middleware together.
+//// Counts each request of a client, and answers `429 Too Many Requests`
+//// with a `Retry-After` header over the limit.
 
+import clock.{read_time}
 import dream/context.{type EmptyContext}
 import dream/http/header.{add_header, get_header}
 import dream/http/request.{type Request}
-import dream/http/response.{type Response, Response, text_response}
-import dream/http/status
-import gleam/int
-import gleam/option
-import gleam/string
+import dream/http/response.{type Response, Response, create_text_response}
+import dream/http/status.{service_unavailable, too_many_requests}
+import gleam/int.{to_string}
+import gleam/option.{None, Some, unwrap}
+import gleam/string.{split, trim}
 import services.{type Services}
-import services/rate_limiter_service
+import services/rate_limiter_service.{
+  Allowed, Denied, StoreFailed, count_request,
+}
 
-/// Rate limiting middleware
-/// Checks request rate for the client IP and enforces limits
-pub fn rate_limit_middleware(
+/// Count this request against the client budget before dispatch.
+///
+/// ```gleam
+/// import middleware/rate_limit_middleware.{apply_rate_limit_middleware}
+///
+/// pub fn process_request(request, context, services, next) {
+///   apply_rate_limit_middleware(request, context, services, next)
+/// }
+/// ```
+pub fn apply_rate_limit_middleware(
   request: Request,
   context: EmptyContext,
   services: Services,
   next: fn(Request, EmptyContext, Services) -> Response,
 ) -> Response {
-  let ip = get_client_ip(request)
-
-  case rate_limiter_service.check_and_increment(services.rate_limiter, ip) {
-    Ok(status) ->
-      handle_rate_limit_result(status, request, context, services, next)
-    Error(_) -> handle_service_error(request, context, services, next)
-  }
+  let client = get_client_key(request)
+  let now = read_time(services.clock)
+  handle_limit(services, client, now, next, request, context)
 }
 
-fn handle_rate_limit_result(
-  status: rate_limiter_service.RateLimitStatus,
-  request: Request,
-  context: EmptyContext,
-  services: Services,
-  next: fn(Request, EmptyContext, Services) -> Response,
-) -> Response {
-  let rate_limiter_service.RateLimitStatus(allowed, remaining, limit) = status
-
-  case allowed {
-    True ->
-      allow_request_with_headers(
-        request,
-        context,
-        services,
-        next,
-        remaining,
-        limit,
-      )
-    False -> deny_request_with_headers(limit)
-  }
-}
-
-fn allow_request_with_headers(
-  request: Request,
-  context: EmptyContext,
-  services: Services,
-  next: fn(Request, EmptyContext, Services) -> Response,
-  remaining: Int,
-  limit: Int,
-) -> Response {
-  let response = next(request, context, services)
-  add_rate_limit_headers(response, limit, remaining)
-}
-
-fn deny_request_with_headers(limit: Int) -> Response {
+fn handle_denial(limit: Int, retry_after_seconds: Int) -> Response {
   let response =
-    text_response(
-      status.too_many_requests,
+    create_text_response(
+      too_many_requests,
       "Rate limit exceeded. Maximum "
-        <> int.to_string(limit)
+        <> to_string(limit)
         <> " requests per minute.",
     )
-
-  response
-  |> add_rate_limit_headers(limit, 0)
-  |> add_retry_after_header
+    |> add_rate_limit_headers(limit, 0)
+  Response(
+    ..response,
+    headers: add_header(
+      response.headers,
+      "Retry-After",
+      to_string(retry_after_seconds),
+    ),
+  )
 }
 
 fn add_rate_limit_headers(
@@ -85,41 +59,48 @@ fn add_rate_limit_headers(
   limit: Int,
   remaining: Int,
 ) -> Response {
-  let updated_headers =
+  let headers =
     response.headers
-    |> add_header("X-RateLimit-Limit", int.to_string(limit))
-    |> add_header("X-RateLimit-Remaining", int.to_string(remaining))
-
-  Response(..response, headers: updated_headers)
+    |> add_header("X-RateLimit-Limit", to_string(limit))
+    |> add_header("X-RateLimit-Remaining", to_string(remaining))
+  Response(..response, headers:)
 }
 
-fn add_retry_after_header(response: Response) -> Response {
-  let updated_headers = response.headers |> add_header("Retry-After", "60")
-  Response(..response, headers: updated_headers)
-}
-
-fn handle_service_error(
-  request: Request,
-  context: EmptyContext,
-  services: Services,
-  next: fn(Request, EmptyContext, Services) -> Response,
-) -> Response {
-  // Service error - fail open (allow request)
-  // In production, you might want to fail closed instead
-  next(request, context, services)
-}
-
-/// Extract client IP from request
-fn get_client_ip(request: Request) -> String {
+/// The first address of `X-Forwarded-For`, or the address of the
+/// connection. Trust `X-Forwarded-For` only behind your own proxy: a client
+/// can send any value in it.
+fn get_client_key(request: Request) -> String {
   case get_header(request.headers, "X-Forwarded-For") {
-    option.Some(ip) -> extract_first_ip(ip)
-    option.None -> "demo-client"
+    Some(forwarded_for) -> get_first_address(forwarded_for)
+    None -> unwrap(request.remote_address, "unknown")
   }
 }
 
-fn extract_first_ip(forwarded_for: String) -> String {
-  case string.split(forwarded_for, ",") {
-    [first, ..] -> string.trim(first)
-    [] -> "unknown"
+fn get_first_address(forwarded_for: String) -> String {
+  case split(forwarded_for, ",") {
+    [first, ..] -> trim(first)
+    [] -> forwarded_for
+  }
+}
+
+fn handle_limit(
+  services: Services,
+  client,
+  now,
+  next: fn(Request, EmptyContext, Services) -> Response,
+  request: Request,
+  context: EmptyContext,
+) {
+  case count_request(services.rate_limiter, client, now) {
+    Ok(Allowed(limit:, remaining:)) ->
+      next(request, context, services)
+      |> add_rate_limit_headers(limit, remaining)
+    Ok(Denied(limit:, retry_after_seconds:)) ->
+      handle_denial(limit, retry_after_seconds)
+    Error(StoreFailed(reason:)) ->
+      create_text_response(
+        service_unavailable,
+        "The rate limit store failed: " <> reason,
+      )
   }
 }

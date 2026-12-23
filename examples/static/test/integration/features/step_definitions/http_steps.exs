@@ -1,7 +1,7 @@
 defmodule HttpSteps do
   use Cucumber.StepDefinition
 
-  alias HTTPoison, as: HTTP
+  alias DreamHttp, as: HTTP
   alias Jason
 
   @base_url "http://localhost:3000"
@@ -77,6 +77,21 @@ defmodule HttpSteps do
       raise "Expected header '#{header_name}' to be '#{expected_value}' (or start with it), got '#{header_value}'"
     end
 
+    context
+  end
+
+  step "the response should match the local file {string} byte for byte",
+       %{args: [file], response: response} = context do
+    expected = File.read!(Path.expand("../../../../" <> file, __DIR__))
+
+    lengths =
+      for {key, value} <- response.headers, String.downcase(key) == "content-length", do: value
+
+    unless lengths == [Integer.to_string(byte_size(expected))] do
+      raise "Incorrect Content-Length for #{file} (#{inspect(lengths)})"
+    end
+
+    unless response.body == expected, do: raise("Response bytes differ for #{file}")
     context
   end
 

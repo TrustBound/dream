@@ -1,26 +1,36 @@
-import gleam/erlang/process
-import gleam/io
-import gleam/option
-import gleam/otp/actor
-import pog
+//// Open the PostgreSQL connection used by the task service.
 
-pub fn initialize() -> pog.Connection {
-  io.println("Connecting to database...")
+import dream_postgres/config.{
+  TlsOff, database, default_config, host, password, port, set_pool_size, tls,
+  user,
+}
+import dream_postgres/pool.{type Connection, start_pool}
+import gleam/io.{println}
 
-  // Use direct pog configuration like other examples
-  let pool_name = process.new_name("tasks_postgres_pool")
+/// Prepare the shared dependencies used by the tasks controllers.
+///
+/// ```gleam
+/// import services/database.{initialize}
+///
+/// pub fn preview() {
+///   initialize()
+/// }
+/// ```
+pub fn initialize() -> Connection {
+  println("Connecting to database...")
 
-  let config =
-    pog.default_config(pool_name: pool_name)
-    |> pog.host("localhost")
-    |> pog.port(5437)
-    |> pog.database("tasks_db")
-    |> pog.user("postgres")
-    |> pog.password(option.Some("postgres"))
-    |> pog.pool_size(10)
+  let assert Ok(connection) =
+    default_config()
+    |> host("localhost")
+    |> port(5437)
+    |> database("tasks_db")
+    |> user("postgres")
+    |> password("postgres")
+    |> set_pool_size(10)
+    // The local database of docker-compose.yml has no TLS
+    |> tls(TlsOff)
+    |> start_pool
 
-  let assert Ok(actor.Started(_pid, connection)) = pog.start(config)
-
-  io.println("Database connection pool started")
+  println("Database connection pool started")
   connection
 }

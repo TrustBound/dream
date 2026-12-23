@@ -2,6 +2,12 @@
 
 Thank you for your interest in contributing to Dream! We're excited to have you here.
 
+## Check the release dependencies
+
+The release branch pins Dream Postgres 3 and the development checker, Dream Quality, to full Git commits. CI compares the Git sources in the root manifest and lock, then runs the complete Dream Standards checks. For a pull request, give the checker the metadata file with `--pull-request` and the destination with `--base`. A release branch as the source of a pull request into `main` does not authorize Git dependencies.
+
+Before merging into `main`, replace the pins with measured Hex ranges, refresh the lock and Rangefinder reports, and run the checks again.
+
 ## Quick Links
 
 📖 **[Full Contributing Guide](docs/contributing/contributing.md)** - Detailed contribution guidelines  
@@ -31,8 +37,8 @@ Thank you for your interest in contributing to Dream! We're excited to have you 
 2. **Run tests:**
    ```bash
    make test                # All tests (unit + integration)
-   make test-unit           # Unit tests only (core + modules)
-   make test-integration    # Integration tests only (modules + examples, requires PostgreSQL)
+   make test-unit           # Unit tests only
+   make test-integration    # Integration tests only (examples, requires PostgreSQL)
    ```
 
 3. **Make your changes:**

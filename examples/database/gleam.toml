@@ -5,14 +5,17 @@ licences = ["MIT"]
 
 [dependencies]
 dream = { path = "../.." }
-dream_json = { path = "../../modules/json" }
-dream_postgres = { path = "../../modules/postgres" }
-mist = ">= 5.0.3 and < 6.0.0"
-pog = ">= 4.0.0 and < 5.0.0"
-cigogne = ">= 5.0.0 and < 6.0.0"
+dream_json = ">= 2.0.0 and < 3.0.0"
+dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "1ef5bf28a14b24e9a42a2734c16011d3c5dbcdf6" }
+dream_errors = ">= 2.0.0 and < 3.0.0"
+dream_migrate = { git = "https://github.com/TrustBound/dream_migrate.git", ref = "e59ba1638ebd3dc3f9a6175a12d4b6caaf7696bc" }
+envoy = ">= 1.0.0 and < 2.0.0"
 gleam_json = ">= 2.2.0 and < 4.0.0"
 gleam_time = ">= 1.5.0 and < 2.0.0"
 gleam_otp = ">= 1.2.0 and < 2.0.0"
 gleam_erlang = ">= 1.0.0 and < 2.0.0"
 gleam_stdlib = ">= 0.44.0 and < 2.0.0"
 
+[dev-dependencies]
+dream_test = ">= 3.1.0 and < 4.0.0"
+dream_model = { git = "https://github.com/TrustBound/dream_model.git", ref = "d2589a94e90666b09b3f8369520caf6c50febe1b" }

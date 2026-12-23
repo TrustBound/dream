@@ -1,31 +1,43 @@
 //// Custom context example - demonstrating authentication and authorization
 
-import context as app_context
-import dream/servers/mist/server.{bind, context, listen, router, services} as dream
-import gleam/io
-import gleam/option
-import router as app_router
+import context.{AuthContext}
+import dream/servers/mist/server.{
+  bind, context, listen, router, server, services,
+}
+import gleam/io.{println}
+import gleam/option.{None}
+import router.{create_router}
 import services as app_services
 
+/// Start the custom context application and listen for incoming requests.
+///
+/// ```gleam
+/// import main.{main}
+///
+/// pub fn start_example() {
+///   main()
+/// }
+/// ```
 pub fn main() {
   // Initialize services
   let app_services = app_services.initialize_services()
 
   // Start the server
-  dream.new()
-  |> context(app_context.AuthContext(request_id: "", user: option.None))
-  |> services(app_services)
-  |> router(app_router.create_router())
-  |> bind("localhost")
-  |> listen(3001)
+  let assert Ok(Nil) =
+    server()
+    |> context(AuthContext(request_id: "", user: None))
+    |> services(app_services)
+    |> router(create_router())
+    |> bind("localhost")
+    |> listen(3001)
 
-  io.println("Custom context example server listening on http://localhost:3001")
-  io.println("Try:")
-  io.println("  GET /                          - Public endpoint")
-  io.println(
+  println("Custom context example server listening on http://localhost:3001")
+  println("Try:")
+  println("  GET /                          - Public endpoint")
+  println(
     "  GET /users/1/posts/2           - Requires auth (Bearer user-token)",
   )
-  io.println(
+  println(
     "  GET /admin                     - Requires admin (Bearer admin-token)",
   )
 }

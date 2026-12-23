@@ -1,3 +1,5 @@
+//// Render the chat page from its component templates.
+
 import templates/components/chat_header
 import templates/components/input_area
 import templates/components/messages_container
@@ -11,6 +13,14 @@ import templates/pages/chat
 ///
 /// Composes elements → components → page → layout following Dream patterns.
 /// CSS and JS are served as static assets, not embedded.
+///
+/// ```gleam
+/// import views/chat_view.{render_page}
+///
+/// pub fn render_example() {
+///   render_page()
+/// }
+/// ```
 pub fn render_page() -> String {
   // Welcome screen elements
   let name_input =

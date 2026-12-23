@@ -3,34 +3,27 @@
 //// This example demonstrates how to use the Dream HTTP client
 //// for both streaming and non-streaming requests.
 
-import dream/servers/mist/server.{bind, listen, router} as dream
-import dream_mock_server/server as mock_server
-import gleam/erlang/process
-import gleam/io
-import gleam/string
+import dream/servers/mist/server.{bind, listen, router, server}
+import dream_mock_server/server.{start} as _
 import router.{create_router}
 
+/// Start the streaming application and listen for incoming requests.
+///
+/// ```gleam
+/// import main.{main}
+///
+/// pub fn start_example() {
+///   main()
+/// }
+/// ```
 pub fn main() {
   // Start mock server for HTTP client examples
-  case mock_server.start(9876) {
-    Ok(_handle) -> {
-      process.sleep(500)
-    }
-    Error(start_error) -> {
-      io.println(
-        "FATAL: Mock server failed to start: " <> string.inspect(start_error),
-      )
-      io.println("The streaming example requires the mock server on port 9876")
-      exit_with_error()
-    }
-  }
+  let assert Ok(_mock_server) = start(9876)
 
   // Start main example server
-  dream.new()
-  |> router(create_router())
-  |> bind("localhost")
-  |> listen(3003)
+  let assert Ok(Nil) =
+    server()
+    |> router(create_router())
+    |> bind("localhost")
+    |> listen(3003)
 }
-
-@external(erlang, "erlang", "halt")
-fn exit_with_error() -> Nil

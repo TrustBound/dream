@@ -3,13 +3,41 @@ defmodule WebsocketSteps do
 
   alias WebSockex
 
-  @base_url "ws://localhost:8080"
+  # In the HTTP/2 run the server serves only HTTPS, so WebSockets use wss://
+  # with the test certificate authority. WebSockets stay on HTTP/1.1.
+  defp base_url do
+    case System.get_env("DREAM_TEST_CA_FILE", "") do
+      "" -> "ws://localhost:8080"
+      _ -> "wss://localhost:8080"
+    end
+  end
+
+  def connection_options do
+    case System.get_env("DREAM_TEST_CA_FILE", "") do
+      "" ->
+        []
+
+      ca_file ->
+        [
+          ssl_options: [
+            verify: :verify_peer,
+            cacertfile: String.to_charlist(ca_file),
+            server_name_indication: ~c"localhost"
+          ]
+        ]
+    end
+  end
 
   defmodule TestClient do
     use WebSockex
 
     def start_link(url, test_pid) do
-      WebSockex.start_link(url, __MODULE__, %{test_pid: test_pid, messages: []})
+      WebSockex.start_link(
+        url,
+        __MODULE__,
+        %{test_pid: test_pid, messages: [], frames: []},
+        WebsocketSteps.connection_options()
+      )
     end
 
     def send_message(pid, message) do
@@ -24,11 +52,17 @@ defmodule WebsocketSteps do
     def handle_frame({:text, message}, state) do
       decoded = Jason.decode!(message)
       send(state.test_pid, {:ws_message, decoded})
-      {:ok, %{state | messages: [decoded | state.messages]}}
+      {:ok, %{state | messages: [decoded | state.messages], frames: [message | state.frames]}}
     end
 
     @impl true
     def handle_frame(_frame, state), do: {:ok, state}
+
+    @impl true
+    def handle_cast({:get_frames, from}, state) do
+      send(from, {:frames, Enum.reverse(state.frames)})
+      {:ok, state}
+    end
 
     @impl true
     def handle_cast(:get_messages, state) do
@@ -46,13 +80,13 @@ defmodule WebsocketSteps do
   end
 
   step "I upgrade to WebSocket at {string}", %{args: [path]} = context do
-    url = "#{@base_url}#{path}"
+    url = "#{base_url()}#{path}"
     {:ok, pid} = TestClient.start_link(url, self())
     Map.put(context, :ws_conn, pid)
   end
 
   step "I connect to WebSocket at {string}", %{args: [path]} = context do
-    url = "#{@base_url}#{path}"
+    url = "#{base_url()}#{path}"
     {:ok, pid} = TestClient.start_link(url, self())
     
     # Wait for and consume join message
@@ -102,7 +136,7 @@ defmodule WebsocketSteps do
   end
 
   step "user {string} connects to the chat", %{args: [username]} = context do
-    url = "#{@base_url}/chat?user=#{URI.encode(username)}"
+    url = "#{base_url()}/chat?user=#{URI.encode(username)}"
     {:ok, pid} = TestClient.start_link(url, self())
     
     # Wait for this user's join message only
@@ -164,6 +198,28 @@ defmodule WebsocketSteps do
     after
       timeout -> raise "Timeout waiting for #{notification_type} notification for #{username}"
     end
+  end
+
+  # Compares the text frames that a user received, as the server sent them,
+  # with the lines of a file. The README shows the file.
+  step "the frames that user {string} received should be the lines of {string}",
+       %{args: [username, path]} = context do
+    pid = context.users[username]
+    WebSockex.cast(pid, {:get_frames, self()})
+
+    frames =
+      receive do
+        {:frames, frames} -> frames
+      after
+        2000 -> raise "Timeout waiting for the frames of #{username}"
+      end
+
+    expected = path |> File.read!() |> String.split("\n", trim: true)
+    if frames != expected do
+      raise "The frames of #{username} were #{inspect(frames)}, not the lines of #{path}"
+    end
+
+    context
   end
 
   step "user {string} disconnects", %{args: [username]} = context do

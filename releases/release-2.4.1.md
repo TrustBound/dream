@@ -27,7 +27,7 @@ If middleware returns a non-200 status (e.g., 401 from an auth check), the upgra
 
 ### Before (broken)
 
-```
+```text
 Controller -> upgrade_to_sse() -> Mist sends bare 200 headers immediately
 Middleware -> adds CORS headers to dummy response (too late, already on wire)
 Handler -> returns Mist response (CORS headers discarded)
@@ -35,7 +35,7 @@ Handler -> returns Mist response (CORS headers discarded)
 
 ### After (fixed)
 
-```
+```text
 Controller -> upgrade_to_sse() -> stashes upgrade thunk, returns dummy response
 Middleware -> adds CORS headers to dummy response
 Handler -> extracts headers from response, calls upgrade thunk with CORS headers
@@ -75,3 +75,15 @@ gleam deps download
 - [dream](https://hexdocs.pm/dream) - v2.4.1
 
 ---
+
+## What's New
+
+An SSE response keeps middleware headers and respects a rejected upgrade.
+
+## Testing
+
+Check the headers of a successful SSE stream and verify that a rejected request returns the middleware status without opening a stream.
+
+## Community
+
+When [reporting a problem](https://github.com/TrustBound/dream/issues), include the Dream 2.4.1 version and a minimal reproduction.

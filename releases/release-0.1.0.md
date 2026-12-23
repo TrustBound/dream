@@ -148,3 +148,22 @@ Thank you to everyone who has provided feedback, reported issues, and contribute
 
 **Full Changelog:** [CHANGELOG.md](../CHANGELOG.md)
 
+## Key Highlights
+
+The framework and example applications share one `dream.Error` type.
+
+## Testing
+
+Exercise a failing request and confirm that the controller returns the intended error response.
+
+## Upgrading
+
+Update each controller to return the shared error type before replacing the old handlers.
+
+## Documentation
+
+See the [project README](../README.md) for current guides. The examples above describe this release.
+
+## Community
+
+When [reporting a problem](https://github.com/TrustBound/dream/issues), include the Dream 0.1.0 version and a minimal reproduction.

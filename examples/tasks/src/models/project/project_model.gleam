@@ -1,57 +1,93 @@
 //// Project model - data access layer
 
 import dream/http/error.{type Error, InternalServerError, NotFound}
-import dream_postgres/client.{type Connection}
-import dream_postgres/query
-import gleam/float
-import gleam/int
+import dream_errors.{get_kind_name}
+import dream_postgres/pool.{type Connection}
+import gleam/float.{truncate}
+import gleam/int.{to_string}
+import gleam/io.{println_error}
 import gleam/list
-import gleam/option
-import gleam/time/timestamp
-import models/project/sql
+import gleam/option.{Some, unwrap}
+import gleam/time/timestamp.{type Timestamp, to_unix_seconds}
+import models/project/sql.{
+  type CreateProjectRow, type GetProjectRow, type ListProjectsRow,
+  create_project, delete_project, find_projects, get_project,
+}
 import types/project.{type Project, type ProjectData, Project}
 
 /// Get a single project by ID
-pub fn get(db: Connection, project_id: Int) -> Result(Project, Error) {
-  case sql.get_project(db, project_id) |> query.first_row() {
+///
+/// ```gleam
+/// import models/project/project_model.{get}
+///
+/// pub fn load_example(database) {
+///   get(3, database)
+/// }
+/// ```
+pub fn get(project_id: Int, database: Connection) -> Result(Project, Error) {
+  case get_project(project_id, database) {
     Ok(row) -> Ok(row_to_project(row))
-    Error(query.NotFound) -> Error(NotFound("Project not found"))
-    Error(query.DatabaseError) -> Error(InternalServerError("Database error"))
+    Error(dream_errors.NotFound(..)) -> Error(NotFound("Project not found"))
+    Error(reason) -> Error(handle_database_error(reason))
   }
 }
 
 /// List all projects
-pub fn list(db: Connection) -> Result(List(Project), Error) {
-  case sql.list_projects(db) |> query.all_rows() {
+///
+/// ```gleam
+/// import models/project/project_model.{list}
+///
+/// pub fn load_example(database) {
+///   list(database)
+/// }
+/// ```
+pub fn list(database: Connection) -> Result(List(Project), Error) {
+  case find_projects(database) {
     Ok(rows) -> Ok(list.map(rows, list_row_to_project))
-    Error(_) -> Error(InternalServerError("Database error"))
+    Error(reason) -> Error(handle_database_error(reason))
   }
 }
 
 /// Create a new project
-pub fn create(db: Connection, data: ProjectData) -> Result(Project, Error) {
-  let description = option.unwrap(data.description, "")
-  let color = option.unwrap(data.color, "")
+///
+/// ```gleam
+/// import models/project/project_model.{create}
+///
+/// pub fn preview(data, database) {
+///   create(data, database)
+/// }
+/// ```
+pub fn create(
+  data: ProjectData,
+  database: Connection,
+) -> Result(Project, Error) {
+  let description = unwrap(data.description, "")
+  let color = unwrap(data.color, "")
 
-  case
-    sql.create_project(db, data.name, description, color)
-    |> query.first_row()
-  {
+  case create_project(data.name, Some(description), Some(color), database) {
     Ok(row) -> Ok(create_row_to_project(row))
-    Error(_) -> Error(InternalServerError("Database error"))
+    Error(reason) -> Error(handle_database_error(reason))
   }
 }
 
 /// Delete a project
-pub fn delete(db: Connection, project_id: Int) -> Result(Nil, Error) {
-  case sql.delete_project(db, project_id) {
+///
+/// ```gleam
+/// import models/project/project_model.{delete}
+///
+/// pub fn change_example(database) {
+///   delete(3, database)
+/// }
+/// ```
+pub fn delete(project_id: Int, database: Connection) -> Result(Nil, Error) {
+  case delete_project(project_id, database) {
     Ok(_) -> Ok(Nil)
-    Error(_) -> Error(InternalServerError("Database error"))
+    Error(reason) -> Error(handle_database_error(reason))
   }
 }
 
-// Convert Squirrel row to domain type
-fn row_to_project(row: sql.GetProjectRow) -> Project {
+// Convert a row of the generated module to the domain type
+fn row_to_project(row: GetProjectRow) -> Project {
   Project(
     id: row.id,
     name: row.name,
@@ -61,7 +97,7 @@ fn row_to_project(row: sql.GetProjectRow) -> Project {
   )
 }
 
-fn list_row_to_project(row: sql.ListProjectsRow) -> Project {
+fn list_row_to_project(row: ListProjectsRow) -> Project {
   Project(
     id: row.id,
     name: row.name,
@@ -71,7 +107,7 @@ fn list_row_to_project(row: sql.ListProjectsRow) -> Project {
   )
 }
 
-fn create_row_to_project(row: sql.CreateProjectRow) -> Project {
+fn create_row_to_project(row: CreateProjectRow) -> Project {
   Project(
     id: row.id,
     name: row.name,
@@ -81,8 +117,14 @@ fn create_row_to_project(row: sql.CreateProjectRow) -> Project {
   )
 }
 
-fn timestamp_to_string(ts: timestamp.Timestamp) -> String {
-  let unix_float = timestamp.to_unix_seconds(ts)
-  let unix_int = float.truncate(unix_float)
-  int.to_string(unix_int)
+fn timestamp_to_string(ts: Timestamp) -> String {
+  let unix_float = to_unix_seconds(ts)
+  let unix_int = truncate(unix_float)
+  to_string(unix_int)
+}
+
+// Log only the category. SQL values and connection details stay private.
+fn handle_database_error(reason: dream_errors.Error(cause)) -> Error {
+  println_error("Database operation failed. " <> get_kind_name(reason))
+  InternalServerError("Database error")
 }

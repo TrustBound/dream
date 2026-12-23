@@ -1,14 +1,26 @@
+//// Start the sse server and connect its routes to the application services.
+
 import dream/context.{EmptyContext}
-import dream/servers/mist/server
-import router
-import services
+import dream/servers/mist/server.{context, listen, router, server, services}
+import router.{create}
+import services.{initialize}
 
+/// Start the sse application and listen for incoming requests.
+///
+/// ```gleam
+/// import main.{main}
+///
+/// pub fn start_example() {
+///   main()
+/// }
+/// ```
 pub fn main() {
-  let app_services = services.initialize()
+  let app_services = initialize()
 
-  server.new()
-  |> server.context(EmptyContext)
-  |> server.services(app_services)
-  |> server.router(router.create())
-  |> server.listen(8081)
+  let assert Ok(Nil) =
+    server()
+    |> context(EmptyContext)
+    |> services(app_services)
+    |> router(create())
+    |> listen(8081)
 }

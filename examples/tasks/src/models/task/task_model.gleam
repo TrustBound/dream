@@ -1,222 +1,234 @@
 //// Task model - data access layer
 
 import dream/http/error.{type Error, InternalServerError, NotFound}
-import dream_postgres/client.{type Connection}
-import dream_postgres/query
-import gleam/float
-import gleam/int
-import gleam/io
+import dream_errors.{get_kind_name}
+import dream_postgres/pool.{type Connection}
+import gleam/float.{truncate}
+import gleam/int.{parse, to_string}
+import gleam/io.{println, println_error}
 import gleam/list
-import gleam/option
-import gleam/string
-import gleam/time/calendar
-import gleam/time/timestamp
-import models/task/sql
+import gleam/option.{type Option, None, Some, map, unwrap}
+import gleam/string.{length, split}
+import gleam/time/calendar.{
+  type Date, type Month, April, August, Date, December, February, January, July,
+  June, March, May, November, October, September,
+}
+import gleam/time/timestamp.{type Timestamp, to_unix_seconds}
+import models/task/sql.{
+  type CreateTaskRow, type GetTaskRow, type ListByProjectRow, type ListTasksRow,
+  type ToggleCompletedRow, type UpdatePositionRow, type UpdateTaskRow,
+  create_task, delete_task, find_tasks, get_task, set_task,
+}
 import types/task.{type Task, type TaskData, Task}
 
 /// Get a single task by ID
-pub fn get(db: Connection, task_id: Int) -> Result(Task, Error) {
-  case sql.get_task(db, task_id) |> query.first_row() {
+///
+/// ```gleam
+/// import models/task/task_model.{get}
+///
+/// pub fn load_example(database) {
+///   get(7, database)
+/// }
+/// ```
+pub fn get(task_id: Int, database: Connection) -> Result(Task, Error) {
+  case get_task(task_id, database) {
     Ok(row) -> Ok(row_to_task(row))
-    Error(query.NotFound) -> Error(NotFound("Task not found"))
-    Error(query.DatabaseError) -> Error(InternalServerError("Database error"))
+    Error(dream_errors.NotFound(..)) -> Error(NotFound("Task not found"))
+    Error(reason) -> Error(handle_database_error(reason))
   }
 }
 
 /// List all tasks
-pub fn list(db: Connection) -> Result(List(Task), Error) {
-  io.println("Model: Executing list_tasks query...")
-  case sql.list_tasks(db) |> query.all_rows() {
+///
+/// ```gleam
+/// import models/task/task_model.{list}
+///
+/// pub fn load_example(database) {
+///   list(database)
+/// }
+/// ```
+pub fn list(database: Connection) -> Result(List(Task), Error) {
+  println("Model: Executing list_tasks query...")
+  case find_tasks(database) {
     Ok(rows) -> {
-      io.println(
-        "Model: Got " <> int.to_string(list.length(rows)) <> " tasks from DB",
-      )
+      println("Model: Got " <> to_string(list.length(rows)) <> " tasks from DB")
       Ok(list.map(rows, list_row_to_task))
     }
-    Error(_) -> {
-      io.println("Model: Query failed or error extracting rows")
-      Error(InternalServerError("Database error"))
-    }
+    Error(reason) -> Error(handle_database_error(reason))
   }
 }
 
 /// List tasks by project
-pub fn list_by_project(
-  db: Connection,
+///
+/// ```gleam
+/// import models/task/task_model.{find_by_project}
+///
+/// pub fn load_example(database) {
+///   find_by_project(3, database)
+/// }
+/// ```
+pub fn find_by_project(
   project_id: Int,
+  database: Connection,
 ) -> Result(List(Task), Error) {
-  case sql.list_by_project(db, project_id) |> query.all_rows() {
+  case sql.find_by_project(project_id, database) {
     Ok(rows) -> Ok(list.map(rows, list_by_project_row_to_task))
-    Error(_) -> Error(InternalServerError("Database error"))
+    Error(reason) -> Error(handle_database_error(reason))
   }
 }
 
 /// Create a new task
-pub fn create(db: Connection, data: TaskData) -> Result(Task, Error) {
-  let description = option.unwrap(data.description, "")
-  let default_date = calendar.Date(year: 2025, month: calendar.January, day: 1)
-  let due_date = case data.due_date {
-    option.Some(date_str) -> {
-      case parse_date_string(date_str) {
-        option.Some(parsed_date) -> parsed_date
-        option.None -> default_date
-      }
-    }
-    option.None -> default_date
-  }
-  let project_id = option.unwrap(data.project_id, 0)
+///
+/// ```gleam
+/// import models/task/task_model.{create}
+///
+/// pub fn preview(data, database) {
+///   create(data, database)
+/// }
+/// ```
+pub fn create(data: TaskData, database: Connection) -> Result(Task, Error) {
+  let description = unwrap(data.description, "")
+  let default_date = Date(year: 2025, month: January, day: 1)
+  let due_date = get_task_due_date(data, default_date)
+  let project_id = unwrap(data.project_id, 0)
 
   case
-    sql.create_task(
-      db,
+    create_task(
       data.title,
-      description,
+      Some(description),
       data.completed,
       data.priority,
-      due_date,
+      Some(due_date),
       data.position,
       project_id,
+      database,
     )
-    |> query.first_row()
   {
     Ok(row) -> Ok(create_row_to_task(row))
-    Error(_) -> Error(InternalServerError("Database error"))
+    Error(reason) -> Error(handle_database_error(reason))
   }
 }
 
 /// Update a task
+///
+/// ```gleam
+/// import models/task/task_model.{update}
+///
+/// pub fn change_example(data, database) {
+///   update(7, data, database)
+/// }
+/// ```
 pub fn update(
-  db: Connection,
   task_id: Int,
   data: TaskData,
+  database: Connection,
 ) -> Result(Task, Error) {
-  let description = option.unwrap(data.description, "")
-  let default_date = calendar.Date(year: 2025, month: calendar.January, day: 1)
+  let description = unwrap(data.description, "")
+  let default_date = Date(year: 2025, month: January, day: 1)
   let due_date = case data.due_date {
-    option.Some(date_str) -> {
-      case parse_date_string(date_str) {
-        option.Some(parsed_date) -> parsed_date
-        option.None -> default_date
-      }
+    Some(date_str) -> {
+      get_due_date(date_str, default_date)
     }
-    option.None -> default_date
+    None -> default_date
   }
-  let project_id = option.unwrap(data.project_id, 0)
+  let project_id = unwrap(data.project_id, 0)
 
-  case
-    sql.update_task(
-      db,
-      task_id,
-      data.title,
-      description,
-      data.completed,
-      data.priority,
-      due_date,
-      project_id,
-    )
-    |> query.first_row()
-  {
-    Ok(row) -> Ok(update_row_to_task(row))
-    Error(query.NotFound) -> Error(NotFound("Task not found"))
-    Error(_) -> Error(InternalServerError("Database error"))
-  }
+  set_task_data(task_id, data, description, due_date, project_id, database)
 }
 
 /// Delete a task
-pub fn delete(db: Connection, task_id: Int) -> Result(Nil, Error) {
+///
+/// ```gleam
+/// import models/task/task_model.{delete}
+///
+/// pub fn change_example(database) {
+///   delete(7, database)
+/// }
+/// ```
+pub fn delete(task_id: Int, database: Connection) -> Result(Nil, Error) {
   // Check if task exists first
-  case get(db, task_id) {
+  case get(task_id, database) {
     Ok(_) -> {
-      case sql.delete_task(db, task_id) {
-        Ok(_) -> Ok(Nil)
-        Error(_) -> Error(InternalServerError("Database error"))
-      }
+      delete_task_record(task_id, database)
     }
-    Error(err) -> Error(err)
+    Error(failure) -> Error(failure)
   }
 }
 
 /// Toggle the completed status of a task
-pub fn toggle_completed(db: Connection, task_id: Int) -> Result(Task, Error) {
-  case sql.toggle_completed(db, task_id) |> query.first_row() {
+///
+/// ```gleam
+/// import models/task/task_model.{set_completed}
+///
+/// pub fn change_example(database) {
+///   set_completed(7, database)
+/// }
+/// ```
+pub fn set_completed(
+  task_id: Int,
+  database: Connection,
+) -> Result(Task, Error) {
+  case sql.set_completed(task_id, database) {
     Ok(row) -> Ok(toggle_row_to_task(row))
-    Error(query.NotFound) -> Error(NotFound("Task not found"))
-    Error(_) -> Error(InternalServerError("Database error"))
+    Error(dream_errors.NotFound(..)) -> Error(NotFound("Task not found"))
+    Error(reason) -> Error(handle_database_error(reason))
   }
 }
 
 /// Update the position of a task
-pub fn update_position(
-  db: Connection,
+///
+/// ```gleam
+/// import models/task/task_model.{set_position}
+///
+/// pub fn change_example(database) {
+///   set_position(7, 1, database)
+/// }
+/// ```
+pub fn set_position(
   task_id: Int,
   position: Int,
+  database: Connection,
 ) -> Result(Task, Error) {
-  case sql.update_position(db, task_id, position) |> query.first_row() {
+  case sql.set_position(task_id, position, database) {
     Ok(row) -> Ok(update_position_row_to_task(row))
-    Error(query.NotFound) -> Error(NotFound("Task not found"))
-    Error(_) -> Error(InternalServerError("Database error"))
+    Error(dream_errors.NotFound(..)) -> Error(NotFound("Task not found"))
+    Error(reason) -> Error(handle_database_error(reason))
   }
 }
 
 /// Update a single field (for auto-save)
-pub fn update_field(
-  db: Connection,
+///
+/// ```gleam
+/// import models/task/task_model.{set_field}
+///
+/// pub fn change_example(database) {
+///   set_field(7, "title", "Next step", database)
+/// }
+/// ```
+pub fn set_field(
   task_id: Int,
   field: String,
   value: String,
+  database: Connection,
 ) -> Result(Task, Error) {
-  case get(db, task_id) {
+  case get(task_id, database) {
     Ok(task) -> {
-      let updated_data = case field {
-        "title" ->
-          task.TaskData(
-            title: value,
-            description: task.description,
-            completed: task.completed,
-            priority: task.priority,
-            due_date: task.due_date,
-            position: task.position,
-            project_id: task.project_id,
-          )
-        "description" ->
-          task.TaskData(
-            title: task.title,
-            description: case value {
-              "" -> option.None
-              _ -> option.Some(value)
-            },
-            completed: task.completed,
-            priority: task.priority,
-            due_date: task.due_date,
-            position: task.position,
-            project_id: task.project_id,
-          )
-        _ ->
-          task.TaskData(
-            title: task.title,
-            description: task.description,
-            completed: task.completed,
-            priority: task.priority,
-            due_date: task.due_date,
-            position: task.position,
-            project_id: task.project_id,
-          )
-      }
-      update(db, task_id, updated_data)
+      let updated_data = create_updated_task_data(field, task, value)
+      update(task_id, updated_data, database)
     }
     Error(e) -> Error(e)
   }
 }
 
-// Convert Squirrel row to domain type
-fn row_to_task(row: sql.GetTaskRow) -> Task {
+// Convert a row of the generated module to the domain type
+fn row_to_task(row: GetTaskRow) -> Task {
   Task(
     id: row.id,
     title: row.title,
     description: row.description,
     completed: row.completed,
     priority: row.priority,
-    due_date: option.map(row.due_date, calendar_date_to_string),
+    due_date: map(row.due_date, calendar_date_to_string),
     position: row.position,
     project_id: row.project_id,
     created_at: timestamp_to_string(row.created_at),
@@ -224,14 +236,14 @@ fn row_to_task(row: sql.GetTaskRow) -> Task {
   )
 }
 
-fn list_row_to_task(row: sql.ListTasksRow) -> Task {
+fn list_row_to_task(row: ListTasksRow) -> Task {
   Task(
     id: row.id,
     title: row.title,
     description: row.description,
     completed: row.completed,
     priority: row.priority,
-    due_date: option.map(row.due_date, calendar_date_to_string),
+    due_date: map(row.due_date, calendar_date_to_string),
     position: row.position,
     project_id: row.project_id,
     created_at: timestamp_to_string(row.created_at),
@@ -239,14 +251,14 @@ fn list_row_to_task(row: sql.ListTasksRow) -> Task {
   )
 }
 
-fn list_by_project_row_to_task(row: sql.ListByProjectRow) -> Task {
+fn list_by_project_row_to_task(row: ListByProjectRow) -> Task {
   Task(
     id: row.id,
     title: row.title,
     description: row.description,
     completed: row.completed,
     priority: row.priority,
-    due_date: option.map(row.due_date, calendar_date_to_string),
+    due_date: map(row.due_date, calendar_date_to_string),
     position: row.position,
     project_id: row.project_id,
     created_at: timestamp_to_string(row.created_at),
@@ -254,14 +266,14 @@ fn list_by_project_row_to_task(row: sql.ListByProjectRow) -> Task {
   )
 }
 
-fn create_row_to_task(row: sql.CreateTaskRow) -> Task {
+fn create_row_to_task(row: CreateTaskRow) -> Task {
   Task(
     id: row.id,
     title: row.title,
     description: row.description,
     completed: row.completed,
     priority: row.priority,
-    due_date: option.map(row.due_date, calendar_date_to_string),
+    due_date: map(row.due_date, calendar_date_to_string),
     position: row.position,
     project_id: row.project_id,
     created_at: timestamp_to_string(row.created_at),
@@ -269,14 +281,14 @@ fn create_row_to_task(row: sql.CreateTaskRow) -> Task {
   )
 }
 
-fn update_row_to_task(row: sql.UpdateTaskRow) -> Task {
+fn update_row_to_task(row: UpdateTaskRow) -> Task {
   Task(
     id: row.id,
     title: row.title,
     description: row.description,
     completed: row.completed,
     priority: row.priority,
-    due_date: option.map(row.due_date, calendar_date_to_string),
+    due_date: map(row.due_date, calendar_date_to_string),
     position: row.position,
     project_id: row.project_id,
     created_at: timestamp_to_string(row.created_at),
@@ -284,14 +296,14 @@ fn update_row_to_task(row: sql.UpdateTaskRow) -> Task {
   )
 }
 
-fn toggle_row_to_task(row: sql.ToggleCompletedRow) -> Task {
+fn toggle_row_to_task(row: ToggleCompletedRow) -> Task {
   Task(
     id: row.id,
     title: row.title,
     description: row.description,
     completed: row.completed,
     priority: row.priority,
-    due_date: option.map(row.due_date, calendar_date_to_string),
+    due_date: map(row.due_date, calendar_date_to_string),
     position: row.position,
     project_id: row.project_id,
     created_at: timestamp_to_string(row.created_at),
@@ -299,14 +311,14 @@ fn toggle_row_to_task(row: sql.ToggleCompletedRow) -> Task {
   )
 }
 
-fn update_position_row_to_task(row: sql.UpdatePositionRow) -> Task {
+fn update_position_row_to_task(row: UpdatePositionRow) -> Task {
   Task(
     id: row.id,
     title: row.title,
     description: row.description,
     completed: row.completed,
     priority: row.priority,
-    due_date: option.map(row.due_date, calendar_date_to_string),
+    due_date: map(row.due_date, calendar_date_to_string),
     position: row.position,
     project_id: row.project_id,
     created_at: timestamp_to_string(row.created_at),
@@ -314,41 +326,41 @@ fn update_position_row_to_task(row: sql.UpdatePositionRow) -> Task {
   )
 }
 
-fn timestamp_to_string(ts: timestamp.Timestamp) -> String {
-  let unix_float = timestamp.to_unix_seconds(ts)
-  let unix_int = float.truncate(unix_float)
-  int.to_string(unix_int)
+fn timestamp_to_string(ts: Timestamp) -> String {
+  let unix_float = to_unix_seconds(ts)
+  let unix_int = truncate(unix_float)
+  to_string(unix_int)
 }
 
-fn calendar_date_to_string(date: calendar.Date) -> String {
-  let calendar.Date(year: y, month: m, day: d) = date
+fn calendar_date_to_string(date: Date) -> String {
+  let Date(year: y, month: m, day: d) = date
   let month_int = month_to_int(m)
-  int.to_string(y)
+  to_string(y)
   <> "-"
-  <> pad_zero(int.to_string(month_int))
+  <> format_two_digits(to_string(month_int))
   <> "-"
-  <> pad_zero(int.to_string(d))
+  <> format_two_digits(to_string(d))
 }
 
-fn month_to_int(month: calendar.Month) -> Int {
+fn month_to_int(month: Month) -> Int {
   case month {
-    calendar.January -> 1
-    calendar.February -> 2
-    calendar.March -> 3
-    calendar.April -> 4
-    calendar.May -> 5
-    calendar.June -> 6
-    calendar.July -> 7
-    calendar.August -> 8
-    calendar.September -> 9
-    calendar.October -> 10
-    calendar.November -> 11
-    calendar.December -> 12
+    January -> 1
+    February -> 2
+    March -> 3
+    April -> 4
+    May -> 5
+    June -> 6
+    July -> 7
+    August -> 8
+    September -> 9
+    October -> 10
+    November -> 11
+    December -> 12
   }
 }
 
-fn pad_zero(s: String) -> String {
-  case string.length(s) {
+fn format_two_digits(s: String) -> String {
+  case length(s) {
     1 -> "0" <> s
     _ -> s
   }
@@ -356,38 +368,159 @@ fn pad_zero(s: String) -> String {
 
 /// Parse date string (YYYY-MM-DD) into calendar.Date
 /// Returns None if parsing fails
-fn parse_date_string(date_str: String) -> option.Option(calendar.Date) {
-  case string.split(date_str, "-") {
+fn parse_date_string(date_str: String) -> Option(Date) {
+  case split(date_str, "-") {
     [year_str, month_str, day_str] -> {
-      case int.parse(year_str), int.parse(month_str), int.parse(day_str) {
-        Ok(year), Ok(month_int), Ok(day) -> {
-          case int_to_month(month_int) {
-            option.Some(month) ->
-              option.Some(calendar.Date(year: year, month: month, day: day))
-            option.None -> option.None
-          }
-        }
-        _, _, _ -> option.None
-      }
+      parse_date_parts(year_str, month_str, day_str)
     }
-    _ -> option.None
+    _ -> None
   }
 }
 
-fn int_to_month(month_int: Int) -> option.Option(calendar.Month) {
+fn int_to_month(month_int: Int) -> Option(Month) {
   case month_int {
-    1 -> option.Some(calendar.January)
-    2 -> option.Some(calendar.February)
-    3 -> option.Some(calendar.March)
-    4 -> option.Some(calendar.April)
-    5 -> option.Some(calendar.May)
-    6 -> option.Some(calendar.June)
-    7 -> option.Some(calendar.July)
-    8 -> option.Some(calendar.August)
-    9 -> option.Some(calendar.September)
-    10 -> option.Some(calendar.October)
-    11 -> option.Some(calendar.November)
-    12 -> option.Some(calendar.December)
-    _ -> option.None
+    1 -> Some(January)
+    2 -> Some(February)
+    3 -> Some(March)
+    4 -> Some(April)
+    5 -> Some(May)
+    6 -> Some(June)
+    7 -> Some(July)
+    8 -> Some(August)
+    9 -> Some(September)
+    10 -> Some(October)
+    11 -> Some(November)
+    12 -> Some(December)
+    _ -> None
+  }
+}
+
+fn get_due_date(date_str, default_date) {
+  case parse_date_string(date_str) {
+    Some(parsed_date) -> parsed_date
+    None -> default_date
+  }
+}
+
+fn set_task_data(
+  task_id: Int,
+  data: TaskData,
+  description,
+  due_date,
+  project_id,
+  database: Connection,
+) {
+  case
+    set_task(
+      task_id,
+      data.title,
+      Some(description),
+      data.completed,
+      data.priority,
+      Some(due_date),
+      project_id,
+      database,
+    )
+  {
+    Ok(row) -> Ok(update_row_to_task(row))
+    Error(dream_errors.NotFound(..)) -> Error(NotFound("Task not found"))
+    Error(reason) -> Error(handle_database_error(reason))
+  }
+}
+
+fn delete_task_record(task_id: Int, database: Connection) {
+  case delete_task(task_id, database) {
+    Ok(_) -> Ok(Nil)
+    Error(reason) -> Error(handle_database_error(reason))
+  }
+}
+
+fn get_description(value: String) {
+  case value {
+    "" -> None
+    _ -> Some(value)
+  }
+}
+
+fn get_due_date_field(value: String) {
+  case value {
+    "" -> None
+    _ -> Some(value)
+  }
+}
+
+fn create_date_from_parts(month_int, year, day) {
+  case int_to_month(month_int) {
+    Some(month) -> Some(Date(year: year, month: month, day: day))
+    None -> None
+  }
+}
+
+// Log only the category. SQL values and connection details stay private.
+fn handle_database_error(reason: dream_errors.Error(cause)) -> Error {
+  println_error("Database operation failed. " <> get_kind_name(reason))
+  InternalServerError("Database error")
+}
+
+fn get_task_due_date(data: TaskData, default_date) {
+  case data.due_date {
+    Some(date_str) -> {
+      get_due_date(date_str, default_date)
+    }
+    None -> default_date
+  }
+}
+
+fn create_updated_task_data(field: String, task: Task, value: String) {
+  case field {
+    "title" ->
+      task.TaskData(
+        title: value,
+        description: task.description,
+        completed: task.completed,
+        priority: task.priority,
+        due_date: task.due_date,
+        position: task.position,
+        project_id: task.project_id,
+      )
+    "description" ->
+      task.TaskData(
+        title: task.title,
+        description: get_description(value),
+        completed: task.completed,
+        priority: task.priority,
+        due_date: task.due_date,
+        position: task.position,
+        project_id: task.project_id,
+      )
+    "due_date" ->
+      task.TaskData(
+        title: task.title,
+        description: task.description,
+        completed: task.completed,
+        priority: task.priority,
+        due_date: get_due_date_field(value),
+        position: task.position,
+        project_id: task.project_id,
+      )
+    _ ->
+      task.TaskData(
+        title: task.title,
+        description: task.description,
+        completed: task.completed,
+        priority: task.priority,
+        due_date: task.due_date,
+        position: task.position,
+        project_id: task.project_id,
+      )
+  }
+}
+
+fn parse_date_parts(year_str, month_str, day_str) {
+  case parse(year_str), parse(month_str), parse(day_str) {
+    Ok(year), Ok(month_int), Ok(day) -> {
+      create_date_from_parts(month_int, year, day)
+    }
+    _, _, _ -> None
   }
 }

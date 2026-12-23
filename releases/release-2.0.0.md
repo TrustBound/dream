@@ -295,3 +295,10 @@ Special thanks to [Louis Pilfold](https://github.com/lpil) for suggesting the ra
 
 **Migration Guide:** See the "Breaking Changes" section above for detailed migration instructions.
 
+## Key Highlights
+
+The rewritten router changes how applications register and match routes.
+
+## What's New
+
+Check the route definitions in the breaking changes section before adopting the new router.

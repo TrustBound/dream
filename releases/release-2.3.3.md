@@ -67,3 +67,15 @@ gleam deps download
 - [dream](https://hexdocs.pm/dream) - v2.3.3
 
 ---
+
+## What's New
+
+Responses preserve multiple `Set-Cookie` headers.
+
+## Testing
+
+Send two cookies with different names and verify both headers on the wire.
+
+## Community
+
+When [reporting a problem](https://github.com/TrustBound/dream/issues), include the Dream 2.3.3 version and a minimal reproduction.
