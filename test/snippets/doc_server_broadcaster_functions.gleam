@@ -1,50 +1,48 @@
 //// Doc comment examples: the functions of dream/services/broadcaster
 
-import dream/services/broadcaster
+import dream/services/broadcaster.{
+  type Broadcaster, type Channel, type CountError, channel_to_selector,
+  count_subscribers, publish, start_broadcaster, subscribe, unsubscribe,
+}
 import gleam/erlang/process.{type Selector}
 import gleam/option.{type Option, Some}
-import gleam/otp/actor
+import gleam/otp/actor.{type StartError}
 
 pub type ChatEvent {
   UserJoined(String)
 }
 
-pub fn start_chat_bus() -> Result(
-  broadcaster.Broadcaster(message),
-  actor.StartError,
-) {
-  broadcaster.start_broadcaster()
+pub fn start_chat_bus() -> Result(Broadcaster(message), StartError) {
+  start_broadcaster()
 }
 
-pub fn listen_to(
-  my_broadcaster: broadcaster.Broadcaster(message),
-) -> Selector(message) {
-  let channel = broadcaster.subscribe(my_broadcaster)
-  let selector = broadcaster.channel_to_selector(channel)
+pub fn listen_to(my_broadcaster: Broadcaster(message)) -> Selector(message) {
+  let channel = subscribe(my_broadcaster)
+  let selector = channel_to_selector(channel)
   selector
 }
 
-pub fn announce(my_broadcaster: broadcaster.Broadcaster(ChatEvent)) -> Nil {
-  broadcaster.publish(my_broadcaster, UserJoined("Alice"))
+pub fn announce(my_broadcaster: Broadcaster(ChatEvent)) -> Nil {
+  publish(my_broadcaster, UserJoined("Alice"))
 }
 
 pub fn leave(
-  my_broadcaster: broadcaster.Broadcaster(message),
-  channel: broadcaster.Channel(message),
+  my_broadcaster: Broadcaster(message),
+  channel: Channel(message),
 ) -> Nil {
-  broadcaster.unsubscribe(my_broadcaster, channel)
+  unsubscribe(my_broadcaster, channel)
 }
 
 pub fn initial_state(
-  my_broadcaster: broadcaster.Broadcaster(message),
+  my_broadcaster: Broadcaster(message),
 ) -> #(Int, Option(Selector(message))) {
-  let channel = broadcaster.subscribe(my_broadcaster)
-  let selector = broadcaster.channel_to_selector(channel)
+  let channel = subscribe(my_broadcaster)
+  let selector = channel_to_selector(channel)
   #(0, Some(selector))
 }
 
 pub fn listener_count(
-  my_broadcaster: broadcaster.Broadcaster(message),
-) -> Result(Int, Nil) {
-  broadcaster.count_subscribers(my_broadcaster)
+  my_broadcaster: Broadcaster(message),
+) -> Result(Int, CountError) {
+  count_subscribers(my_broadcaster)
 }

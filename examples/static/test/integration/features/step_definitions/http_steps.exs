@@ -80,6 +80,21 @@ defmodule HttpSteps do
     context
   end
 
+  step "the response should match the local file {string} byte for byte",
+       %{args: [file], response: response} = context do
+    expected = File.read!(Path.expand("../../../../" <> file, __DIR__))
+
+    lengths =
+      for {key, value} <- response.headers, String.downcase(key) == "content-length", do: value
+
+    unless lengths == [Integer.to_string(byte_size(expected))] do
+      raise "Incorrect Content-Length for #{file} (#{inspect(lengths)})"
+    end
+
+    unless response.body == expected, do: raise("Response bytes differ for #{file}")
+    context
+  end
+
   step "the response should be valid JSON", context do
     body = context.response.body
 

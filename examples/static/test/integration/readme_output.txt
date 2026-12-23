@@ -26,8 +26,8 @@
 </body>
 </html>
 HTTP/1.1 200 OK
-content-type: text/css
 content-length: 760
+content-type: text/css
 date: (the time of the request)
 connection: keep-alive
 
@@ -50,6 +50,8 @@ public/images/cat.svg
 public/images/logo.png
 public/images/photo.jpg
 public/index.html
+public/sample.pdf
+public/sample.ttf
 public/script.js
 public/styles.css
 assets/data.json

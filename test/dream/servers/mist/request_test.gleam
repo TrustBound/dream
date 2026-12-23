@@ -6,22 +6,23 @@
 import dream/http/request.{
   Connect, Delete, Head, Options, Other, Patch, Put, Trace,
 }
-import dream/servers/mist/request as mist_request
+import dream/servers/mist/request.{request_to_metadata} as _
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/mist_connection.{
-  open_connection, start_accepting_factory, stop_factory,
+  type Socket, close_socket, closed_connection, ipv4_mapped_connection,
+  ipv6_connection, open_connection, start_accepting_factory, stop_factory,
 }
-import gleam/http
+import gleam/http.{type Method, Get}
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
-import mist
+import mist.{type Connection}
 
 pub fn tests() -> TestSuite {
   describe("request", [
-    group("convert_metadata", [
+    group("request_to_metadata", [
       it("converts PUT, DELETE, PATCH, OPTIONS and HEAD", fn() {
         // Arrange
         let methods = [
@@ -69,16 +70,16 @@ pub fn tests() -> TestSuite {
       }),
       it("has no remote address when the socket is closed", fn() {
         // Arrange
-        let connection = mist_connection.closed_connection(<<>>)
-        let request = mist_connection.request(connection, http.Get, "/", [])
+        let connection = closed_connection(<<>>)
+        let request = mist_connection.request(Get, "/", [], connection)
 
         // Act
-        let #(converted, _request_id) = mist_request.convert_metadata(request)
+        let #(converted, _request_id) = request_to_metadata(request)
 
         // Assert
         converted.remote_address
         |> should()
-        |> be_equal(option.None)
+        |> be_equal(None)
         |> or_fail_with("A closed socket has no peer address")
       }),
       it("reports an IPv4 client in dotted decimal", fn() {
@@ -98,7 +99,7 @@ pub fn tests() -> TestSuite {
       }),
       it("reports a client on the IPv6 loopback as ::1", fn() {
         // Arrange
-        let connection = mist_connection.ipv6_connection()
+        let connection = ipv6_connection()
 
         // Act
         let remote_address = result.map(connection, connected_remote_address)
@@ -111,7 +112,7 @@ pub fn tests() -> TestSuite {
       }),
       it("reports an IPv4 client of an IPv6 socket as its IPv4 address", fn() {
         // Arrange
-        let connection = mist_connection.ipv4_mapped_connection()
+        let connection = ipv4_mapped_connection()
 
         // Act
         let remote_address = result.map(connection, connected_remote_address)
@@ -126,19 +127,19 @@ pub fn tests() -> TestSuite {
   ])
 }
 
-fn converted_method(method: http.Method) -> request.Method {
-  let connection = mist_connection.closed_connection(<<>>)
-  let request = mist_connection.request(connection, method, "/", [])
-  let #(converted, _request_id) = mist_request.convert_metadata(request)
+fn converted_method(method: Method) -> request.Method {
+  let connection = closed_connection(<<>>)
+  let request = mist_connection.request(method, "/", [], connection)
+  let #(converted, _request_id) = request_to_metadata(request)
   converted.method
 }
 
 fn connected_remote_address(
-  connection: #(mist.Connection, mist_connection.Socket),
-) -> option.Option(String) {
+  connection: #(Connection, Socket),
+) -> Option(String) {
   let #(server_end, client_end) = connection
-  let request = mist_connection.request(server_end, http.Get, "/", [])
-  let #(converted, _request_id) = mist_request.convert_metadata(request)
-  mist_connection.close_socket(client_end)
+  let request = mist_connection.request(Get, "/", [], server_end)
+  let #(converted, _request_id) = request_to_metadata(request)
+  close_socket(client_end)
   converted.remote_address
 }

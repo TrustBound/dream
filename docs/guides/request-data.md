@@ -37,32 +37,27 @@ gleam add dream gleam_json
 
 The example runs from the Dream repository with `make run` in `examples/simple`, on port 3000. Its routes:
 
-### The request data routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/src/router.gleam#L23-L46"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The request data routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/src/router.gleam#L31-L49"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   )
   |> route(
     method: Get,
     path: "/users/:id",
-    controller: request_data_controller.show_user,
+    controller: show_user,
     middleware: [],
   )
-  |> route(
-    method: Get,
-    path: "/search",
-    controller: request_data_controller.search,
-    middleware: [],
-  )
+  |> route(method: Get, path: "/search", controller: search, middleware: [])
   |> route(
     method: Post,
     path: "/signups",
-    controller: request_data_controller.create_signup,
+    controller: create_signup,
     middleware: [],
   )
   |> route(
     method: Post,
     path: "/contact",
-    controller: request_data_controller.create_contact,
+    controller: create_contact,
     middleware: [],
 ```
 
@@ -83,18 +78,26 @@ The `require_` helpers return Dream's `Error` type, so a controller can chain th
 
 ## Step 1: Read a path parameter
 
-### Read an integer id <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/src/controllers/request_data_controller.gleam#L20-L30"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Read an integer id <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/src/controllers/request_data_controller.gleam#L31-L49"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// GET /users/:id: the id must be a whole number
+///
+/// ```gleam
+/// import controllers/request_data_controller.{show_user}
+///
+/// pub fn handle_request(request, context, services) {
+///   show_user(request, context, services)
+/// }
+/// ```
 pub fn show_user(
   request: Request,
   _context: EmptyContext,
   _services: EmptyServices,
 ) -> Response {
-  case http.require_int(request, "id") {
-    Ok(id) -> text_response(status.ok, "User " <> int.to_string(id))
-    Error(error) -> response_helpers.handle_error(error)
+  case require_int(request, "id") {
+    Ok(id) -> create_text_response(ok, "User " <> int.to_string(id))
+    Error(error) -> handle_error(error)
   }
 }
 ```
@@ -143,20 +146,28 @@ Bad Request: id must be an integer
 
 `request.query` is the raw query string. `get_query_param` finds one parameter in it and decodes `%20` and friends:
 
-### Read the q parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/src/controllers/request_data_controller.gleam#L32-L46"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Read the q parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/src/controllers/request_data_controller.gleam#L51-L73"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// GET /search?q=...: the q parameter is required
+///
+/// ```gleam
+/// import controllers/request_data_controller.{search}
+///
+/// pub fn handle_request(request, context, services) {
+///   search(request, context, services)
+/// }
+/// ```
 pub fn search(
   request: Request,
   _context: EmptyContext,
   _services: EmptyServices,
 ) -> Response {
   case get_query_param(request.query, "q") {
-    Some(term) -> text_response(status.ok, "Results for " <> term)
+    Some(term) -> create_text_response(ok, "Results for " <> term)
     None ->
-      text_response(
-        status.bad_request,
+      create_text_response(
+        bad_request,
         "Bad Request: the q parameter is missing",
       )
   }
@@ -196,22 +207,68 @@ A query parameter is always optional from the router's point of view: the route 
 
 A client that sends three wrong fields wants to hear about all three, not fix one and try again. Decode the body with a `gleam/dynamic/decode` decoder through `http.validate_json`: it runs the whole decoder and returns one `ValidationError` for each field that failed.
 
-### Decode a signup and answer every error <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/src/controllers/request_data_controller.gleam#L48-L103"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Decode a signup and answer every error <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/src/controllers/request_data_controller.gleam#L25-L166"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The JSON body of POST /signups
 pub type Signup {
+  /// The fields decoded from a registration request.
   Signup(name: String, email: String, age: Int)
 }
 
-fn signup_decoder() -> decode.Decoder(Signup) {
-  use name <- decode.field("name", decode.string)
-  use email <- decode.field("email", decode.string)
-  use age <- decode.field("age", decode.int)
-  decode.success(Signup(name:, email:, age:))
+/// GET /users/:id: the id must be a whole number
+///
+/// ```gleam
+/// import controllers/request_data_controller.{show_user}
+///
+/// pub fn handle_request(request, context, services) {
+///   show_user(request, context, services)
+/// }
+/// ```
+pub fn show_user(
+  request: Request,
+  _context: EmptyContext,
+  _services: EmptyServices,
+) -> Response {
+  case require_int(request, "id") {
+    Ok(id) -> create_text_response(ok, "User " <> int.to_string(id))
+    Error(error) -> handle_error(error)
+  }
+}
+
+/// GET /search?q=...: the q parameter is required
+///
+/// ```gleam
+/// import controllers/request_data_controller.{search}
+///
+/// pub fn handle_request(request, context, services) {
+///   search(request, context, services)
+/// }
+/// ```
+pub fn search(
+  request: Request,
+  _context: EmptyContext,
+  _services: EmptyServices,
+) -> Response {
+  case get_query_param(request.query, "q") {
+    Some(term) -> create_text_response(ok, "Results for " <> term)
+    None ->
+      create_text_response(
+        bad_request,
+        "Bad Request: the q parameter is missing",
+      )
+  }
 }
 
 /// POST /signups: a JSON body with name, email and age
+///
+/// ```gleam
+/// import controllers/request_data_controller.{create_signup}
+///
+/// pub fn handle_request(request, context, services) {
+///   create_signup(request, context, services)
+/// }
+/// ```
 pub fn create_signup(
   request: Request,
   _context: EmptyContext,
@@ -219,21 +276,61 @@ pub fn create_signup(
 ) -> Response {
   case get_body_as_string(request) {
     Ok(body) -> signup_from_json(body)
-    Error(Nil) ->
-      text_response(status.bad_request, "Bad Request: the body is not text")
+    Error(ReadFailed(_)) ->
+      create_text_response(
+        bad_request,
+        "Bad Request: the body could not be read",
+      )
+    Error(InvalidUtf8) ->
+      create_text_response(bad_request, "Bad Request: the body is not text")
   }
 }
 
+/// POST /contact: a form with a required email and an optional topic
+///
+/// ```gleam
+/// import controllers/request_data_controller.{create_contact}
+///
+/// pub fn handle_request(request, context, services) {
+///   create_contact(request, context, services)
+/// }
+/// ```
+pub fn create_contact(
+  request: Request,
+  _context: EmptyContext,
+  _services: EmptyServices,
+) -> Response {
+  let contact = {
+    use form <- try(require_form(request))
+    use email <- try(require_field(form, "email"))
+    let topic = unwrap(get_optional_field(form, "topic"), "general")
+    Ok(#(email, topic))
+  }
+
+  case contact {
+    Ok(#(email, topic)) ->
+      create_text_response(ok, "Thanks, " <> email <> ". Topic: " <> topic)
+    Error(error) -> handle_error(error)
+  }
+}
+
+fn signup_decoder() -> Decoder(Signup) {
+  use name <- field("name", decode.string)
+  use email <- field("email", decode.string)
+  use age <- field("age", decode.int)
+  success(Signup(name:, email:, age:))
+}
+
 fn signup_from_json(body: String) -> Response {
-  case http.validate_json(body, signup_decoder()) {
-    Ok(signup) -> json_response(status.created, signup_to_json(signup))
+  case validate_json(body, signup_decoder()) {
+    Ok(signup) -> create_json_response(created, signup_to_json(signup))
     Error(validation_errors) ->
-      json_response(status.bad_request, errors_to_json(validation_errors))
+      create_json_response(bad_request, errors_to_json(validation_errors))
   }
 }
 
 fn signup_to_json(signup: Signup) -> String {
-  json.object([
+  object([
     #("name", json.string(signup.name)),
     #("email", json.string(signup.email)),
     #("age", json.int(signup.age)),
@@ -243,15 +340,15 @@ fn signup_to_json(signup: Signup) -> String {
 
 // One entry for each field that failed, so the client can fix them all at once
 fn errors_to_json(validation_errors: List(ValidationError)) -> String {
-  json.object([
-    #("errors", json.array(validation_errors, validation_error_to_json)),
+  object([
+    #("errors", array(validation_errors, validation_error_to_json)),
   ])
   |> json.to_string
 }
 
-fn validation_error_to_json(validation_error: ValidationError) -> json.Json {
-  json.object([
-    #("field", json.nullable(validation_error.field, json.string)),
+fn validation_error_to_json(validation_error: ValidationError) -> Json {
+  object([
+    #("field", nullable(validation_error.field, json.string)),
     #("message", json.string(validation_error.message)),
   ])
 }
@@ -329,26 +426,34 @@ When the first error is enough, `http.require_json(request, decoder)` is shorter
 
 An HTML form posts `application/x-www-form-urlencoded` data. `require_form` parses the body into a list of name and value pairs and decodes each value. `require_field` takes a required field, and `get_optional_field` an optional one:
 
-### Read a contact form <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/src/controllers/request_data_controller.gleam#L105-L123"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Read a contact form <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/src/controllers/request_data_controller.gleam#L101-L127"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// POST /contact: a form with a required email and an optional topic
+///
+/// ```gleam
+/// import controllers/request_data_controller.{create_contact}
+///
+/// pub fn handle_request(request, context, services) {
+///   create_contact(request, context, services)
+/// }
+/// ```
 pub fn create_contact(
   request: Request,
   _context: EmptyContext,
   _services: EmptyServices,
 ) -> Response {
   let contact = {
-    use form <- result.try(http.require_form(request))
-    use email <- result.try(http.require_field(form, "email"))
-    let topic = option.unwrap(http.get_optional_field(form, "topic"), "general")
+    use form <- try(require_form(request))
+    use email <- try(require_field(form, "email"))
+    let topic = unwrap(get_optional_field(form, "topic"), "general")
     Ok(#(email, topic))
   }
 
   case contact {
     Ok(#(email, topic)) ->
-      text_response(status.ok, "Thanks, " <> email <> ". Topic: " <> topic)
-    Error(error) -> response_helpers.handle_error(error)
+      create_text_response(ok, "Thanks, " <> email <> ". Topic: " <> topic)
+    Error(error) -> handle_error(error)
   }
 }
 ```
@@ -427,17 +532,31 @@ fn check_price(data: ProductData) -> Result(ProductData, String) {
 
 The controller maps the two kinds of failure to two status codes: a body that doesn't decode is a `400` (from `require_json`), and a value that breaks a rule is a `422 Unprocessable Content`:
 
-### Map each failure to its status <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/rest_api_guide_create.gleam#L6-L59"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Map each failure to its status <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/rest_api_guide_create.gleam#L6-L83"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/context.{type AppContext}
-import dream/http.{type Request, type Response, created, json_response}
-import dream/http/error.{type Error, UnprocessableContent}
-import dream/http/params
-import gleam/json
+import dream/http/api.{
+  type Request, type Response, create_json_response, created,
+}
+import dream/http/error.{
+  type Error, UnprocessableContent, error_to_status_code, get_error_message,
+}
+import dream/http/params.{require_json}
+import gleam/json.{int, object, string, to_string}
 import gleam/result
 import snippets/rest_api_guide_validation.{
   type ProductData, decoder, validate_product_data,
+}
+
+// services.gleam, models/product.gleam and views/product_view.gleam
+
+pub type Services {
+  Services(next_product_id: Int)
+}
+
+pub type Product {
+  Product(id: Int, name: String, price: Int, description: String)
 }
 
 pub fn create(
@@ -446,7 +565,7 @@ pub fn create(
   services: Services,
 ) -> Response {
   let result = {
-    use data <- result.try(params.require_json(request, decoder()))
+    use data <- result.try(require_json(request, decoder()))
     use valid_data <- result.try(
       validate_product_data(data)
       |> result.map_error(UnprocessableContent),
@@ -455,7 +574,7 @@ pub fn create(
   }
 
   case result {
-    Ok(product) -> json_response(created, to_json(product))
+    Ok(product) -> create_json_response(created, to_json(product))
     Error(create_error) -> error_to_response(create_error)
   }
 }
@@ -474,23 +593,33 @@ fn create_product(
 }
 
 fn error_to_response(create_error: Error) -> Response {
-  json_response(
-    error.to_status_code(create_error),
-    error_json(error.get_error_message(create_error)),
+  create_json_response(
+    error_to_status_code(create_error),
+    error_json(get_error_message(create_error)),
   )
 }
 
 fn error_json(message: String) -> String {
-  json.object([#("error", json.string(message))])
-  |> json.to_string
+  object([#("error", string(message))])
+  |> to_string
+}
+
+fn to_json(product: Product) -> String {
+  object([
+    #("id", int(product.id)),
+    #("name", string(product.name)),
+    #("price", int(product.price)),
+    #("description", string(product.description)),
+  ])
+  |> to_string
 }
 ```
 
-`error_to_response` uses `error.to_status_code` and `error.get_error_message`, so each `Error` variant gets its own status code. A negative price answers `422` with `{"error":"Price cannot be negative"}`.
+`error_to_response` uses `error.error_to_status_code` and `error.get_error_message`, so each `Error` variant gets its own status code. A negative price answers `422` with `{"error":"Price cannot be negative"}`.
 
 ## Turn errors into answers
 
-Dream's `Error` type has one variant for each common failure, and `error.to_status_code` maps them: `BadRequest` to 400, `Unauthorized` to 401, `Forbidden` to 403, `NotFound` to 404, `Conflict` to 409, `UnprocessableContent` to 422 and `InternalServerError` to 500. The example maps them to text answers in one helper, so every controller answers errors the same way:
+Dream's `Error` type has one variant for each common failure, and `error.error_to_status_code` maps them: `BadRequest` to 400, `Unauthorized` to 401, `Forbidden` to 403, `NotFound` to 404, `Conflict` to 409, `UnprocessableContent` to 422 and `InternalServerError` to 500. The example maps them to text answers in one helper, so every controller answers errors the same way:
 
 ### One place for error answers <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/src/utilities/response_helpers.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -499,25 +628,39 @@ Dream's `Error` type has one variant for each common failure, and `error.to_stat
 ////
 //// Common helpers for handling responses in controllers.
 
-import dream/http.{type Error, type Response}
-import dream/http/error
-import dream/http/response.{text_response}
-import dream/http/status
+import dream/http/api.{type Error, type Response}
+import dream/http/error.{
+  BadRequest, Conflict, Forbidden, InternalServerError, NotFound, Unauthorized,
+  UnprocessableContent,
+}
+import dream/http/response.{create_text_response}
+import dream/http/status.{
+  bad_request, conflict, forbidden, internal_server_error, not_found,
+  unauthorized, unprocessable_content,
+}
 
 /// Handle Dream errors and convert to appropriate HTTP responses
-pub fn handle_error(err: Error) -> Response {
-  case err {
-    error.BadRequest(msg) ->
-      text_response(status.bad_request, "Bad Request: " <> msg)
-    error.Unauthorized(_msg) ->
-      text_response(status.unauthorized, "Unauthorized")
-    error.Forbidden(_msg) -> text_response(status.forbidden, "Forbidden")
-    error.NotFound(msg) -> text_response(status.not_found, "Not Found: " <> msg)
-    error.Conflict(msg) -> text_response(status.conflict, "Conflict: " <> msg)
-    error.UnprocessableContent(msg) ->
-      text_response(status.unprocessable_content, "Unprocessable: " <> msg)
-    error.InternalServerError(_msg) ->
-      text_response(status.internal_server_error, "Internal Server Error")
+///
+/// ```gleam
+/// import utilities/response_helpers.{handle_error}
+///
+/// pub fn preview(failure) {
+///   handle_error(failure)
+/// }
+/// ```
+pub fn handle_error(failure: Error) -> Response {
+  case failure {
+    BadRequest(message) ->
+      create_text_response(bad_request, "Bad Request: " <> message)
+    Unauthorized(_message) -> create_text_response(unauthorized, "Unauthorized")
+    Forbidden(_message) -> create_text_response(forbidden, "Forbidden")
+    NotFound(message) ->
+      create_text_response(not_found, "Not Found: " <> message)
+    Conflict(message) -> create_text_response(conflict, "Conflict: " <> message)
+    UnprocessableContent(message) ->
+      create_text_response(unprocessable_content, "Unprocessable: " <> message)
+    InternalServerError(_message) ->
+      create_text_response(internal_server_error, "Internal Server Error")
   }
 }
 ```
@@ -541,27 +684,8 @@ import dream/router.{EmptyServices}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/option
-import snippets/doc_http_data_validation_module as users_controller
-
-fn post_json(body: String) -> Request {
-  Request(
-    method: Post,
-    protocol: Http,
-    version: Http1,
-    path: "/users",
-    query: "",
-    params: [],
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
-    body: request.Text(body),
-    headers: [],
-    cookies: [],
-    content_type: option.Some("application/json"),
-    content_length: option.None,
-  )
-}
+import gleam/option.{None, Some}
+import snippets/doc_http_data_validation_module.{create}
 
 pub fn tests() -> TestSuite {
   describe("users_controller.create", [
@@ -571,8 +695,7 @@ pub fn tests() -> TestSuite {
         post_json("{\"name\":\"Ada\",\"email\":\"ada@example.com\",\"age\":36}")
 
       // Act
-      let response =
-        users_controller.create(request, EmptyContext, EmptyServices)
+      let response = create(request, EmptyContext, EmptyServices)
 
       // Assert
       response.status
@@ -585,8 +708,7 @@ pub fn tests() -> TestSuite {
       let request = post_json("{\"name\":7,\"age\":\"old\"}")
 
       // Act
-      let response =
-        users_controller.create(request, EmptyContext, EmptyServices)
+      let response = create(request, EmptyContext, EmptyServices)
 
       // Assert
       response.body
@@ -601,8 +723,7 @@ pub fn tests() -> TestSuite {
       let request = post_json("{\"name\":")
 
       // Act
-      let response =
-        users_controller.create(request, EmptyContext, EmptyServices)
+      let response = create(request, EmptyContext, EmptyServices)
 
       // Assert
       response.status
@@ -611,6 +732,25 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("broken JSON should answer 400")
     }),
   ])
+}
+
+fn post_json(body: String) -> Request {
+  Request(
+    method: Post,
+    protocol: Http,
+    version: Http1,
+    path: "/users",
+    query: "",
+    params: [],
+    host: None,
+    port: None,
+    remote_address: None,
+    body: request.Text(body),
+    headers: [],
+    cookies: [],
+    content_type: Some("application/json"),
+    content_length: None,
+  )
 }
 ```
 
@@ -631,7 +771,7 @@ The second test compares the whole body, so it fails if a message changes or one
 
 - **Only the first error reaches the client.** `require_json` stops at the first problem. Use `get_body_as_string` and `validate_json` when the client should see all of them.
 - **A missing query parameter isn't a routing error.** `/search` matches with no query at all, so check for `None` in the controller.
-- **The body is bytes, not text.** A body that isn't valid UTF-8 arrives as `Bytes`, and `get_body_as_string` returns `Error(Nil)`. Answer `400` for it, as `create_signup` does.
+- **The body is bytes, not text.** A body that isn't valid UTF-8 arrives as `Bytes`, and `get_body_as_string` returns `Error(InvalidUtf8)`. Answer `400` for it, as `create_signup` does.
 - **Decoding and validating in one step.** A decoder that checks business rules gives decode errors for rule failures, and the client can't tell a typo from a bad value. Decode, then validate.
 - **A body over the size limit never reaches the controller.** The server answers `413 Content Too Large` with `Request body too large`. [Start, stop and troubleshoot the server](https://hexdocs.pm/dream/3.0.0/guides/operating.html) shows the limit and the answer.
 - **The route parameter name and the controller's name differ.** `require_int(request, "id")` on a route with `:user_id` always answers `400`.

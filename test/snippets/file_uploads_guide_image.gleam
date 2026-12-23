@@ -1,11 +1,12 @@
 import dream/context.{type AppContext}
-import dream/http.{
-  type Request, type Response, bad_request, internal_server_error, json_response,
+import dream/http/api.{
+  type Request, type Response, create_json_response, internal_server_error,
 }
-import gleam/json
-import gleam/list
+import gleam/json.{object, string, to_string}
+import gleam/list.{contains}
 import snippets/file_uploads_guide_upload.{
-  type FileData, type Services, FileData, parse_multipart, save_file,
+  type FileData, type Services, FileData, invalid_upload_response,
+  parse_multipart, save_file,
 }
 
 // Dream has no constant for this status code
@@ -26,13 +27,14 @@ pub fn upload_image(
 ) -> Response {
   case parse_multipart(request) {
     Ok(file_data) -> validate_and_resize(file_data, services.upload_directory)
-    Error(_) -> json_response(bad_request, "{\"error\": \"Invalid file\"}")
+    Error(reason) -> invalid_upload_response(reason, "file")
   }
 }
 
 fn validate_and_resize(file_data: FileData, directory: String) -> Response {
   case validate_image_type(file_data.content_type) {
-    Error(msg) -> json_response(unsupported_media_type, error_json(msg))
+    Error(message) ->
+      create_json_response(unsupported_media_type, error_json(message))
     Ok(_) -> resize_and_save(file_data, directory)
   }
 }
@@ -40,8 +42,11 @@ fn validate_and_resize(file_data: FileData, directory: String) -> Response {
 fn resize_and_save(file_data: FileData, directory: String) -> Response {
   case resize_image(file_data.content, 800, 600) {
     Ok(resized) -> save_file_data(file_data, resized, directory)
-    Error(_) ->
-      json_response(internal_server_error, "{\"error\": \"Resize failed\"}")
+    Error(Nil) ->
+      create_json_response(
+        internal_server_error,
+        "{\"error\": \"Resize failed\"}",
+      )
   }
 }
 
@@ -55,13 +60,13 @@ fn save_file_data(
 }
 
 fn validate_image_type(content_type: String) -> Result(Nil, String) {
-  case list.contains(["image/jpeg", "image/png", "image/gif"], content_type) {
+  case contains(["image/jpeg", "image/png", "image/gif"], content_type) {
     True -> Ok(Nil)
     False -> Error("Unsupported image type")
   }
 }
 
 fn error_json(message: String) -> String {
-  json.object([#("error", json.string(message))])
-  |> json.to_string()
+  object([#("error", string(message))])
+  |> to_string()
 }

@@ -2,21 +2,32 @@
 //// URL, so each function takes the request of one feed as its first
 //// parameter, and returns a `NewsError` that says what went wrong.
 
-import dream_http_client/client.{type ClientRequest, type StreamFailure}
-import gleam/bytes_tree.{type BytesTree}
-import gleam/dynamic/decode.{type Decoder}
-import gleam/http
-import gleam/int
-import gleam/json
+import dream_http_client/client.{
+  type ClientRequest, type SendError, type StreamFailure, type TransportError,
+  HttpFailure, RequestError, ResponseError, TimedOut, TransportFailure,
+  add_header, connect_timeout, new, send, stream_failure_to_string,
+  stream_yielder, timeout, transport_error_to_string,
+}
+import gleam/bytes_tree.{type BytesTree, to_bit_array}
+import gleam/dynamic/decode.{type Decoder, at, field, success}
+import gleam/http.{type Scheme}
+import gleam/int.{to_string}
+import gleam/json.{
+  UnableToDecode, UnexpectedByte, UnexpectedEndOfInput, UnexpectedSequence,
+  parse_bits,
+}
 import gleam/list
-import gleam/result
-import gleam/string
-import gleam/yielder.{type Yielder}
+import gleam/result.{map_error, try}
+import gleam/string.{join}
+import gleam/yielder.{type Yielder, Done, Next, append, empty, single, step}
 
+/// A news item returned in the feed.
 pub type Headline {
+  /// Build a headline from its decoded fields.
   Headline(title: String, url: String)
 }
 
+/// Why the upstream news feed could not supply headlines.
 pub type NewsError {
   /// The service did not answer in time.
   NoAnswerInTime(timeout_ms: Int)
@@ -27,29 +38,43 @@ pub type NewsError {
 
 /// The request of one feed of the news service. Each call waits at most
 /// 1 second for a connection, and at most 2 seconds for the answer.
+///
+/// ```gleam
+/// import news_service.{feed_request}
+///
+/// pub fn preview(scheme) {
+///   feed_request(scheme, "localhost", 3000, "/health")
+/// }
+/// ```
 pub fn feed_request(
-  scheme: http.Scheme,
+  scheme: Scheme,
   host: String,
   port: Int,
   path: String,
 ) -> ClientRequest {
-  client.new()
+  new()
   |> client.scheme(scheme)
   |> client.host(host)
   |> client.port(port)
   |> client.path(path)
-  |> client.connect_timeout(1000)
-  |> client.timeout(2000)
-  |> client.add_header("accept", "application/json")
+  |> connect_timeout(1000)
+  |> timeout(2000)
+  |> add_header("accept", "application/json")
 }
 
 /// The headlines of the feed, from `{"headlines": [{"title", "url"}]}`.
+///
+/// ```gleam
+/// import news_service.{get_headlines}
+///
+/// pub fn load_example(feed) {
+///   get_headlines(feed)
+/// }
+/// ```
 pub fn get_headlines(feed: ClientRequest) -> Result(List(Headline), NewsError) {
-  use response <- result.try(
-    client.send(feed) |> result.map_error(send_error_to_news_error),
-  )
-  json.parse_bits(response.body, headlines_decoder())
-  |> result.map_error(fn(error) {
+  use response <- try(send(feed) |> map_error(send_error_to_news_error))
+  parse_bits(response.body, headlines_decoder())
+  |> map_error(fn(error) {
     ServiceFailed("The body is not a list of headlines: " <> describe(error))
   })
 }
@@ -57,85 +82,94 @@ pub fn get_headlines(feed: ClientRequest) -> Result(List(Headline), NewsError) {
 /// The live feed, line by line as the service sends it. The first chunk
 /// tells if the service answered, so an error status or a timeout is an
 /// `Error` here, before the status of our own response goes out.
-pub fn stream_live(
+///
+/// ```gleam
+/// import news_service.{get_live_stream}
+///
+/// pub fn load_example(feed) {
+///   get_live_stream(feed)
+/// }
+/// ```
+pub fn get_live_stream(
   feed: ClientRequest,
 ) -> Result(Yielder(BitArray), NewsError) {
-  case yielder.step(client.stream_yielder(feed)) {
-    yielder.Next(Ok(first), rest) ->
+  case step(stream_yielder(feed)) {
+    Next(Ok(first), rest) ->
       Ok(
-        yielder.single(Ok(first))
-        |> yielder.append(rest)
-        |> yielder.map(chunk_or_failure_line),
+        single(Ok(first))
+        |> append(rest)
+        |> yielder.map(format_chunk_or_failure_line),
       )
-    yielder.Next(Error(failure), _rest) ->
-      Error(stream_failure_to_news_error(failure))
-    yielder.Done -> Ok(yielder.empty())
+    Next(Error(failure), _rest) -> Error(stream_failure_to_news_error(failure))
+    Done -> Ok(empty())
   }
 }
 
 // After the first chunk, our status is already sent. A failure can only
 // end the stream with a line that says what went wrong.
-fn chunk_or_failure_line(chunk: Result(BytesTree, StreamFailure)) -> BitArray {
+fn format_chunk_or_failure_line(
+  chunk: Result(BytesTree, StreamFailure),
+) -> BitArray {
   case chunk {
-    Ok(bytes) -> bytes_tree.to_bit_array(bytes)
+    Ok(bytes) -> to_bit_array(bytes)
     Error(failure) -> <<
       "The news service failed: ":utf8,
-      client.stream_failure_to_string(failure):utf8,
+      stream_failure_to_string(failure):utf8,
       "\n":utf8,
     >>
   }
 }
 
-fn send_error_to_news_error(error: client.SendError) -> NewsError {
+fn send_error_to_news_error(error: SendError) -> NewsError {
   case error {
-    client.ResponseError(response:) -> status_to_news_error(response.status)
-    client.RequestError(error:) -> transport_error_to_news_error(error)
+    ResponseError(response:) -> status_to_news_error(response.status)
+    RequestError(error:) -> transport_error_to_news_error(error)
   }
 }
 
 fn stream_failure_to_news_error(failure: StreamFailure) -> NewsError {
   case failure {
-    client.HttpFailure(response:) -> status_to_news_error(response.status)
-    client.TransportFailure(error:) -> transport_error_to_news_error(error)
+    HttpFailure(response:) -> status_to_news_error(response.status)
+    TransportFailure(error:) -> transport_error_to_news_error(error)
   }
 }
 
 fn status_to_news_error(status: Int) -> NewsError {
-  ServiceFailed("HTTP " <> int.to_string(status))
+  ServiceFailed("HTTP " <> to_string(status))
 }
 
-fn transport_error_to_news_error(error: client.TransportError) -> NewsError {
+fn transport_error_to_news_error(error: TransportError) -> NewsError {
   case error {
-    client.TimedOut(timeout_ms:) -> NoAnswerInTime(timeout_ms)
-    _ -> ServiceFailed(client.transport_error_to_string(error))
+    TimedOut(timeout_ms:) -> NoAnswerInTime(timeout_ms)
+    _ -> ServiceFailed(transport_error_to_string(error))
   }
 }
 
 fn describe(error: json.DecodeError) -> String {
   case error {
-    json.UnableToDecode(errors) ->
-      errors |> list.map(describe_decode_error) |> string.join("; ")
-    json.UnexpectedEndOfInput -> "the JSON ends too soon"
-    json.UnexpectedByte(byte) -> "the JSON has the byte " <> byte
-    json.UnexpectedSequence(sequence) -> "the JSON has " <> sequence
+    UnableToDecode(errors) ->
+      errors |> list.map(format_decode_error) |> join("; ")
+    UnexpectedEndOfInput -> "the JSON ends too soon"
+    UnexpectedByte(byte) -> "the JSON has the byte " <> byte
+    UnexpectedSequence(sequence) -> "the JSON has " <> sequence
   }
 }
 
-fn describe_decode_error(error: decode.DecodeError) -> String {
+fn format_decode_error(error: decode.DecodeError) -> String {
   "expected "
   <> error.expected
   <> " at "
-  <> string.join(error.path, ".")
+  <> join(error.path, ".")
   <> ", found "
   <> error.found
 }
 
 fn headlines_decoder() -> Decoder(List(Headline)) {
-  decode.at(["headlines"], decode.list(headline_decoder()))
+  at(["headlines"], decode.list(headline_decoder()))
 }
 
 fn headline_decoder() -> Decoder(Headline) {
-  use title <- decode.field("title", decode.string)
-  use url <- decode.field("url", decode.string)
-  decode.success(Headline(title:, url:))
+  use title <- field("title", decode.string)
+  use url <- field("url", decode.string)
+  success(Headline(title:, url:))
 }

@@ -1,7 +1,7 @@
 //// Naming conventions: variable names that are too long (bad)
 
-import dream/http.{type Request, type Response}
-import gleam/result
+import dream/http/api.{type Request, type Response, require_int}
+import gleam/result.{try}
 import snippets/naming_variables.{type Services, find_user, respond_with_user}
 
 pub fn show_user(
@@ -10,7 +10,7 @@ pub fn show_user(
   application_services_record: Services,
 ) -> Response {
   let user_lookup_result_from_services = {
-    use user_identifier_from_path_parameters <- result.try(http.require_int(
+    use user_identifier_from_path_parameters <- try(require_int(
       incoming_http_request,
       "id",
     ))

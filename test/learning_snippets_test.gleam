@@ -5,7 +5,7 @@
 //// docs. If a snippet breaks, these tests fail.
 
 import dream/context.{AppContext, EmptyContext}
-import dream/dream
+import dream/dream.{route_request}
 import dream/http/header.{Header, get_header}
 import dream/http/request.{type Request, Get, PathParam, Post, Request}
 import dream/http/response.{type Response}
@@ -13,21 +13,23 @@ import dream/router.{EmptyServices, route, router}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
-import fixtures/request as test_request
-import gleam/erlang/process
-import gleam/option.{None, Some}
-import gleam/time/timestamp
+import fixtures/request.{create_request, create_request_with_body} as _
+import gleam/erlang/process.{new_subject, receive}
+import gleam/option.{type Option, None, Some}
+import gleam/time/timestamp.{from_unix_seconds}
 import matchers/extract_body_text.{extract_body_text}
 import matchers/extract_response_status.{extract_response_status}
 import snippets/concepts_context.{AuthContext}
-import snippets/concepts_hello_controller
-import snippets/concepts_middleware
-import snippets/concepts_signatures
-import snippets/concepts_user_view
-import snippets/concepts_validation
-import snippets/learn_building_api_show_user
+import snippets/concepts_hello_controller.{greet_person, greet_world}
+import snippets/concepts_middleware.{create_router, logging_middleware}
+import snippets/concepts_signatures.{
+  type Action, type Middleware, add_server_header, say_hello,
+}
+import snippets/concepts_user_view.{respond}
+import snippets/concepts_validation.{Note, Services, create_note}
+import snippets/learn_building_api_show_user.{show}
 import snippets/learn_building_api_user.{User}
-import snippets/learn_building_api_user_view
+import snippets/learn_building_api_user_view.{list_to_json, to_json}
 
 pub fn tests() -> TestSuite {
   describe("learning snippets", [
@@ -43,7 +45,7 @@ fn building_api_tests() -> UnitNode {
       let user = create_lesson_user(1, "Ada", "ada@example.com")
 
       // Act
-      let json = learn_building_api_user_view.to_json(user)
+      let json = to_json(user)
 
       // Assert
       json
@@ -59,7 +61,7 @@ fn building_api_tests() -> UnitNode {
       ]
 
       // Act
-      let json = learn_building_api_user_view.list_to_json(users)
+      let json = list_to_json(users)
 
       // Assert
       json
@@ -75,7 +77,7 @@ fn building_api_tests() -> UnitNode {
       let users = []
 
       // Act
-      let json = learn_building_api_user_view.list_to_json(users)
+      let json = list_to_json(users)
 
       // Assert
       json
@@ -85,7 +87,7 @@ fn building_api_tests() -> UnitNode {
     }),
     it("show returns the id from the path", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/users/42")
+      let request = create_request(Get, "/users/42")
 
       // Act
       let response = route_show_user(request)
@@ -99,7 +101,7 @@ fn building_api_tests() -> UnitNode {
     }),
     it("show returns status 400 for an id that is not a number", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/users/abc")
+      let request = create_request(Get, "/users/abc")
 
       // Act
       let response = route_show_user(request)
@@ -118,8 +120,8 @@ fn concepts_tests() -> UnitNode {
   group("concepts", [
     it("an Action can be called with a request, context and services", fn() {
       // Arrange
-      let action: concepts_signatures.Action = concepts_signatures.say_hello
-      let request = test_request.create_request(Get, "/")
+      let action: Action = say_hello
+      let request = create_request(Get, "/")
 
       // Act
       let response = action(request, AppContext("request-1"), EmptyServices)
@@ -133,18 +135,12 @@ fn concepts_tests() -> UnitNode {
     }),
     it("a Middleware calls next and changes the response", fn() {
       // Arrange
-      let middleware: concepts_signatures.Middleware =
-        concepts_signatures.add_server_header
-      let request = test_request.create_request(Get, "/")
+      let middleware: Middleware = add_server_header
+      let request = create_request(Get, "/")
 
       // Act
       let response =
-        middleware(
-          request,
-          AppContext("request-1"),
-          EmptyServices,
-          concepts_signatures.say_hello,
-        )
+        middleware(request, AppContext("request-1"), EmptyServices, say_hello)
 
       // Assert
       get_header(response.headers, "Server")
@@ -154,15 +150,10 @@ fn concepts_tests() -> UnitNode {
     }),
     it("greet_world returns Hello, World!", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
 
       // Act
-      let response =
-        concepts_hello_controller.greet_world(
-          request,
-          EmptyContext,
-          EmptyServices,
-        )
+      let response = greet_world(request, EmptyContext, EmptyServices)
 
       // Assert
       response
@@ -178,14 +169,14 @@ fn concepts_tests() -> UnitNode {
         |> route(
           method: Get,
           path: "/hello/:name",
-          controller: concepts_hello_controller.greet_person,
+          controller: greet_person,
           middleware: [],
         )
-      let request = test_request.create_request(Get, "/hello/Ada")
+      let request = create_request(Get, "/hello/Ada")
 
       // Act
       let response =
-        dream.route_request(hello_router, request, EmptyContext, EmptyServices)
+        route_request(hello_router, request, EmptyContext, EmptyServices)
 
       // Assert
       response
@@ -196,7 +187,7 @@ fn concepts_tests() -> UnitNode {
     }),
     it("GET / is public", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
 
       // Act
       let response = route_concepts_request(request)
@@ -210,7 +201,7 @@ fn concepts_tests() -> UnitNode {
     }),
     it("POST /admin without a header returns status 401", fn() {
       // Arrange
-      let request = test_request.create_request(Post, "/admin")
+      let request = create_request(Post, "/admin")
 
       // Act
       let response = route_concepts_request(request)
@@ -252,16 +243,11 @@ fn concepts_tests() -> UnitNode {
     }),
     it("logging_middleware returns the response from next", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
 
       // Act
       let response =
-        concepts_middleware.logging_middleware(
-          request,
-          EmptyContext,
-          EmptyServices,
-          concepts_hello_controller.greet_world,
-        )
+        logging_middleware(request, EmptyContext, EmptyServices, greet_world)
 
       // Assert
       response
@@ -275,7 +261,7 @@ fn concepts_tests() -> UnitNode {
       let param = create_format_param(Some("json"))
 
       // Act
-      let response = concepts_user_view.respond(create_concepts_user(), param)
+      let response = respond(create_concepts_user(), param)
 
       // Assert
       response
@@ -291,7 +277,7 @@ fn concepts_tests() -> UnitNode {
       let param = create_format_param(Some("csv"))
 
       // Act
-      let response = concepts_user_view.respond(create_concepts_user(), param)
+      let response = respond(create_concepts_user(), param)
 
       // Assert
       response
@@ -305,7 +291,7 @@ fn concepts_tests() -> UnitNode {
       let param = create_format_param(None)
 
       // Act
-      let response = concepts_user_view.respond(create_concepts_user(), param)
+      let response = respond(create_concepts_user(), param)
 
       // Assert
       response
@@ -316,16 +302,11 @@ fn concepts_tests() -> UnitNode {
     }),
     it("create_note with a valid body returns status 201", fn() {
       // Arrange
-      let notes = process.new_subject()
+      let notes = new_subject()
       let request = create_note_request("{\"title\":\"Buy milk\"}")
 
       // Act
-      let response =
-        concepts_validation.create_note(
-          request,
-          EmptyContext,
-          concepts_validation.Services(notes: notes),
-        )
+      let response = create_note(request, EmptyContext, Services(notes: notes))
 
       // Assert
       response
@@ -336,36 +317,26 @@ fn concepts_tests() -> UnitNode {
     }),
     it("create_note with a valid body sends the note on", fn() {
       // Arrange
-      let notes = process.new_subject()
+      let notes = new_subject()
       let request = create_note_request("{\"title\":\"Buy milk\"}")
-      let _response =
-        concepts_validation.create_note(
-          request,
-          EmptyContext,
-          concepts_validation.Services(notes: notes),
-        )
+      let _response = create_note(request, EmptyContext, Services(notes: notes))
 
       // Act
-      let received = process.receive(notes, 0)
+      let received = receive(notes, 0)
 
       // Assert
       received
       |> should()
-      |> be_equal(Ok(concepts_validation.Note(title: "Buy milk")))
+      |> be_equal(Ok(Note(title: "Buy milk")))
       |> or_fail_with("the note should reach the notes subject")
     }),
     it("create_note with no title returns status 400", fn() {
       // Arrange
-      let notes = process.new_subject()
+      let notes = new_subject()
       let request = create_note_request("{}")
 
       // Act
-      let response =
-        concepts_validation.create_note(
-          request,
-          EmptyContext,
-          concepts_validation.Services(notes: notes),
-        )
+      let response = create_note(request, EmptyContext, Services(notes: notes))
 
       // Assert
       response
@@ -376,16 +347,11 @@ fn concepts_tests() -> UnitNode {
     }),
     it("create_note with no title says why in JSON", fn() {
       // Arrange
-      let notes = process.new_subject()
+      let notes = new_subject()
       let request = create_note_request("{}")
 
       // Act
-      let response =
-        concepts_validation.create_note(
-          request,
-          EmptyContext,
-          concepts_validation.Services(notes: notes),
-        )
+      let response = create_note(request, EmptyContext, Services(notes: notes))
 
       // Assert
       response
@@ -402,24 +368,14 @@ fn concepts_tests() -> UnitNode {
 // Helpers -------------------------------------------------------------------
 
 fn create_lesson_user(id: Int, name: String, email: String) {
-  User(
-    id: id,
-    name: name,
-    email: email,
-    created_at: timestamp.from_unix_seconds(0),
-  )
+  User(id: id, name: name, email: email, created_at: from_unix_seconds(0))
 }
 
 fn route_show_user(request: Request) -> Response {
   let users_router =
     router()
-    |> route(
-      method: Get,
-      path: "/users/:id",
-      controller: learn_building_api_show_user.show,
-      middleware: [],
-    )
-  dream.route_request(users_router, request, EmptyContext, EmptyServices)
+    |> route(method: Get, path: "/users/:id", controller: show, middleware: [])
+  route_request(users_router, request, EmptyContext, EmptyServices)
 }
 
 fn add_authorization(
@@ -427,14 +383,14 @@ fn add_authorization(
   path: String,
   value: String,
 ) -> Request {
-  Request(..test_request.create_request(method, path), headers: [
+  Request(..create_request(method, path), headers: [
     Header("Authorization", value),
   ])
 }
 
 fn route_concepts_request(request: Request) -> Response {
-  dream.route_request(
-    concepts_middleware.create_router(),
+  route_request(
+    create_router(),
     request,
     AuthContext(request_id: "request-1", user: None),
     EmptyServices,
@@ -445,7 +401,7 @@ fn create_concepts_user() -> concepts_user_view.User {
   concepts_user_view.User(id: 1, email: "ada@example.com", name: "Ada <3")
 }
 
-fn create_format_param(format: option.Option(String)) -> request.PathParam {
+fn create_format_param(format: Option(String)) -> request.PathParam {
   PathParam(
     raw: "1",
     value: "1",
@@ -456,5 +412,5 @@ fn create_format_param(format: option.Option(String)) -> request.PathParam {
 }
 
 fn create_note_request(body: String) -> Request {
-  test_request.create_request_with_body(Post, "/notes", body)
+  create_request_with_body(Post, "/notes", body)
 }

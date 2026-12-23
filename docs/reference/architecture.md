@@ -20,7 +20,7 @@ pub fn show_home(
   _context: EmptyContext,
   _services: EmptyServices,
 ) -> Response {
-  text_response(ok, "Home")
+  create_text_response(ok, "Home")
 }
 
 pub fn create_user(
@@ -28,7 +28,7 @@ pub fn create_user(
   _context: EmptyContext,
   _services: EmptyServices,
 ) -> Response {
-  text_response(created, "User created")
+  create_text_response(created, "User created")
 }
 ```
 
@@ -60,7 +60,7 @@ Dream provides a Mist HTTP server adapter. Mist is the underlying BEAM web serve
 
 `Dream(server, context, services, router)` is an opaque type. You build it with the functions in `dream/servers/mist/server`. The `router` parameter is `NoRouter` until you call `router()`, and then it is the `Router(context, services)` you gave. With no context or services, the type of an app with a router is `Dream(Builder(Connection, ResponseData), EmptyContext, EmptyServices, Router(EmptyContext, EmptyServices))`:
 
-#### Server with no context or services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L51-L59"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Server with no context or services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L43-L51"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_simple_server() -> Dream(
@@ -76,7 +76,7 @@ pub fn create_simple_server() -> Dream(
 
 **Builder pattern:** call `context()` and `services()` before `router()`, then `listen()`. The compiler enforces this order. A router's type includes the context and services types, so `context()` and `services()` accept only an app that has no router yet. `listen()` accepts only an app that has a router.
 
-#### Server with context and services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L73-L83"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Server with context and services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L65-L75"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_custom_server() -> Dream(
@@ -100,7 +100,7 @@ Middleware intercepts requests before they reach controllers.
 
 **Signature:**
 
-#### Middleware signature <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_context.gleam#L26-L31"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Middleware signature <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_context.gleam#L28-L33"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn auth_middleware(
@@ -121,7 +121,7 @@ Middleware chains in the order listed. Each middleware can:
 
 **Example:**
 
-#### Auth middleware that updates the context <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_context.gleam#L26-L46"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Auth middleware that updates the context <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_context.gleam#L28-L66"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn auth_middleware(
@@ -135,15 +135,33 @@ pub fn auth_middleware(
       let updated_context = AuthContext(..context, user: Some(user))
       next(request, updated_context, services)
     }
-    Error(Nil) -> text_response(unauthorized, "Unauthorized")
+    Error(Nil) -> create_text_response(unauthorized, "Unauthorized")
   }
 }
 
+pub fn show_profile(
+  _request: Request,
+  context: AuthContext,
+  _services: Services,
+) -> Response {
+  case context.user {
+    Some(user) -> create_text_response(ok, "Hello, " <> user.name)
+    None -> create_text_response(unauthorized, "Unauthorized")
+  }
+}
+
+pub fn create_router() -> Router(AuthContext, Services) {
+  router()
+  |> route(method: Get, path: "/profile", controller: show_profile, middleware: [
+    auth_middleware,
+  ])
+}
+
 fn find_user(request: Request, services: Services) -> Result(User, Nil) {
-  use token <- result.try(
-    get_header(request.headers, "Authorization") |> option.to_result(Nil),
+  use token <- try(
+    get_header(request.headers, "Authorization") |> to_result(Nil),
   )
-  list.key_find(services.users_by_token, token)
+  key_find(services.users_by_token, token)
 }
 ```
 
@@ -157,7 +175,7 @@ Context holds per-request data that middleware can modify.
 
 Dream uses `EmptyContext` until you set a context. Dream also provides `AppContext(request_id: String)` in `dream/context`:
 
-#### Use AppContext <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L62-L70"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Use AppContext <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L54-L62"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_app_context_server() -> Dream(
@@ -173,7 +191,7 @@ pub fn create_app_context_server() -> Dream(
 
 **Custom context:**
 
-#### A custom context <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_context.gleam#L14-L20"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### A custom context <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_context.gleam#L16-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type User {
@@ -212,7 +230,7 @@ pub fn initialize_services() -> Services {
 
 Injected once in `main()`, used everywhere:
 
-#### Inject services at startup <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L73-L89"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Inject services at startup <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_server.gleam#L65-L81"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_custom_server() -> Dream(
@@ -265,10 +283,9 @@ The compiler catches most errors before runtime.
 
 Every configurable component uses the builder pattern:
 
-### Server, router and HTTP client builders <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_builders.gleam#L35-L62"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Server, router and HTTP client builders <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_builders.gleam#L21-L47"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-// Server
 pub fn create_server() -> Dream(
   Builder(Connection, ResponseData),
   EmptyContext,
@@ -289,12 +306,12 @@ pub fn create_router() -> Router(EmptyContext, EmptyServices) {
 
 // HTTP client
 pub fn create_users_request() -> ClientRequest {
-  client.new()
-  |> client.method(http.Get)
-  |> client.scheme(http.Https)
-  |> client.host("api.example.com")
-  |> client.path("/users")
-  |> client.timeout(5000)
+  new()
+  |> method(http.Get)
+  |> scheme(Https)
+  |> host("api.example.com")
+  |> path("/users")
+  |> timeout(5000)
 }
 ```
 
@@ -372,13 +389,13 @@ All three layers share the type `Task(id: Int, title: String, completed: Bool)`.
 //// list so that the example runs anywhere; a real model runs a query.
 
 import dream/http/error.{type Error, NotFound}
-import gleam/list
-import gleam/result
+import gleam/list.{find}
+import gleam/result.{replace_error}
 import snippets/architecture_task.{type Task}
 
 pub fn get_task(tasks: List(Task), task_id: Int) -> Result(Task, Error) {
-  list.find(tasks, fn(task) { task.id == task_id })
-  |> result.replace_error(NotFound("Task not found"))
+  find(tasks, fn(task) { task.id == task_id })
+  |> replace_error(NotFound("Task not found"))
 }
 ```
 
@@ -389,17 +406,17 @@ pub fn get_task(tasks: List(Task), task_id: Int) -> Result(Task, Error) {
 ////
 //// Pure functions that format a task as JSON or as HTML.
 
-import gleam/json
-import gleam/string
+import gleam/json.{bool, int, object, to_string}
+import gleam/string.{replace}
 import snippets/architecture_task.{type Task}
 
 pub fn to_json(task: Task) -> String {
-  json.object([
-    #("id", json.int(task.id)),
+  object([
+    #("id", int(task.id)),
     #("title", json.string(task.title)),
-    #("completed", json.bool(task.completed)),
+    #("completed", bool(task.completed)),
   ])
-  |> json.to_string()
+  |> to_string()
 }
 
 pub fn to_html(task: Task) -> String {
@@ -408,10 +425,10 @@ pub fn to_html(task: Task) -> String {
 
 fn escape_html(text: String) -> String {
   text
-  |> string.replace("&", "&amp;")
-  |> string.replace("<", "&lt;")
-  |> string.replace(">", "&gt;")
-  |> string.replace("\"", "&quot;")
+  |> replace("&", "&amp;")
+  |> replace("<", "&lt;")
+  |> replace(">", "&gt;")
+  |> replace("\"", "&quot;")
 }
 ```
 
@@ -424,17 +441,17 @@ fn escape_html(text: String) -> String {
 //// format that the client asks for.
 
 import dream/context.{type EmptyContext}
-import dream/http.{
-  type Request, type Response, html_response, json_response, ok, require_int,
-  text_response,
+import dream/http/api.{
+  type Request, type Response, create_html_response, create_json_response,
+  create_text_response, ok, require_int,
 }
-import dream/http/error
+import dream/http/error.{error_to_status_code, get_error_message}
 import dream/http/header.{get_header}
 import gleam/option.{Some}
-import gleam/result
+import gleam/result.{try}
 import snippets/architecture_task.{type Task}
-import snippets/architecture_task_model as task_model
-import snippets/architecture_task_view as task_view
+import snippets/architecture_task_model.{get_task}
+import snippets/architecture_task_view.{to_html, to_json}
 
 pub type Services {
   Services(tasks: List(Task))
@@ -446,24 +463,24 @@ pub fn show_task(
   services: Services,
 ) -> Response {
   let task_result = {
-    use task_id <- result.try(require_int(request, "id"))
-    task_model.get_task(services.tasks, task_id)
+    use task_id <- try(require_int(request, "id"))
+    get_task(services.tasks, task_id)
   }
 
   case task_result {
     Ok(task) -> respond_with_task(request, task)
     Error(http_error) ->
-      text_response(
-        error.to_status_code(http_error),
-        error.get_error_message(http_error),
+      create_text_response(
+        error_to_status_code(http_error),
+        get_error_message(http_error),
       )
   }
 }
 
 fn respond_with_task(request: Request, task: Task) -> Response {
   case get_header(request.headers, "Accept") {
-    Some("application/json") -> json_response(ok, task_view.to_json(task))
-    _ -> html_response(ok, task_view.to_html(task))
+    Some("application/json") -> create_json_response(ok, to_json(task))
+    _ -> create_html_response(ok, to_html(task))
   }
 }
 ```
@@ -511,7 +528,7 @@ This coordination belongs in an Operation, not a Controller. See [Move a workflo
 - Keep them thin—coordinate, don't calculate
 - Use `require_*` functions for parameter validation
 - Use flat `use` chains instead of nested `case` statements
-- Map errors to responses in one place, for example with `error.to_status_code` and `error.get_error_message` from `dream/http/error`
+- Map errors to responses in one place, for example with `error.error_to_status_code` and `error.get_error_message` from `dream/http/error`
 
 **Models:**
 - Return domain types, not SQL row types
@@ -547,10 +564,9 @@ Separating them makes the distinction clear.
 
 Closures hide dependencies. Explicit parameters make dependencies visible:
 
-#### A closure versus a parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_closures.gleam#L20-L35"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### A closure versus a parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_closures.gleam#L21-L35"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-// Bad: the closure hides the database
 pub fn create_handler(
   database: Database,
 ) -> fn(Request, EmptyContext, EmptyServices) -> Response {
@@ -572,7 +588,7 @@ pub fn handle_request(
 
 The same rule applies to WebSocket handlers: instead of capturing services in
 closures, bundle them into a `Dependencies` type and pass that into
-`upgrade_websocket` so each handler receives what it needs explicitly.
+`start_websocket` so each handler receives what it needs explicitly.
 
 See the [WebSockets guide](../guides/websockets.md) for concrete patterns.
 
@@ -600,7 +616,7 @@ Core provides routing and HTTP primitives. Other packages, such as a database cl
 The core `dream` package provides:
 - Router with pattern matching and middleware
 - HTTP types (Request, Response, Header, Cookie)
-- Response builders (json_response, html_response, etc.)
+- Response builders such as `create_json_response` and `create_html_response`
 - Status constants (ok, created, not_found, etc.)
 - Parameter validation (require_int, require_string, etc.)
 - JSON validation (validate_json)
@@ -620,7 +636,7 @@ The core `dream` package provides:
 import dream_errors.{type Error, NotFound}
 import dream_postgres/codec.{int, text}
 import dream_postgres/config.{
-  type Config, TlsOff, database, default_config, host, pool_size, tls,
+  type Config, TlsOff, database, default_config, host, set_pool_size, tls,
 }
 import dream_postgres/error.{type PostgresError}
 import dream_postgres/pool.{type Connection, start_pool}
@@ -631,7 +647,7 @@ pub fn create_database_config() -> Config {
   default_config()
   |> host("localhost")
   |> database("app")
-  |> pool_size(10)
+  |> set_pool_size(10)
   // A local database with no TLS. Leave TLS on for a server on a network.
   |> tls(TlsOff)
 }
@@ -641,7 +657,7 @@ pub fn connect_database() -> Result(Connection, Error(PostgresError)) {
   |> start_pool
 }
 
-pub fn find_user_name(connection: Connection, id: Int) -> String {
+pub fn find_user_name(id: Int, connection: Connection) -> String {
   "SELECT name FROM users WHERE id = $1"
   |> query
   |> named("user.find_name")
@@ -669,22 +685,22 @@ pub fn describe_user_name(result: Result(String, Error(cause))) -> String {
 #### Index a document with dream_opensearch <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_opensearch.gleam#L5-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_opensearch/client.{type Client, type OpenSearchError}
-import dream_opensearch/document
-import gleam/json
+import dream_opensearch/client.{type Client, type OpenSearchError, new}
+import dream_opensearch/document.{index}
+import gleam/json.{object, string, to_string}
 
 pub fn create_client() -> Result(Client, OpenSearchError) {
-  client.new("http://localhost:9200")
+  new("http://localhost:9200")
 }
 
 pub fn index_log_entry(
-  opensearch: Client,
   message: String,
+  opensearch: Client,
 ) -> Result(String, OpenSearchError) {
   let document_json =
-    json.object([#("message", json.string(message))])
-    |> json.to_string()
-  document.index(opensearch, "logs", "doc-id-123", document_json)
+    object([#("message", string(message))])
+    |> to_string()
+  index(opensearch, "logs", "doc-id-123", document_json)
 }
 ```
 
@@ -697,22 +713,21 @@ pub fn index_log_entry(
 - HTTPS support, configurable timeouts, builder pattern
 - Built on Erlang's battle-tested `httpc`
 
-#### Build and send a request <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_builders.gleam#L54-L67"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Build and send a request <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_builders.gleam#L40-L52"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-// HTTP client
 pub fn create_users_request() -> ClientRequest {
-  client.new()
-  |> client.method(http.Get)
-  |> client.scheme(http.Https)
-  |> client.host("api.example.com")
-  |> client.path("/users")
-  |> client.timeout(5000)
+  new()
+  |> method(http.Get)
+  |> scheme(Https)
+  |> host("api.example.com")
+  |> path("/users")
+  |> timeout(5000)
 }
 
 pub fn fetch_users() -> Result(HttpResponse, SendError) {
   create_users_request()
-  |> client.send()
+  |> send()
 }
 ```
 
@@ -723,24 +738,22 @@ Each builder step returns a new request. `client.send()` sends it and returns `R
 - .env file support
 - Type-safe configuration loading
 
-#### Load configuration with dream_config <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_config.gleam#L6-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Load configuration with dream_config <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_config.gleam#L6-L20"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_config/loader
-import gleam/result
+import dream_config/loader.{
+  describe, describe_load_error, get_int, get_required, load_dotenv,
+}
+import gleam/result.{map_error, try, unwrap}
 
 pub type AppConfig {
   AppConfig(database_url: String, port: Int)
 }
 
 pub fn load_config() -> Result(AppConfig, String) {
-  use _ <- result.try(
-    loader.load_dotenv() |> result.map_error(loader.describe_load_error),
-  )
-  use database_url <- result.try(
-    loader.get_required("DATABASE_URL") |> result.map_error(loader.describe),
-  )
-  let port = loader.get_int("PORT") |> result.unwrap(3000)
+  use _ <- try(load_dotenv() |> map_error(describe_load_error))
+  use database_url <- try(get_required("DATABASE_URL") |> map_error(describe))
+  let port = get_int("PORT") |> unwrap(3000)
   Ok(AppConfig(database_url: database_url, port: port))
 }
 ```
@@ -752,8 +765,8 @@ pub fn load_config() -> Result(AppConfig, String) {
 #### Encode optional fields with dream_json <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/architecture_json.gleam#L5-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_json/json_encoders
-import gleam/json
+import dream_json/json_encoders.{optional_int, optional_string}
+import gleam/json.{object, to_string}
 import gleam/option.{type Option}
 
 pub type Profile {
@@ -761,11 +774,11 @@ pub type Profile {
 }
 
 pub fn profile_to_json(profile: Profile) -> String {
-  json.object([
-    #("email", json_encoders.optional_string(profile.email)),
-    #("age", json_encoders.optional_int(profile.age)),
+  object([
+    #("email", optional_string(profile.email)),
+    #("age", optional_int(profile.age)),
   ])
-  |> json.to_string()
+  |> to_string()
 }
 ```
 
@@ -788,7 +801,7 @@ The `database` example adds `dream_postgres` next to `dream`. This is its `dream
 #### dream_postgres in the database example <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/gleam.toml#L9"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "b7154bd73cfce3bdc3f489192c0be296bc2275b5" }
+dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "1ef5bf28a14b24e9a42a2734c16011d3c5dbcdf6" }
 ```
 
 Each module has its own repository, with a README that has detailed usage examples: [dream_config](https://github.com/TrustBound/dream_config), [dream_ets](https://github.com/TrustBound/dream_ets), [dream_http_client](https://github.com/TrustBound/dream_http_client), [dream_json](https://github.com/TrustBound/dream_json), [dream_mock_server](https://github.com/TrustBound/dream_mock_server), [dream_opensearch](https://github.com/TrustBound/dream_opensearch) and [dream_postgres](https://github.com/TrustBound/dream_postgres).

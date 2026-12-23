@@ -16,7 +16,7 @@ import gleam/time/timestamp.{type Timestamp}
 
 /// The tables that the functions of this module read and write, the
 /// types that they use, and the fingerprint of their schema when dream_model
-/// generated the module. Give it to `boot_check.check_schema` when the
+/// generated the module. Give it to `boot_check.validate_schema` when the
 /// application starts, to stop with a clear message when the schema changed
 /// after the generation.
 pub const schema_fingerprint =
@@ -29,6 +29,7 @@ pub const schema_fingerprint =
 
 /// A row of create_project.sql.
 pub type CreateProjectRow {
+  /// The columns returned by `create_project`.
   CreateProjectRow(
     id: Int,
     name: String,
@@ -40,6 +41,7 @@ pub type CreateProjectRow {
 
 /// A row of get_project.sql.
 pub type GetProjectRow {
+  /// The columns returned by `get_project`.
   GetProjectRow(
     id: Int,
     name: String,
@@ -51,6 +53,7 @@ pub type GetProjectRow {
 
 /// A row of list_projects.sql.
 pub type ListProjectsRow {
+  /// The columns returned by `list_projects`.
   ListProjectsRow(
     id: Int,
     name: String,
@@ -61,11 +64,25 @@ pub type ListProjectsRow {
 }
 
 /// Generated from create_project.sql.
+///
+/// ```gleam
+/// import models/project/sql.{create_project}
+/// import gleam/option.{Some}
+///
+/// pub fn run_query(connection) {
+///   create_project(
+///     "Alex",
+///     Some("Weekly review"),
+///     Some("#227744"),
+///     connection,
+///   )
+/// }
+/// ```
 pub fn create_project(
-  connection: Connection,
   name: String,
   description: Option(String),
   color: Option(String),
+  connection: Connection,
 ) -> Result(CreateProjectRow, Error(PostgresError)) {
   query(
     "INSERT INTO projects (name, description, color)
@@ -85,9 +102,17 @@ RETURNING
 }
 
 /// Generated from delete_project.sql.
+///
+/// ```gleam
+/// import models/project/sql.{delete_project}
+///
+/// pub fn run_query(connection) {
+///   delete_project(7, connection)
+/// }
+/// ```
 pub fn delete_project(
-  connection: Connection,
   id: Int,
+  connection: Connection,
 ) -> Result(Int, Error(PostgresError)) {
   query(
     "DELETE FROM projects
@@ -99,9 +124,17 @@ WHERE id = $1;",
 }
 
 /// Generated from get_project.sql.
+///
+/// ```gleam
+/// import models/project/sql.{get_project}
+///
+/// pub fn run_query(connection) {
+///   get_project(7, connection)
+/// }
+/// ```
 pub fn get_project(
-  connection: Connection,
   id: Int,
+  connection: Connection,
 ) -> Result(GetProjectRow, Error(PostgresError)) {
   query(
     "SELECT
@@ -119,7 +152,15 @@ WHERE id = $1;",
 }
 
 /// Generated from list_projects.sql.
-pub fn list_projects(
+///
+/// ```gleam
+/// import models/project/sql.{find_projects}
+///
+/// pub fn run_query(connection) {
+///   find_projects(connection)
+/// }
+/// ```
+pub fn find_projects(
   connection: Connection,
 ) -> Result(List(ListProjectsRow), Error(PostgresError)) {
   query(
@@ -136,37 +177,18 @@ ORDER BY created_at DESC;",
   |> all(list_projects_row_row(), connection)
 }
 
-fn create_project_row_row() -> Row(CreateProjectRow) {
-  use id <- column(int)
-  use name <- column(text)
-  use description <- column(nullable(text))
-  use color <- column(nullable(text))
-  use created_at <- column(timestamp)
-  row(CreateProjectRow(id:, name:, description:, color:, created_at:))
-}
-
-fn get_project_row_row() -> Row(GetProjectRow) {
-  use id <- column(int)
-  use name <- column(text)
-  use description <- column(nullable(text))
-  use color <- column(nullable(text))
-  use created_at <- column(timestamp)
-  row(GetProjectRow(id:, name:, description:, color:, created_at:))
-}
-
-fn list_projects_row_row() -> Row(ListProjectsRow) {
-  use id <- column(int)
-  use name <- column(text)
-  use description <- column(nullable(text))
-  use color <- column(nullable(text))
-  use created_at <- column(timestamp)
-  row(ListProjectsRow(id:, name:, description:, color:, created_at:))
-}
-
 /// The check of each query of this module. Give the checks of every
-/// model to `boot_check.verify_queries` when the application starts. It runs
+/// model to `boot_check.validate_queries` when the application starts. It runs
 /// no query. It stops with a message that names the query and the column
 /// when a query no longer fits the schema.
+///
+/// ```gleam
+/// import models/project/sql.{queries}
+///
+/// pub fn check_statements() {
+///   queries()
+/// }
+/// ```
 pub fn queries() -> List(QueryCheck) {
   [
     query(
@@ -217,4 +239,31 @@ ORDER BY created_at DESC;",
       |> named("sql.list_projects")
       |> query_check(list_projects_row_row()),
   ]
+}
+
+fn create_project_row_row() -> Row(CreateProjectRow) {
+  use id <- column(int)
+  use name <- column(text)
+  use description <- column(nullable(text))
+  use color <- column(nullable(text))
+  use created_at <- column(timestamp)
+  row(CreateProjectRow(id:, name:, description:, color:, created_at:))
+}
+
+fn get_project_row_row() -> Row(GetProjectRow) {
+  use id <- column(int)
+  use name <- column(text)
+  use description <- column(nullable(text))
+  use color <- column(nullable(text))
+  use created_at <- column(timestamp)
+  row(GetProjectRow(id:, name:, description:, color:, created_at:))
+}
+
+fn list_projects_row_row() -> Row(ListProjectsRow) {
+  use id <- column(int)
+  use name <- column(text)
+  use description <- column(nullable(text))
+  use color <- column(nullable(text))
+  use created_at <- column(timestamp)
+  row(ListProjectsRow(id:, name:, description:, color:, created_at:))
 }

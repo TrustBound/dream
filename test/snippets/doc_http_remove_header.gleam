@@ -1,4 +1,4 @@
-import dream/http/header.{Header}
+import dream/http/header.{Header, remove_header}
 
 pub fn remove_debug() {
   let headers = [
@@ -7,7 +7,7 @@ pub fn remove_debug() {
     Header("X-Debug", "true"),
   ]
 
-  header.remove_header(headers, "x-debug")
+  remove_header(headers, "x-debug")
   // Result: [
   //   Header("Content-Type", "application/json"),
   //   Header("Cache-Control", "max-age=3600")

@@ -1,13 +1,14 @@
 //// The news of the app, from the feeds of the news service in services.
 
 import dream/context.{type EmptyContext}
-import dream/http.{type Request, type Response}
-import dream/http/response.{json_response, stream_response}
-import dream/http/status
+import dream/http/api.{type Request, type Response}
+import dream/http/response.{create_json_response, create_stream_response}
+import dream/http/status.{ok}
 import gleam/int
-import gleam/json
+import gleam/json.{array, object, string}
 import news_service.{
-  type Headline, type NewsError, NoAnswerInTime, ServiceFailed,
+  type Headline, type NewsError, NoAnswerInTime, ServiceFailed, get_headlines,
+  get_live_stream,
 }
 import services.{type Services}
 
@@ -16,26 +17,42 @@ const bad_gateway = 502
 const gateway_timeout = 504
 
 /// GET /headlines: the headlines as JSON.
+///
+/// ```gleam
+/// import controllers/news_controller.{headlines}
+///
+/// pub fn handle_request(request, context, services) {
+///   headlines(request, context, services)
+/// }
+/// ```
 pub fn headlines(
   _request: Request,
   _context: EmptyContext,
   services: Services,
 ) -> Response {
-  case news_service.get_headlines(services.headlines) {
-    Ok(headlines) -> json_response(status.ok, headlines_json(headlines))
+  case get_headlines(services.headlines) {
+    Ok(headlines) -> create_json_response(ok, format_headlines_json(headlines))
     Error(error) -> error_response(error)
   }
 }
 
 /// GET /live: the live feed, streamed from the service to the client
 /// line by line.
+///
+/// ```gleam
+/// import controllers/news_controller.{live}
+///
+/// pub fn handle_request(request, context, services) {
+///   live(request, context, services)
+/// }
+/// ```
 pub fn live(
   _request: Request,
   _context: EmptyContext,
   services: Services,
 ) -> Response {
-  case news_service.stream_live(services.live) {
-    Ok(lines) -> stream_response(status.ok, lines, "application/x-ndjson")
+  case get_live_stream(services.live) {
+    Ok(lines) -> create_stream_response(ok, lines, "application/x-ndjson")
     Error(error) -> error_response(error)
   }
 }
@@ -44,30 +61,30 @@ pub fn live(
 fn error_response(error: NewsError) -> Response {
   case error {
     NoAnswerInTime(timeout_ms:) ->
-      json_response(
+      create_json_response(
         gateway_timeout,
-        error_json(
+        format_error_json(
           "The news service did not answer in "
           <> int.to_string(timeout_ms)
           <> " ms",
         ),
       )
     ServiceFailed(reason:) ->
-      json_response(
+      create_json_response(
         bad_gateway,
-        error_json("The news service failed: " <> reason),
+        format_error_json("The news service failed: " <> reason),
       )
   }
 }
 
-fn headlines_json(headlines: List(Headline)) -> String {
-  json.object([
+fn format_headlines_json(headlines: List(Headline)) -> String {
+  object([
     #(
       "headlines",
-      json.array(headlines, fn(headline) {
-        json.object([
-          #("title", json.string(headline.title)),
-          #("url", json.string(headline.url)),
+      array(headlines, fn(headline) {
+        object([
+          #("title", string(headline.title)),
+          #("url", string(headline.url)),
         ])
       }),
     ),
@@ -75,6 +92,6 @@ fn headlines_json(headlines: List(Headline)) -> String {
   |> json.to_string
 }
 
-fn error_json(message: String) -> String {
-  json.object([#("error", json.string(message))]) |> json.to_string
+fn format_error_json(message: String) -> String {
+  object([#("error", string(message))]) |> json.to_string
 }

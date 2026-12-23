@@ -1,10 +1,11 @@
 import dream/context.{type AppContext}
-import dream/http.{type Request, type Response, bad_request, json_response}
+import dream/http/api.{type Request, type Response, create_json_response}
 import gleam/bit_array.{byte_size}
-import gleam/json
+import gleam/json.{object, string, to_string}
 import snippets/file_uploads_guide_file_type.{validate_file_type}
 import snippets/file_uploads_guide_upload.{
-  type FileData, type Services, parse_multipart, save_file,
+  type FileData, type Services, invalid_upload_response, parse_multipart,
+  save_file,
 }
 
 // Dream has no constants for these status codes
@@ -22,20 +23,22 @@ pub fn upload(
 ) -> Response {
   case parse_multipart(request) {
     Ok(file_data) -> validate_and_save(file_data, services.upload_directory)
-    Error(_) -> json_response(bad_request, "{\"error\": \"Invalid file\"}")
+    Error(reason) -> invalid_upload_response(reason, "file")
   }
 }
 
 fn validate_and_save(file_data: FileData, directory: String) -> Response {
   case validate_file_size(file_data.content) {
-    Error(msg) -> json_response(payload_too_large, error_json(msg))
+    Error(message) ->
+      create_json_response(payload_too_large, error_json(message))
     Ok(_) -> check_file_type(file_data, directory)
   }
 }
 
 fn check_file_type(file_data: FileData, directory: String) -> Response {
   case validate_file_type(file_data.content_type) {
-    Error(msg) -> json_response(unsupported_media_type, error_json(msg))
+    Error(message) ->
+      create_json_response(unsupported_media_type, error_json(message))
     Ok(_) -> save_file(file_data, directory)
   }
 }
@@ -49,6 +52,6 @@ fn validate_file_size(content: BitArray) -> Result(Nil, String) {
 }
 
 fn error_json(message: String) -> String {
-  json.object([#("error", json.string(message))])
-  |> json.to_string()
+  object([#("error", string(message))])
+  |> to_string()
 }

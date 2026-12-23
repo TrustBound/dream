@@ -11,6 +11,7 @@ import docs_snippet_pages_test
 import dream/context_test
 import dream/controllers/static_test
 import dream/dream_test as dream_module_test
+import dream/errors_test
 import dream/http/cookie_test
 import dream/http/error_test
 import dream/http/header_test
@@ -21,16 +22,17 @@ import dream/http/status_test
 import dream/http/transaction_test
 import dream/http/validation_test
 import dream/method_not_allowed_test
-import dream/router/parser_test
-import dream/router/trie_test
 import dream/router_scope_test
 import dream/router_test
+import dream/routing/parser_test
+import dream/routing/trie_test
 import dream/servers/mist/builder_order_test
 import dream/servers/mist/chunked_stream_test
 import dream/servers/mist/graceful_stop_test
 import dream/servers/mist/h2c_test
 import dream/servers/mist/handler_test
 import dream/servers/mist/listen_test
+import dream/servers/mist/port_probe_test
 import dream/servers/mist/request_body_test
 import dream/servers/mist/request_test as mist_request_test
 import dream/servers/mist/response_test as mist_response_test
@@ -41,9 +43,9 @@ import dream/servers/mist/unread_body_test
 import dream/servers/mist/websocket_test
 import dream/services/broadcaster_test
 import dream/streaming_test
-import dream_test/coverage
+import dream_test/coverage.{json_path, minimum_percent, show_missing}
 import dream_test/reporters/bdd
-import dream_test/runner
+import dream_test/runner.{exit_on_failure, results_reporters, run}
 import fixtures/port_ffi_test
 import guide_reports_test
 import guides_deployment_templates_snippets_test
@@ -68,6 +70,8 @@ pub fn main() {
     error_test.tests(),
     header_test.tests(),
     params_test.tests(),
+    errors_test.tests(),
+    port_probe_test.tests(),
     request_test.tests(),
     response_test.tests(),
     status_test.tests(),
@@ -119,13 +123,13 @@ pub fn main() {
     guide_reports_test.tests(),
     beam_snippets_test.tests(),
   ])
-  |> runner.results_reporters([bdd.new()])
+  |> results_reporters([bdd.new()])
   |> runner.coverage(
     coverage.new()
-    |> coverage.show_missing()
-    |> coverage.minimum_percent(100.0)
-    |> coverage.json_path("build/coverage/coverage.json"),
+    |> show_missing()
+    |> minimum_percent(100.0)
+    |> json_path("build/coverage/coverage.json"),
   )
-  |> runner.exit_on_failure()
-  |> runner.run()
+  |> exit_on_failure()
+  |> run()
 }

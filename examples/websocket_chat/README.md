@@ -197,7 +197,7 @@ src/views/chat_view.gleam
 
 When a user visits `http://localhost:8080`, the `home` controller serves an HTML page:
 
-#### Home controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/home.gleam#L11-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Home controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/home.gleam#L21-L27"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn show(
@@ -205,7 +205,7 @@ pub fn show(
   _context: EmptyContext,
   _services: Services,
 ) -> Response {
-  html_response(status.ok, chat_view.render_page())
+  create_html_response(ok, render_page())
 }
 ```
 
@@ -244,20 +244,20 @@ Sec-WebSocket-Version: 13
 
 The router sends this request to the chat controller:
 
-#### Router <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/router.gleam#L16-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Router <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/router.gleam#L22-L27"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create() {
   router()
-  |> route(Get, "/", home.show, [])
-  |> route(Get, "/chat", chat.handle_chat_upgrade, [])
-  |> route(Get, "/assets/**filepath", static_controller.serve_assets, [])
+  |> route(Get, "/", show, [])
+  |> route(Get, "/chat", handle_chat_upgrade, [])
+  |> route(Get, "/assets/**filepath", handle_assets, [])
 }
 ```
 
 The controller extracts the username and prepares for the upgrade:
 
-#### Upgrade controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L23-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Upgrade controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L36-L53"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn handle_chat_upgrade(
@@ -266,11 +266,11 @@ pub fn handle_chat_upgrade(
   services: Services,
 ) -> Response {
   let user = request.get_query_param(request.query, "user")
-  let user = option.unwrap(user, "Anonymous")
+  let user = unwrap(user, "Anonymous")
 
   let dependencies = ChatDependencies(user: user, services: services)
 
-  websocket.upgrade_websocket(
+  start_websocket(
     request,
     dependencies: dependencies,
     on_init: handle_websocket_init,
@@ -286,23 +286,23 @@ pub fn handle_chat_upgrade(
 
 When the WebSocket connection is established, Dream calls `handle_websocket_init`:
 
-#### `on_init` handler <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L45-L62"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### `on_init` handler <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L58-L75"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn handle_websocket_init(
-  _connection: websocket.Connection,
   dependencies: ChatDependencies,
-) -> #(String, option.Option(process.Selector(ChatMessage))) {
+  _connection: Connection,
+) -> #(String, Option(Selector(ChatMessage))) {
   let ChatDependencies(user: user, services: services) = dependencies
 
   // 1. Subscribe to broadcaster
-  let channel = broadcaster.subscribe(services.pubsub)
+  let channel = subscribe(services.pubsub)
 
   // 2. Create selector for chat messages
-  let selector = broadcaster.channel_to_selector(channel)
+  let selector = channel_to_selector(channel)
 
   // 3. Notify join
-  broadcaster.publish(services.pubsub, UserJoined(user))
+  publish(services.pubsub, UserJoined(user))
 
   // Initial state is the username
   #(user, Some(selector))
@@ -323,30 +323,20 @@ fn handle_websocket_init(
 
 When the JavaScript calls `ws.send("Hello!")`, Dream receives it and calls `handle_websocket_message`. The handler has two jobs. A `TextMessage` from the browser is published to the broadcaster as `TextMessage(state, text)`. A `CustomMessage` from the broadcaster is changed to JSON and sent to this connection's browser:
 
-#### `on_message` handler <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L67-L89"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### `on_message` handler <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L80-L92"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn handle_websocket_message(
   state: String,
-  message: websocket.Message(ChatMessage),
-  connection: websocket.Connection,
+  message: Message(ChatMessage),
   dependencies: ChatDependencies,
-) -> websocket.Action(String, ChatMessage) {
-  let ChatDependencies(services: services, ..) = dependencies
-
+  connection: Connection,
+) -> Action(String, ChatMessage) {
   case message {
-    websocket.TextMessage(text) -> {
-      // Broadcast user message
-      broadcaster.publish(services.pubsub, TextMessage(state, text))
-      websocket.continue_connection(state)
-    }
-    websocket.CustomMessage(chat_message) -> {
-      // Received from PubSub, send to client
-      let json_message = format_chat_message_to_json(chat_message)
-      let _ = websocket.send_text(connection, json.to_string(json_message))
-      websocket.continue_connection(state)
-    }
-    websocket.BinaryMessage(_) -> websocket.continue_connection(state)
+    websocket.TextMessage(text) -> handle_chat_text(dependencies, state, text)
+    CustomMessage(chat_message) ->
+      send_chat_message(chat_message, state, connection)
+    BinaryMessage(_) -> create_continuation(state)
   }
 }
 ```
@@ -386,7 +376,7 @@ Think of it like a radio station - clients "tune in" by subscribing, and the bro
 
 Start it once when your app starts. `services.initialize` calls `init_chat_pubsub`, which starts the broadcaster:
 
-##### Start the broadcaster in `services.initialize` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/services.gleam#L19-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Start the broadcaster in `services.initialize` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/services.gleam#L26-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn initialize() -> Services {
@@ -395,33 +385,36 @@ pub fn initialize() -> Services {
 }
 ```
 
-##### `init_chat_pubsub` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/services/chat_service.gleam#L21-L24"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### `init_chat_pubsub` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/services/chat_service.gleam#L27-L30"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn init_chat_pubsub() -> ChatPubSub {
-  let assert Ok(pubsub) = broadcaster.start_broadcaster()
+  let assert Ok(pubsub) = start_broadcaster()
   pubsub
 }
 ```
 
 Subscribe when a WebSocket connects. `subscribe` returns a channel, and `channel_to_selector` makes a selector from it:
 
-##### Subscribe in `on_init` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L51-L55"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Subscribe in `on_init` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L64-L68"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   // 1. Subscribe to broadcaster
-  let channel = broadcaster.subscribe(services.pubsub)
+  let channel = subscribe(services.pubsub)
 
   // 2. Create selector for chat messages
-  let selector = broadcaster.channel_to_selector(channel)
+  let selector = channel_to_selector(channel)
 ```
 
 Publish a message to all subscribers. There is no "all except" option: each subscriber gets each message:
 
-##### Publish in `on_message` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L78"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Publish in `on_message` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L87-L90"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-      broadcaster.publish(services.pubsub, TextMessage(state, text))
+    websocket.TextMessage(text) -> handle_chat_text(dependencies, state, text)
+    CustomMessage(chat_message) ->
+      send_chat_message(chat_message, state, connection)
+    BinaryMessage(_) -> create_continuation(state)
 ```
 
 ##### When a connection ends, the broadcaster removes its channel
@@ -430,14 +423,14 @@ The example does not unsubscribe. The broadcaster monitors the process that owns
 
 Call `broadcaster.unsubscribe` only to stop the messages earlier, while the connection is still open. For example, a user leaves a room but keeps the socket open. Keep the `Channel` from `subscribe` in the connection state, then give it to `unsubscribe`:
 
-##### Unsubscribe while the connection is open <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_broadcaster_functions.gleam#L31-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Unsubscribe while the connection is open <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_broadcaster_functions.gleam#L29-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn leave(
-  my_broadcaster: broadcaster.Broadcaster(message),
-  channel: broadcaster.Channel(message),
+  my_broadcaster: Broadcaster(message),
+  channel: Channel(message),
 ) -> Nil {
-  broadcaster.unsubscribe(my_broadcaster, channel)
+  unsubscribe(my_broadcaster, channel)
 }
 ```
 
@@ -460,7 +453,7 @@ pub fn leave(
 
 When a user closes their browser tab or disconnects, Dream calls `handle_websocket_close`:
 
-#### `on_close` handler <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L116-L122"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### `on_close` handler <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L119-L125"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn handle_websocket_close(
@@ -468,7 +461,7 @@ fn handle_websocket_close(
   dependencies: ChatDependencies,
 ) -> Nil {
   let ChatDependencies(services: services, ..) = dependencies
-  broadcaster.publish(services.pubsub, UserLeft(state))
+  publish(services.pubsub, UserLeft(state))
 }
 ```
 
@@ -481,12 +474,15 @@ fn handle_websocket_close(
 
 ## Complete Message Type Reference
 
-### Gleam ChatMessage Type <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/types/chat_message.gleam#L4-L8"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Gleam ChatMessage Type <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/types/chat_message.gleam#L6-L13"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type ChatMessage {
+  /// Relay a participant's message to the other subscribers.
   TextMessage(user: String, text: String)
+  /// Notify subscribers of a new participant.
   UserJoined(user: String)
+  /// Notify subscribers that a participant left.
   UserLeft(user: String)
 }
 ```
@@ -784,7 +780,7 @@ Dream has a strict rule: **no closures in controller code**. This might seem res
 
 The controller below works, but it is the pattern to avoid. Each handler is a closure that captures `user` and `services` from the controller. The `dependencies` value is `Nil`, so no type shows what the handlers need. You cannot name a handler, test it alone, or reuse it in a different controller.
 
-#### Closures that capture dependencies (avoid this) <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websocket_chat_readme_closure.gleam#L16-L48"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Closures that capture dependencies (avoid this) <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websocket_chat_readme_closure.gleam#L21-L43"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn handle_upgrade(
@@ -792,31 +788,21 @@ pub fn handle_upgrade(
   _context: EmptyContext,
   services: Services,
 ) -> Response {
-  let user = option.unwrap(get_query_param(request.query, "user"), "Anonymous")
+  let user = unwrap(get_query_param(request.query, "user"), "Anonymous")
 
   // ❌ BAD: each handler captures `user` and `services` from this scope
-  websocket.upgrade_websocket(
+  start_websocket(
     request,
     dependencies: Nil,
-    on_init: fn(_connection, _dependencies) {
-      let channel = broadcaster.subscribe(services.pubsub)
-      #(user, Some(broadcaster.channel_to_selector(channel)))
+    on_init: fn(_dependencies, _connection) {
+      let channel = subscribe(services.pubsub)
+      #(user, Some(channel_to_selector(channel)))
     },
-    on_message: fn(state, message, connection, _dependencies) {
-      case message {
-        websocket.TextMessage(text) -> {
-          broadcaster.publish(services.pubsub, user <> ": " <> text)
-          websocket.continue_connection(state)
-        }
-        websocket.CustomMessage(chat_line) -> {
-          let _ = websocket.send_text(connection, chat_line)
-          websocket.continue_connection(state)
-        }
-        websocket.BinaryMessage(_) -> websocket.continue_connection(state)
-      }
+    on_message: fn(state, message, _dependencies, connection) {
+      handle_chat(message, services, user, state, connection)
     },
     on_close: fn(_state, _dependencies) {
-      broadcaster.publish(services.pubsub, user <> " left")
+      publish(services.pubsub, user <> " left")
     },
   )
 }
@@ -824,12 +810,12 @@ pub fn handle_upgrade(
 
 Dream's solution is explicit dependencies. The upgrade controller bundles the user and the services into one value, and passes named functions as handlers:
 
-#### Explicit dependencies <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L31-L39"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Explicit dependencies <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L44-L52"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   let dependencies = ChatDependencies(user: user, services: services)
 
-  websocket.upgrade_websocket(
+  start_websocket(
     request,
     dependencies: dependencies,
     on_init: handle_websocket_init,
@@ -848,7 +834,7 @@ Dream's solution is explicit dependencies. The upgrade controller bundles the us
 
 This example bundles dependencies into a single type:
 
-#### `ChatDependencies` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L12-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### `ChatDependencies` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L17-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Dependencies for WebSocket handlers
@@ -863,13 +849,13 @@ type ChatDependencies {
 
 Without bundling, every handler would need a parameter for the user, one for the services, and one for each later addition. With bundling, each handler takes one `ChatDependencies` parameter:
 
-#### A handler takes one dependencies parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L45-L48"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### A handler takes one dependencies parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L58-L61"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn handle_websocket_init(
-  _connection: websocket.Connection,
   dependencies: ChatDependencies,
-) -> #(String, option.Option(process.Selector(ChatMessage))) {
+  _connection: Connection,
+) -> #(String, Option(Selector(ChatMessage))) {
 ```
 
 You can add more fields to `ChatDependencies` without changing every handler signature.
@@ -882,22 +868,14 @@ Dream abstracts the underlying WebSocket server (Mist) so your application isn't
 
 `on_message` matches Dream's message types and returns Dream's actions. `websocket.stop_connection()` closes a connection; this example does not use it:
 
-#### Dream message types in `on_message` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L75-L88"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Dream message types in `on_message` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L86-L91"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   case message {
-    websocket.TextMessage(text) -> {
-      // Broadcast user message
-      broadcaster.publish(services.pubsub, TextMessage(state, text))
-      websocket.continue_connection(state)
-    }
-    websocket.CustomMessage(chat_message) -> {
-      // Received from PubSub, send to client
-      let json_message = format_chat_message_to_json(chat_message)
-      let _ = websocket.send_text(connection, json.to_string(json_message))
-      websocket.continue_connection(state)
-    }
-    websocket.BinaryMessage(_) -> websocket.continue_connection(state)
+    websocket.TextMessage(text) -> handle_chat_text(dependencies, state, text)
+    CustomMessage(chat_message) ->
+      send_chat_message(chat_message, state, connection)
+    BinaryMessage(_) -> create_continuation(state)
   }
 ```
 
@@ -905,17 +883,20 @@ Dream abstracts the underlying WebSocket server (Mist) so your application isn't
 
 The controller never imports `mist`. Inside `dream/servers/mist/websocket`, Dream changes mist's text, binary and close frames into the types above. These are all the imports of the chat controller:
 
-#### Chat controller imports <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L1-L10"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Chat controller imports <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L3-L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/context.{type EmptyContext}
 import dream/http/request.{type Request}
 import dream/http/response.{type Response}
-import dream/servers/mist/websocket
-import dream/services/broadcaster
-import gleam/erlang/process
-import gleam/json
-import gleam/option.{Some}
+import dream/servers/mist/websocket.{
+  type Action, type Connection, type Message, BinaryMessage, CustomMessage,
+  create_continuation, handle_text_send, start_websocket,
+}
+import dream/services/broadcaster.{channel_to_selector, publish, subscribe}
+import gleam/erlang/process.{type Selector}
+import gleam/json.{type Json, object, string, to_string}
+import gleam/option.{type Option, Some, unwrap}
 import services.{type Services}
 import types/chat_message.{type ChatMessage, TextMessage, UserJoined, UserLeft}
 ```
@@ -1047,7 +1028,7 @@ The test creates REAL WebSocket connections to your running server. This is true
 
 The browser in this example sends plain text. If your client sends JSON in the same format that the server sends (`{"type": "message", "user": "Alice", "text": "hi"}`), parse the text into a typed message first. Then a `case` sends each type to its own handler. Text that does not parse, or has an unknown `type`, gets a separate result:
 
-#### Parse and route chat messages <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websocket_chat_readme_message_routing.gleam#L9-L55"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Parse and route chat messages <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websocket_chat_readme_message_routing.gleam#L9-L50"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type ChatEvent {
@@ -1066,24 +1047,19 @@ pub fn route_chat_event(json_text: String) -> String {
 }
 
 pub fn parse_chat_event(json_text: String) -> Result(ChatEvent, Nil) {
-  json.parse(from: json_text, using: chat_event_decoder())
-  |> result.replace_error(Nil)
+  parse(from: json_text, using: chat_event_decoder())
+  |> replace_error(Nil)
 }
 
-fn chat_event_decoder() -> decode.Decoder(ChatEvent) {
-  use event_type <- decode.field("type", decode.string)
-  use user <- decode.field("user", decode.string)
-  case event_type {
-    "message" -> text_message_decoder(user)
-    "joined" -> decode.success(UserJoined(user))
-    "left" -> decode.success(UserLeft(user))
-    _ -> decode.failure(UserLeft(user), expected: "ChatEvent")
-  }
+fn chat_event_decoder() -> Decoder(ChatEvent) {
+  use event_type <- field("type", string)
+  use user <- field("user", string)
+  get_event_decoder(event_type, user)
 }
 
-fn text_message_decoder(user: String) -> decode.Decoder(ChatEvent) {
-  use text <- decode.field("text", decode.string)
-  decode.success(TextMessage(user, text))
+fn text_message_decoder(user: String) -> Decoder(ChatEvent) {
+  use text <- field("text", string)
+  success(TextMessage(user, text))
 }
 
 fn handle_text_message(user: String, text: String) -> String {
@@ -1105,7 +1081,7 @@ In a WebSocket handler, call `route_chat_event` with the text of each `websocket
 
 WebSocket messages do not have headers, so authenticate during the upgrade. The browser `WebSocket` API cannot set custom headers, so this example reads the token from the query string (`/chat?token=...`). A cookie also works. The controller upgrades the connection only when the token belongs to a user. Otherwise it returns 401 and no WebSocket opens:
 
-#### Check a token before the upgrade <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websocket_chat_readme_authentication.gleam#L17-L39"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Check a token before the upgrade <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websocket_chat_readme_authentication.gleam#L20-L42"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn handle_upgrade(
@@ -1115,14 +1091,14 @@ pub fn handle_upgrade(
 ) -> Response {
   case authenticate(request) {
     Ok(user) -> upgrade_for_user(request, user)
-    Error(Nil) -> text_response(status.unauthorized, "Invalid auth token")
+    Error(Nil) -> create_text_response(unauthorized, "Invalid auth token")
   }
 }
 
 pub fn authenticate(request: Request) -> Result(String, Nil) {
   get_query_param(request.query, "token")
-  |> option.to_result(Nil)
-  |> result.try(user_for_token)
+  |> to_result(Nil)
+  |> try(user_for_token)
 }
 
 fn user_for_token(token: String) -> Result(String, Nil) {
@@ -1139,17 +1115,17 @@ fn user_for_token(token: String) -> Result(String, Nil) {
 
 Each WebSocket connection has its own state. A list of messages in connection state would be a separate list for each user. If you need shared state across users, use a service. This example keeps only the username in connection state, and shares messages through the broadcaster:
 
-#### State holds only the username <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L51-L61"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### State holds only the username <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L64-L74"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   // 1. Subscribe to broadcaster
-  let channel = broadcaster.subscribe(services.pubsub)
+  let channel = subscribe(services.pubsub)
 
   // 2. Create selector for chat messages
-  let selector = broadcaster.channel_to_selector(channel)
+  let selector = channel_to_selector(channel)
 
   // 3. Notify join
-  broadcaster.publish(services.pubsub, UserJoined(user))
+  publish(services.pubsub, UserJoined(user))
 
   // Initial state is the username
   #(user, Some(selector))
@@ -1227,12 +1203,15 @@ gleam build
 
 Want to adapt this example for your use case? Here's a step-by-step guide:
 
-### 1. Define Your Message Types <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/types/chat_message.gleam#L4-L8"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### 1. Define Your Message Types <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/types/chat_message.gleam#L6-L13"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type ChatMessage {
+  /// Relay a participant's message to the other subscribers.
   TextMessage(user: String, text: String)
+  /// Notify subscribers of a new participant.
   UserJoined(user: String)
+  /// Notify subscribers that a participant left.
   UserLeft(user: String)
 }
 ```
@@ -1241,10 +1220,10 @@ pub type ChatMessage {
 
 Start a broadcaster for your message type and keep it in `Services`. Handlers call `broadcaster.subscribe` and `broadcaster.publish` directly:
 
-#### Broadcaster type for your messages <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/services/chat_service.gleam#L1-L9"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Broadcaster type for your messages <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/services/chat_service.gleam#L3-L11"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream/services/broadcaster
+import dream/services/broadcaster.{type Broadcaster, start_broadcaster}
 import types/chat_message.{type ChatMessage}
 
 /// Chat PubSub service type
@@ -1252,10 +1231,10 @@ import types/chat_message.{type ChatMessage}
 /// This is a type alias for a broadcaster specialized for chat messages.
 /// The broadcaster handles all subscription and message distribution logic.
 pub type ChatPubSub =
-  broadcaster.Broadcaster(ChatMessage)
+  Broadcaster(ChatMessage)
 ```
 
-#### `Services` holds the broadcaster <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/services.gleam#L1-L8"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### `Services` holds the broadcaster <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/services.gleam#L3-L11"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import services/chat_service.{type ChatPubSub, init_chat_pubsub}
@@ -1264,11 +1243,12 @@ import services/chat_service.{type ChatPubSub, init_chat_pubsub}
 ///
 /// Holds all application-level dependencies shared across requests.
 pub type Services {
+  /// Provide the shared chat service to the controllers.
   Services(pubsub: ChatPubSub)
 }
 ```
 
-#### Start it once <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/services.gleam#L19-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Start it once <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/services.gleam#L26-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn initialize() -> Services {
@@ -1277,7 +1257,7 @@ pub fn initialize() -> Services {
 }
 ```
 
-### 3. Create Your Dependencies Type <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L12-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### 3. Create Your Dependencies Type <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L17-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Dependencies for WebSocket handlers
@@ -1292,33 +1272,33 @@ type ChatDependencies {
 
 Each handler takes the dependencies as a parameter. Change what they publish and what state they keep:
 
-#### `on_init` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L42-L62"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### `on_init` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L55-L75"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Initialize WebSocket connection
 ///
 /// Subscribes to the broadcaster and notifies other users of join.
 fn handle_websocket_init(
-  _connection: websocket.Connection,
   dependencies: ChatDependencies,
-) -> #(String, option.Option(process.Selector(ChatMessage))) {
+  _connection: Connection,
+) -> #(String, Option(Selector(ChatMessage))) {
   let ChatDependencies(user: user, services: services) = dependencies
 
   // 1. Subscribe to broadcaster
-  let channel = broadcaster.subscribe(services.pubsub)
+  let channel = subscribe(services.pubsub)
 
   // 2. Create selector for chat messages
-  let selector = broadcaster.channel_to_selector(channel)
+  let selector = channel_to_selector(channel)
 
   // 3. Notify join
-  broadcaster.publish(services.pubsub, UserJoined(user))
+  publish(services.pubsub, UserJoined(user))
 
   // Initial state is the username
   #(user, Some(selector))
 }
 ```
 
-#### `on_message` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L64-L89"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### `on_message` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L77-L92"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Handle WebSocket messages
@@ -1326,30 +1306,20 @@ fn handle_websocket_init(
 /// Processes text messages from the client and custom messages from the broadcaster.
 fn handle_websocket_message(
   state: String,
-  message: websocket.Message(ChatMessage),
-  connection: websocket.Connection,
+  message: Message(ChatMessage),
   dependencies: ChatDependencies,
-) -> websocket.Action(String, ChatMessage) {
-  let ChatDependencies(services: services, ..) = dependencies
-
+  connection: Connection,
+) -> Action(String, ChatMessage) {
   case message {
-    websocket.TextMessage(text) -> {
-      // Broadcast user message
-      broadcaster.publish(services.pubsub, TextMessage(state, text))
-      websocket.continue_connection(state)
-    }
-    websocket.CustomMessage(chat_message) -> {
-      // Received from PubSub, send to client
-      let json_message = format_chat_message_to_json(chat_message)
-      let _ = websocket.send_text(connection, json.to_string(json_message))
-      websocket.continue_connection(state)
-    }
-    websocket.BinaryMessage(_) -> websocket.continue_connection(state)
+    websocket.TextMessage(text) -> handle_chat_text(dependencies, state, text)
+    CustomMessage(chat_message) ->
+      send_chat_message(chat_message, state, connection)
+    BinaryMessage(_) -> create_continuation(state)
   }
 }
 ```
 
-#### `on_close` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L113-L122"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### `on_close` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/controllers/chat.gleam#L116-L125"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Handle WebSocket close
@@ -1360,18 +1330,18 @@ fn handle_websocket_close(
   dependencies: ChatDependencies,
 ) -> Nil {
   let ChatDependencies(services: services, ..) = dependencies
-  broadcaster.publish(services.pubsub, UserLeft(state))
+  publish(services.pubsub, UserLeft(state))
 }
 ```
 
-### 5. Set Up Routing <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/router.gleam#L16-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### 5. Set Up Routing <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/websocket_chat/src/router.gleam#L22-L27"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create() {
   router()
-  |> route(Get, "/", home.show, [])
-  |> route(Get, "/chat", chat.handle_chat_upgrade, [])
-  |> route(Get, "/assets/**filepath", static_controller.serve_assets, [])
+  |> route(Get, "/", show, [])
+  |> route(Get, "/chat", handle_chat_upgrade, [])
+  |> route(Get, "/assets/**filepath", handle_assets, [])
 }
 ```
 

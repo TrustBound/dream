@@ -29,6 +29,14 @@ pub fn compare_user_names(first: User, second: User) -> Order {
   compare(first.name, second.name)
 }
 
+pub fn find_imports(lines: List(String)) -> List(String) {
+  filter(lines, is_import)
+}
+
+pub fn find_import(lines: List(String), module: String) -> Result(String, Nil) {
+  find(lines, is_import_of(_, module))
+}
+
 fn has_email(user: User, email: String) -> Bool {
   user.email == email
 }
@@ -39,14 +47,6 @@ fn is_active(user: User) -> Bool {
 
 fn is_inactive(user: User) -> Bool {
   !user.active
-}
-
-pub fn find_imports(lines: List(String)) -> List(String) {
-  filter(lines, is_import)
-}
-
-pub fn find_import(lines: List(String), module: String) -> Result(String, Nil) {
-  find(lines, is_import_of(_, module))
 }
 
 fn is_import(line: String) -> Bool {

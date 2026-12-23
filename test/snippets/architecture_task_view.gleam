@@ -2,17 +2,17 @@
 ////
 //// Pure functions that format a task as JSON or as HTML.
 
-import gleam/json
-import gleam/string
+import gleam/json.{bool, int, object, to_string}
+import gleam/string.{replace}
 import snippets/architecture_task.{type Task}
 
 pub fn to_json(task: Task) -> String {
-  json.object([
-    #("id", json.int(task.id)),
+  object([
+    #("id", int(task.id)),
     #("title", json.string(task.title)),
-    #("completed", json.bool(task.completed)),
+    #("completed", bool(task.completed)),
   ])
-  |> json.to_string()
+  |> to_string()
 }
 
 pub fn to_html(task: Task) -> String {
@@ -21,8 +21,8 @@ pub fn to_html(task: Task) -> String {
 
 fn escape_html(text: String) -> String {
   text
-  |> string.replace("&", "&amp;")
-  |> string.replace("<", "&lt;")
-  |> string.replace(">", "&gt;")
-  |> string.replace("\"", "&quot;")
+  |> replace("&", "&amp;")
+  |> replace("<", "&lt;")
+  |> replace(">", "&gt;")
+  |> replace("\"", "&quot;")
 }

@@ -1,9 +1,13 @@
 //// Doc comment example: dream/servers/mist/bind
 
-import dream/http.{ok, text_response}
+import dream/http/api.{create_text_response, ok}
 import dream/http/request.{Get}
 import dream/router.{route}
 import dream/servers/mist/server.{bind, listen, router, server, services}
+
+pub type Services {
+  Services(greeting: String)
+}
 
 pub fn main() {
   // Only accept local connections
@@ -13,10 +17,6 @@ pub fn main() {
     |> router(my_router())
     |> bind("localhost")
     |> listen(3000)
-}
-
-pub type Services {
-  Services(greeting: String)
 }
 
 pub fn my_services() -> Services {
@@ -29,5 +29,5 @@ pub fn my_router() {
 }
 
 fn index(_request, _context, services: Services) {
-  text_response(ok, services.greeting)
+  create_text_response(ok, services.greeting)
 }

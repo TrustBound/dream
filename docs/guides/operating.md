@@ -34,7 +34,7 @@ Read [Build your first Dream server](https://hexdocs.pm/dream/3.0.0/guides/getti
 | Your situation | Use | What happens on a start error |
 |:---|:---|:---|
 | The `main` of your app | `let assert Ok(Nil) = server.listen(port)` | `listen` returns `Error(StartError)`, and `let assert` stops the program with the error and a non-zero exit code. `listen` never returns when the start works. |
-| A test, or code that must handle the error or stop the server later | `server.listen_with_handle(port)` | It returns `Error(StartError)`, or `Ok(handle)` for `server.stop(handle)`. |
+| A test, or code that must handle the error or stop the server later | `server.start_with_handle(port)` | It returns `Error(StartError)`, or `Ok(handle)` for `server.stop(handle)`. |
 
 ## Step 1: Choose the address and the port
 
@@ -87,16 +87,29 @@ A normal route reads the whole body into memory before the controller runs, so D
 ### Set the body limit <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/src/main.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream/servers/mist/server.{bind, listen, max_body_size, router, server}
+//// main.gleam
+
+import dream/servers/mist/server.{
+  bind, listen, router, server, set_max_body_size,
+}
 import router.{create_router}
 
+/// Start the simple application and listen for incoming requests.
+///
+/// ```gleam
+/// import main.{main}
+///
+/// pub fn start_example() {
+///   main()
+/// }
+/// ```
 pub fn main() {
   let assert Ok(Nil) =
     server()
     |> router(create_router())
     |> bind("localhost")
     // Refuse a buffered request body over 1 MB
-    |> max_body_size(1_000_000)
+    |> set_max_body_size(1_000_000)
     |> listen(3000)
 }
 ```
@@ -148,41 +161,43 @@ Request body too large
 
 The answer is the same. The server reads the chunks until the body grows over the limit, then stops, answers `413` and closes the connection. It never holds more of the body than the limit. A body that stops early, or has malformed chunks, gets `400 Bad Request` with the plain-text body `Request body could not be read`.
 
-Routes made with `stream_route` aren't limited: the controller reads the body chunk by chunk and decides itself, as [Stream responses and uploads](https://hexdocs.pm/dream/3.0.0/guides/streaming.html) shows.
+Routes made with `route_stream` aren't limited: the controller reads the body chunk by chunk and decides itself, as [Stream responses and uploads](https://hexdocs.pm/dream/3.0.0/guides/streaming.html) shows.
 
 ## Step 4: Start and stop a server from code
 
-`listen_with_handle` starts the server and returns at once with a handle. `stop` stops it. This is how a test runs a real server on a port and sends it requests:
+`start_with_handle` starts the server and returns at once with a handle. `stop` stops it. This is how a test runs a real server on a port and sends it requests:
 
-### Start, ask and stop a server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_listen_with_handle.gleam#L3-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start, ask and stop a server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_listen_with_handle.gleam#L3-L38"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/http/request.{Get}
-import dream/http/response.{text_response}
-import dream/http/status
+import dream/http/response.{create_text_response}
+import dream/http/status.{ok}
 import dream/router.{route}
-import dream/servers/mist/server.{listen_with_handle, router, server, stop}
-import dream_http_client/client
-import gleam/http
-import gleam/result
+import dream/servers/mist/server.{router, server, start_with_handle, stop}
+import dream_http_client/client.{
+  type HttpResponse, type SendError, body_text, host, new, path, scheme, send,
+}
+import gleam/http.{Http}
+import gleam/result.{replace_error}
 
 pub fn test_server(port: Int) -> Result(String, String) {
   // Start server and get handle
   let started =
     server()
     |> router(test_router())
-    |> listen_with_handle(port)
+    |> start_with_handle(port)
 
   case started {
     Ok(handle) -> {
       // Make test requests
       let response =
-        client.new()
-        |> client.scheme(http.Http)
-        |> client.host("localhost")
+        new()
+        |> scheme(Http)
+        |> host("localhost")
         |> client.port(port)
-        |> client.path("/test")
-        |> client.send()
+        |> path("/test")
+        |> send()
 
       // Stop the server
       stop(handle)
@@ -198,23 +213,23 @@ pub fn test_server(port: Int) -> Result(String, String) {
 ### Shut down a server gracefully <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_shutdown_gracefully.gleam#L3-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream/http.{ok, text_response}
+import dream/http/api.{create_text_response, ok}
 import dream/http/request.{Get}
 import dream/router.{route}
 import dream/servers/mist/server.{
-  listen_with_handle, router, server, shutdown_gracefully,
+  router, server, shutdown_gracefully, start_with_handle,
 }
-import gleam/otp/actor
-import gleam/result
+import gleam/otp/actor.{type StartError}
+import gleam/result.{map}
 
-pub fn serve_then_stop(port: Int) -> Result(Nil, actor.StartError) {
+pub fn serve_then_stop(port: Int) -> Result(Nil, StartError) {
   let started =
     server()
     |> router(app_router())
-    |> listen_with_handle(port)
+    |> start_with_handle(port)
 
   // Let running requests finish, but wait at most 30 seconds
-  result.map(started, shutdown_gracefully(_, within: 30_000))
+  map(started, shutdown_gracefully(_, within: 30_000))
 ```
 
 `shutdown_gracefully` closes the listening socket at once, so a new connection is refused. It closes each idle keep-alive connection at once. Each running request gets its full response, with `connection: close`. When the requests are done, or when the time ends, it closes the connections that remain and returns. The tests of `shutdown_gracefully` check each of these steps with a real server.
@@ -230,7 +245,7 @@ On `SIGTERM`, a server that `listen` started drains before the VM stops, as `shu
 ### Wait at most 8 seconds on SIGTERM <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_shutdown_timeout.gleam#L3-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream/http.{ok, text_response}
+import dream/http/api.{create_text_response, ok}
 import dream/http/request.{Get}
 import dream/router.{route}
 import dream/servers/mist/server.{listen, router, server, shutdown_timeout}
@@ -255,7 +270,7 @@ To look inside a running VM (process count, memory, scheduler use), start it as 
 
 ## Test your code
 
-Start errors are values with `listen_with_handle`, so a test can check them. This test holds a port with one server, starts a second one on it, and stops the first:
+Start errors are values with `start_with_handle`, so a test can check them. This test holds a port with one server, starts a second one on it, and stops the first:
 
 ### Test the port error <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/guide_operating_test.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -263,44 +278,22 @@ Start errors are values with `listen_with_handle`, so a test can check them. Thi
 //// Operating guide: a test of the start error for a port that is in use
 
 import dream/http/request.{Get}
-import dream/http/response.{text_response}
-import dream/http/status
+import dream/http/response.{create_text_response}
+import dream/http/status.{ok}
 import dream/router.{route}
 import dream/servers/mist/server.{
-  type ServerHandle, bind, listen_with_handle, router, server, stop,
+  type ServerHandle, bind, router, server, start_with_handle, stop,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/otp/actor
-import gleam/result
+import gleam/otp/actor.{type StartError, InitFailed}
+import gleam/result.{map, try}
 
 const port = 39_871
 
-fn index(_request, _context, _services) {
-  text_response(status.ok, "Hello")
-}
-
-fn start() -> Result(ServerHandle, actor.StartError) {
-  server()
-  |> router(
-    router.router()
-    |> route(method: Get, path: "/", controller: index, middleware: []),
-  )
-  |> bind("localhost")
-  |> listen_with_handle(port)
-}
-
-// Starts a server, tries a second one on the same port, and stops the first
-fn second_start_error() -> Result(Nil, actor.StartError) {
-  use first <- result.try(start())
-  let second = start()
-  stop(first)
-  result.map(second, fn(_handle) { Nil })
-}
-
 pub fn tests() -> TestSuite {
-  describe("listen_with_handle", [
+  describe("start_with_handle", [
     it("refuses a port that another server holds", fn() {
       // Act
       let second = second_start_error()
@@ -309,7 +302,7 @@ pub fn tests() -> TestSuite {
       second
       |> should
       |> be_equal(
-        Error(actor.InitFailed(
+        Error(InitFailed(
           "Port 39871 already in use on localhost. Stop the process using that port or choose a different one.",
         )),
       )
@@ -317,12 +310,34 @@ pub fn tests() -> TestSuite {
     }),
   ])
 }
+
+fn index(_request, _context, _services) {
+  create_text_response(ok, "Hello")
+}
+
+fn start() -> Result(ServerHandle, StartError) {
+  server()
+  |> router(
+    router.router()
+    |> route(method: Get, path: "/", controller: index, middleware: []),
+  )
+  |> bind("localhost")
+  |> start_with_handle(port)
+}
+
+// Starts a server, tries a second one on the same port, and stops the first
+fn second_start_error() -> Result(Nil, StartError) {
+  use first <- try(start())
+  let second = start()
+  stop(first)
+  map(second, fn(_handle) { Nil })
+}
 ```
 
 ### The report of the test <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/outputs/guide_operating_report.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
-listen_with_handle
+start_with_handle
   ✓ refuses a port that another server holds
 
 Summary: 1 run, 0 failed, 1 passed in 0ms
@@ -334,7 +349,7 @@ Summary: 1 run, 0 failed, 1 passed in 0ms
 
 - **A test server that's never stopped.** The port stays taken, and the next run of the test fails to start. Stop every handle, also when an assertion fails, for example in an `after_each` hook.
 - **Two tests on the same port at the same time.** Give each test its own port, or run those tests one at a time.
-- **`listen` in a test.** It never returns. Use `listen_with_handle`.
+- **`listen` in a test.** It never returns. Use `start_with_handle`.
 - **A limit that is too large for your memory.** The server can hold a body of up to the limit in memory for each request at the same time. For uploads that can be very large, use a stream route and count the bytes as they arrive.
 - **Relative paths in production.** Certificate files and the static root are relative to the folder the program starts in.
 

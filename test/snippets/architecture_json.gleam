@@ -2,8 +2,8 @@
 ////
 //// Encodes optional fields as their value or as null.
 
-import dream_json/json_encoders
-import gleam/json
+import dream_json/json_encoders.{optional_int, optional_string}
+import gleam/json.{object, to_string}
 import gleam/option.{type Option}
 
 pub type Profile {
@@ -11,9 +11,9 @@ pub type Profile {
 }
 
 pub fn profile_to_json(profile: Profile) -> String {
-  json.object([
-    #("email", json_encoders.optional_string(profile.email)),
-    #("age", json_encoders.optional_int(profile.age)),
+  object([
+    #("email", optional_string(profile.email)),
+    #("age", optional_int(profile.age)),
   ])
-  |> json.to_string()
+  |> to_string()
 }

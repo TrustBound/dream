@@ -5,16 +5,6 @@
 
 import gleam/option.{type Option, None}
 
-pub fn find_user(
-  email: String,
-  connection: Connection,
-) -> Result(Option(User), Nil) {
-  "SELECT id, email, name FROM users WHERE email = $1"
-  |> query
-  |> parameter(text, email)
-  |> maybe_one(user_row(), connection)
-}
-
 pub type Connection {
   Connection
 }
@@ -36,6 +26,16 @@ pub type RowReader(row) {
 }
 
 pub const text: Codec(String) = Codec(name: "text")
+
+pub fn find_user(
+  email: String,
+  connection: Connection,
+) -> Result(Option(User), Nil) {
+  "SELECT id, email, name FROM users WHERE email = $1"
+  |> query
+  |> parameter(text, email)
+  |> maybe_one(user_row(), connection)
+}
 
 pub fn query(sql: String) -> Query {
   Query(sql:, parameters: [])

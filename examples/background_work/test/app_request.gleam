@@ -2,15 +2,15 @@
 //// and a short text of each answer for the outputs of the guide.
 
 import dream/context.{EmptyContext}
-import dream/dream
+import dream/dream.{route_request}
 import dream/http/header.{get_header}
 import dream/http/request.{
   type Method, type Request, Get, Http, Http1, Post, Request,
 }
 import dream/http/response.{type Response, Text}
-import gleam/int
-import gleam/option
-import router
+import gleam/int.{to_string}
+import gleam/option.{None, Some}
+import router.{create_router}
 import services.{type Services}
 
 /// `POST /jobs` with `input` as the body, and the text of the answer
@@ -31,12 +31,19 @@ pub fn send(
   path: String,
   body: String,
 ) -> Response {
-  dream.route_request(
-    router.create_router(),
+  route_request(
+    create_router(),
     request(method, path, body),
     EmptyContext,
     services,
   )
+}
+
+pub fn body_text(response: Response) -> String {
+  case response.body {
+    Text(text) -> text
+    _ -> "(not text)"
+  }
 }
 
 /// The request, then the status, the `retry-after` header when there is
@@ -44,7 +51,7 @@ pub fn send(
 fn describe_exchange(request: String, response: Response) -> String {
   request
   <> "\n  "
-  <> int.to_string(response.status)
+  <> to_string(response.status)
   <> retry_after(response)
   <> " "
   <> body_text(response)
@@ -52,15 +59,8 @@ fn describe_exchange(request: String, response: Response) -> String {
 
 fn retry_after(response: Response) -> String {
   case get_header(response.headers, "retry-after") {
-    option.Some(value) -> " retry-after: " <> value
-    option.None -> ""
-  }
-}
-
-pub fn body_text(response: Response) -> String {
-  case response.body {
-    Text(text) -> text
-    _ -> "(not text)"
+    Some(value) -> " retry-after: " <> value
+    None -> ""
   }
 }
 
@@ -72,13 +72,13 @@ fn request(method: Method, path: String, body: String) -> Request {
     path:,
     query: "",
     params: [],
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
+    host: None,
+    port: None,
+    remote_address: None,
     body: request.Text(body),
     headers: [],
     cookies: [],
-    content_type: option.Some("text/plain"),
-    content_length: option.None,
+    content_type: Some("text/plain"),
+    content_length: None,
   )
 }

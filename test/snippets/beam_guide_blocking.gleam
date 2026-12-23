@@ -1,11 +1,11 @@
 //// BEAM guide: slow work in a request, and the same work in a worker
 
 import dream/http/request.{type Request, get_query_param}
-import dream/http/response.{type Response, text_response}
-import dream/http/status
-import gleam/erlang/process.{type Subject}
-import gleam/option
-import gleam/otp/actor
+import dream/http/response.{type Response, create_text_response}
+import dream/http/status.{accepted, ok}
+import gleam/erlang/process.{type Subject, send}
+import gleam/option.{unwrap}
+import gleam/otp/actor.{type StartResult, continue, new, on_message, start}
 
 pub type Services {
   Services(send_email: fn(String) -> Nil, mailer: Subject(String))
@@ -17,26 +17,26 @@ pub fn signup_and_wait(
   _context,
   services: Services,
 ) -> Response {
-  let address = get_query_param(request.query, "email") |> option.unwrap("")
+  let address = get_query_param(request.query, "email") |> unwrap("")
   services.send_email(address)
-  text_response(status.ok, "Welcome!")
+  create_text_response(ok, "Welcome!")
 }
 
 /// Fix: give the email to the mailer process and answer at once
 pub fn signup(request: Request, _context, services: Services) -> Response {
-  let address = get_query_param(request.query, "email") |> option.unwrap("")
-  process.send(services.mailer, address)
-  text_response(status.accepted, "Welcome! Look for our email.")
+  let address = get_query_param(request.query, "email") |> unwrap("")
+  send(services.mailer, address)
+  create_text_response(accepted, "Welcome! Look for our email.")
 }
 
 /// The mailer process: it sends one email for each address it gets
 pub fn start_mailer(
   send_email: fn(String) -> Nil,
-) -> actor.StartResult(Subject(String)) {
-  actor.new(Nil)
-  |> actor.on_message(fn(state, address) {
+) -> StartResult(Subject(String)) {
+  new(Nil)
+  |> on_message(fn(state, address) {
     send_email(address)
-    actor.continue(state)
+    continue(state)
   })
-  |> actor.start
+  |> start
 }

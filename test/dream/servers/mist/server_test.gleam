@@ -1,23 +1,23 @@
 //// Tests for dream/servers/mist/server module.
 
-import dream/dream
+import dream/dream.{get_max_body_size}
 import dream/router
-import dream/servers/mist/port_probe
+import dream/servers/mist/port_probe.{is_in_use}
 import dream/servers/mist/server.{
-  type ServerHandle, bind, listen_with_handle, max_body_size, router, server,
+  type ServerHandle, bind, router, server, set_max_body_size, start_with_handle,
   stop,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/types.{AssertionFailed, AssertionFailure, AssertionOk}
 import dream_test/unit.{type UnitNode, describe, group, it}
-import gleam/erlang/process
-import gleam/int
-import gleam/list
+import gleam/erlang/process.{new_subject, receive, send, spawn_unlinked}
+import gleam/int.{to_string}
+import gleam/list.{each, repeat}
 import gleam/option.{None, Some}
-import gleam/otp/actor
+import gleam/otp/actor.{InitFailed}
 import gleam/result
-import gleam/string
+import gleam/string.{contains, inspect}
 
 // ============================================================================
 // Tests
@@ -39,7 +39,7 @@ fn builder_tests() -> UnitNode {
       let dream_instance = server()
 
       // Act
-      let result = dream.get_max_body_size(dream_instance)
+      let result = get_max_body_size(dream_instance)
 
       // Assert
       result
@@ -73,7 +73,7 @@ fn builder_tests() -> UnitNode {
       // Assert
       Ok(AssertionOk)
     }),
-    it("max_body_size sets max body size", fn() {
+    it("set_max_body_size sets max body size", fn() {
       // Arrange
       let dream_instance = server()
       let test_router = router.router()
@@ -83,7 +83,7 @@ fn builder_tests() -> UnitNode {
       let _configured =
         dream_instance
         |> router(test_router)
-        |> max_body_size(max_size)
+        |> set_max_body_size(max_size)
 
       // Assert
       Ok(AssertionOk)
@@ -92,7 +92,7 @@ fn builder_tests() -> UnitNode {
 }
 
 fn listen_tests() -> UnitNode {
-  group("listen_with_handle", [
+  group("start_with_handle", [
     it("starts on expected port", fn() {
       // Arrange
       let port = free_port()
@@ -103,7 +103,7 @@ fn listen_tests() -> UnitNode {
       // Assert
       started
       |> result.map(fn(handle) {
-        let in_use = port_probe.is_in_use(Some("127.0.0.1"), port)
+        let in_use = is_in_use(Some("127.0.0.1"), port)
         stop(handle)
         in_use
       })
@@ -118,7 +118,7 @@ fn listen_tests() -> UnitNode {
 
 fn lifecycle_tests() -> UnitNode {
   group("server lifecycle", [
-    it("listen_with_handle returns server handle", fn() {
+    it("start_with_handle returns server handle", fn() {
       // Arrange
       let dream_instance =
         server()
@@ -126,28 +126,12 @@ fn lifecycle_tests() -> UnitNode {
       let port = free_port()
 
       // Act
-      let result = listen_with_handle(dream_instance, port)
+      let result = start_with_handle(dream_instance, port)
 
       // Assert
-      case result {
-        Ok(handle) -> {
-          stop(handle)
-          Ok(AssertionOk)
-        }
-        Error(start_error) ->
-          Ok(
-            AssertionFailed(AssertionFailure(
-              operator: "listen_with_handle",
-              message: "Server failed to start on port "
-                <> int.to_string(port)
-                <> ": "
-                <> string.inspect(start_error),
-              payload: None,
-            )),
-          )
-      }
+      check_start(result, port)
     }),
-    it("listen_with_handle fails when port is already in use", fn() {
+    it("start_with_handle fails when port is already in use", fn() {
       // Arrange
       let dream_instance =
         server()
@@ -155,58 +139,10 @@ fn lifecycle_tests() -> UnitNode {
       let port = free_port()
 
       // Act
-      let first_result = listen_with_handle(dream_instance, port)
+      let first_result = start_with_handle(dream_instance, port)
 
       // Assert
-      case first_result {
-        Ok(handle) -> {
-          let second_result = listen_with_handle(dream_instance, port)
-          stop(handle)
-
-          case second_result {
-            Error(actor.InitFailed(message)) -> {
-              case string.contains(message, "already in use") {
-                True -> Ok(AssertionOk)
-                False ->
-                  Ok(
-                    AssertionFailed(AssertionFailure(
-                      operator: "listen_with_handle_port_in_use",
-                      message: "Expected clear port-in-use message, got: "
-                        <> message,
-                      payload: None,
-                    )),
-                  )
-              }
-            }
-            Error(start_error) ->
-              Ok(
-                AssertionFailed(AssertionFailure(
-                  operator: "listen_with_handle_port_in_use",
-                  message: "Unexpected start error: "
-                    <> string.inspect(start_error),
-                  payload: None,
-                )),
-              )
-            Ok(_) ->
-              Ok(
-                AssertionFailed(AssertionFailure(
-                  operator: "listen_with_handle_port_in_use",
-                  message: "Expected second server start to fail on same port",
-                  payload: None,
-                )),
-              )
-          }
-        }
-        Error(start_error) ->
-          Ok(
-            AssertionFailed(AssertionFailure(
-              operator: "listen_with_handle_port_in_use",
-              message: "Failed to start first server: "
-                <> string.inspect(start_error),
-              payload: None,
-            )),
-          )
-      }
+      check_port_conflict(first_result, dream_instance, port)
     }),
     it("stop actually stops server", fn() {
       // Arrange
@@ -216,33 +152,10 @@ fn lifecycle_tests() -> UnitNode {
       let port = free_port()
 
       // Act
-      let result = listen_with_handle(dream_instance, port)
+      let result = start_with_handle(dream_instance, port)
 
       // Assert
-      case result {
-        Ok(handle) -> {
-          stop(handle)
-          case port_probe.is_in_use(None, port) {
-            False -> Ok(AssertionOk)
-            True ->
-              Ok(
-                AssertionFailed(AssertionFailure(
-                  operator: "stop",
-                  message: "The port is still in use after stop returned",
-                  payload: None,
-                )),
-              )
-          }
-        }
-        Error(start_error) ->
-          Ok(
-            AssertionFailed(AssertionFailure(
-              operator: "stop",
-              message: "Server failed to start: " <> string.inspect(start_error),
-              payload: None,
-            )),
-          )
-      }
+      check_shutdown(result, port)
     }),
     it("stop is idempotent", fn() {
       // Arrange
@@ -252,25 +165,10 @@ fn lifecycle_tests() -> UnitNode {
       let port = free_port()
 
       // Act
-      let result = listen_with_handle(dream_instance, port)
+      let result = start_with_handle(dream_instance, port)
 
       // Assert
-      case result {
-        Ok(handle) -> {
-          stop(handle)
-          stop(handle)
-          stop(handle)
-          Ok(AssertionOk)
-        }
-        Error(start_error) ->
-          Ok(
-            AssertionFailed(AssertionFailure(
-              operator: "stop_idempotent",
-              message: "Server failed to start: " <> string.inspect(start_error),
-              payload: None,
-            )),
-          )
-      }
+      check_buffer_limit(result)
     }),
     stop_from_another_process_tests(),
   ])
@@ -346,9 +244,7 @@ fn stop_from_another_process_tests() -> UnitNode {
       let in_use =
         started
         |> result.try(stop_from_another_process(_, 1))
-        |> result.map(fn(_stopped) {
-          port_probe.is_in_use(Some("127.0.0.1"), port)
-        })
+        |> result.map(fn(_stopped) { is_in_use(Some("127.0.0.1"), port) })
 
       // Assert
       in_use
@@ -363,9 +259,9 @@ fn stop_from_another_process_tests() -> UnitNode {
 fn start_server_on(port: Int) -> Result(ServerHandle, String) {
   server()
   |> router(router.router())
-  |> listen_with_handle(port)
+  |> start_with_handle(port)
   |> result.map_error(fn(start_error) {
-    "Server failed to start: " <> string.inspect(start_error)
+    "Server failed to start: " <> inspect(start_error)
   })
 }
 
@@ -377,13 +273,13 @@ fn stop_from_another_process(
   handle: ServerHandle,
   times: Int,
 ) -> Result(Nil, String) {
-  let reply = process.new_subject()
-  process.spawn_unlinked(fn() {
-    list.repeat(handle, times)
-    |> list.each(stop)
-    process.send(reply, Nil)
+  let reply = new_subject()
+  spawn_unlinked(fn() {
+    repeat(handle, times)
+    |> each(stop)
+    send(reply, Nil)
   })
-  process.receive(reply, within: 5000)
+  receive(reply, within: 5000)
   |> result.map_error(fn(_timeout) {
     "The stopping process did not report back within 5000 ms"
   })
@@ -403,26 +299,10 @@ fn bind_tests() -> UnitNode {
       let port = free_port()
 
       // Act
-      let result = listen_with_handle(dream_instance, port)
+      let result = start_with_handle(dream_instance, port)
 
       // Assert
-      case result {
-        Ok(handle) -> {
-          stop(handle)
-          Ok(AssertionOk)
-        }
-        Error(start_error) ->
-          Ok(
-            AssertionFailed(AssertionFailure(
-              operator: "bind_persists",
-              message: "Server with bind() failed to start on port "
-                <> int.to_string(port)
-                <> ": "
-                <> string.inspect(start_error),
-              payload: None,
-            )),
-          )
-      }
+      check_loopback(result, port)
     }),
     it("bind to localhost works", fn() {
       // Arrange
@@ -433,24 +313,10 @@ fn bind_tests() -> UnitNode {
       let port = free_port()
 
       // Act
-      let result = listen_with_handle(dream_instance, port)
+      let result = start_with_handle(dream_instance, port)
 
       // Assert
-      case result {
-        Ok(handle) -> {
-          stop(handle)
-          Ok(AssertionOk)
-        }
-        Error(start_error) ->
-          Ok(
-            AssertionFailed(AssertionFailure(
-              operator: "bind_localhost",
-              message: "Server with bind('localhost') failed to start: "
-                <> string.inspect(start_error),
-              payload: None,
-            )),
-          )
-      }
+      check_bind_address(result)
     }),
     it("bind to all interfaces works", fn() {
       // Arrange
@@ -461,24 +327,201 @@ fn bind_tests() -> UnitNode {
       let port = free_port()
 
       // Act
-      let result = listen_with_handle(dream_instance, port)
+      let result = start_with_handle(dream_instance, port)
 
       // Assert
-      case result {
-        Ok(handle) -> {
-          stop(handle)
-          Ok(AssertionOk)
-        }
-        Error(start_error) ->
-          Ok(
-            AssertionFailed(AssertionFailure(
-              operator: "bind_all",
-              message: "Server with bind('0.0.0.0') failed to start: "
-                <> string.inspect(start_error),
-              payload: None,
-            )),
-          )
-      }
+      check_all_interfaces(result)
     }),
   ])
+}
+
+fn check_start(result, port) {
+  case result {
+    Ok(handle) -> {
+      stop(handle)
+      Ok(AssertionOk)
+    }
+    Error(start_error) ->
+      Ok(
+        AssertionFailed(AssertionFailure(
+          operator: "listen_with_handle",
+          message: "Server failed to start on port "
+            <> to_string(port)
+            <> ": "
+            <> inspect(start_error),
+          payload: None,
+        )),
+      )
+  }
+}
+
+fn check_port_message(message) {
+  case contains(message, "already in use") {
+    True -> Ok(AssertionOk)
+    False ->
+      Ok(
+        AssertionFailed(AssertionFailure(
+          operator: "listen_with_handle_port_in_use",
+          message: "Expected clear port-in-use message, got: " <> message,
+          payload: None,
+        )),
+      )
+  }
+}
+
+fn check_second_listener(second_result) {
+  case second_result {
+    Error(InitFailed(message)) -> {
+      check_port_message(message)
+    }
+    Error(start_error) ->
+      Ok(
+        AssertionFailed(AssertionFailure(
+          operator: "listen_with_handle_port_in_use",
+          message: "Unexpected start error: " <> inspect(start_error),
+          payload: None,
+        )),
+      )
+    Ok(unexpected) ->
+      handle_unexpected_server(
+        unexpected,
+        Ok(
+          AssertionFailed(AssertionFailure(
+            operator: "listen_with_handle_port_in_use",
+            message: "Expected second server start to fail on same port",
+            payload: None,
+          )),
+        ),
+      )
+  }
+}
+
+fn check_port_conflict(first_result, dream_instance, port) {
+  case first_result {
+    Ok(handle) -> {
+      let second_result = start_with_handle(dream_instance, port)
+      stop(handle)
+
+      check_second_listener(second_result)
+    }
+    Error(start_error) ->
+      Ok(
+        AssertionFailed(AssertionFailure(
+          operator: "listen_with_handle_port_in_use",
+          message: "Failed to start first server: " <> inspect(start_error),
+          payload: None,
+        )),
+      )
+  }
+}
+
+fn check_port_release(port) {
+  case is_in_use(None, port) {
+    False -> Ok(AssertionOk)
+    True ->
+      Ok(
+        AssertionFailed(AssertionFailure(
+          operator: "stop",
+          message: "The port is still in use after stop returned",
+          payload: None,
+        )),
+      )
+  }
+}
+
+fn check_shutdown(result, port) {
+  case result {
+    Ok(handle) -> {
+      stop(handle)
+      check_port_release(port)
+    }
+    Error(start_error) ->
+      Ok(
+        AssertionFailed(AssertionFailure(
+          operator: "stop",
+          message: "Server failed to start: " <> inspect(start_error),
+          payload: None,
+        )),
+      )
+  }
+}
+
+fn check_buffer_limit(result) {
+  case result {
+    Ok(handle) -> {
+      stop(handle)
+      stop(handle)
+      stop(handle)
+      Ok(AssertionOk)
+    }
+    Error(start_error) ->
+      Ok(
+        AssertionFailed(AssertionFailure(
+          operator: "stop_idempotent",
+          message: "Server failed to start: " <> inspect(start_error),
+          payload: None,
+        )),
+      )
+  }
+}
+
+fn check_loopback(result, port) {
+  case result {
+    Ok(handle) -> {
+      stop(handle)
+      Ok(AssertionOk)
+    }
+    Error(start_error) ->
+      Ok(
+        AssertionFailed(AssertionFailure(
+          operator: "bind_persists",
+          message: "Server with bind() failed to start on port "
+            <> to_string(port)
+            <> ": "
+            <> inspect(start_error),
+          payload: None,
+        )),
+      )
+  }
+}
+
+fn check_bind_address(result) {
+  case result {
+    Ok(handle) -> {
+      stop(handle)
+      Ok(AssertionOk)
+    }
+    Error(start_error) ->
+      Ok(
+        AssertionFailed(AssertionFailure(
+          operator: "bind_localhost",
+          message: "Server with bind('localhost') failed to start: "
+            <> inspect(start_error),
+          payload: None,
+        )),
+      )
+  }
+}
+
+fn check_all_interfaces(result) {
+  case result {
+    Ok(handle) -> {
+      stop(handle)
+      Ok(AssertionOk)
+    }
+    Error(start_error) ->
+      Ok(
+        AssertionFailed(AssertionFailure(
+          operator: "bind_all",
+          message: "Server with bind('0.0.0.0') failed to start: "
+            <> inspect(start_error),
+          payload: None,
+        )),
+      )
+  }
+}
+
+fn handle_unexpected_server(unexpected: ServerHandle, failure) {
+  stop(unexpected)
+  failure
 }

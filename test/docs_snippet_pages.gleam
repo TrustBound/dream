@@ -24,13 +24,21 @@
 //// `find_missing_snippet`, `render_snippet_page`). The `main` function only
 //// reads and writes files and reports errors.
 
-import gleam/int
-import gleam/io
-import gleam/list
-import gleam/option.{type Option, None, Some}
-import gleam/result
-import gleam/string
-import simplifile
+import gleam/int.{parse, to_string}
+import gleam/io.{println, println_error}
+import gleam/list.{
+  append, filter, find, flat_map, fold, index_map, reverse, sort, try_each,
+  try_map, unique,
+}
+import gleam/option.{type Option, None, Some, from_result, then}
+import gleam/result.{map_error, try}
+import gleam/string.{
+  compare, drop_end, drop_start, ends_with, join, repeat, replace, split,
+  split_once, starts_with,
+}
+import simplifile.{
+  type FileError, create_directory_all, get_files, read, read_directory, write,
+}
 
 /// The directory that `gleam docs build` writes the dream docs into.
 const docs_directory = "build/dev/docs/dream"
@@ -75,11 +83,16 @@ pub type DocsError {
   /// A page links to a snippet file that does not exist.
   MissingSnippet(page: String, snippet_path: String)
   /// A directory could not be listed.
-  ListFailed(path: String, reason: simplifile.FileError)
+  ListFailed(path: String, reason: FileError)
   /// A file could not be read.
-  ReadFailed(path: String, reason: simplifile.FileError)
+  ReadFailed(path: String, reason: FileError)
   /// A file or directory could not be written.
-  WriteFailed(path: String, reason: simplifile.FileError)
+  WriteFailed(path: String, reason: FileError)
+}
+
+/// A page path relative to the docs root, with its rewritten content.
+type LoadedPage {
+  LoadedPage(page: String, original: String, rewritten: RewrittenPage)
 }
 
 /// Rewrites the snippet links in the built docs and writes the snippet
@@ -88,20 +101,10 @@ pub type DocsError {
 pub fn main() -> Nil {
   case process_docs() {
     Ok(count) ->
-      io.println(
-        "Wrote " <> int.to_string(count) <> " snippet page(s) for the docs.",
-      )
+      println("Wrote " <> to_string(count) <> " snippet page(s) for the docs.")
     Error(error) -> report_error(error)
   }
 }
-
-fn report_error(error: DocsError) -> Nil {
-  io.println_error("error: " <> describe_error(error))
-  halt(1)
-}
-
-@external(erlang, "erlang", "halt")
-fn halt(status: Int) -> Nil
 
 /// Describes an error in one line, naming the files that are involved.
 pub fn describe_error(error: DocsError) -> String {
@@ -121,103 +124,6 @@ pub fn describe_error(error: DocsError) -> String {
   }
 }
 
-fn process_docs() -> Result(Int, DocsError) {
-  use page_paths <- result.try(list_pages())
-  use pages <- result.try(list.try_map(page_paths, load_and_rewrite_page))
-  use available_names <- result.try(list_snippet_names())
-  let references = list.flat_map(pages, page_references)
-  use _ <- result.try(find_missing_snippet(references, available_names))
-  use _ <- result.try(list.try_each(pages, save_rewritten_page))
-  let names =
-    references
-    |> list.map(fn(reference) { reference.name })
-    |> list.unique
-  use _ <- result.try(list.try_each(names, write_snippet_page))
-  Ok(list.length(names))
-}
-
-/// A page path relative to the docs root, with its rewritten content.
-type LoadedPage {
-  LoadedPage(page: String, original: String, rewritten: RewrittenPage)
-}
-
-fn list_pages() -> Result(List(String), DocsError) {
-  simplifile.get_files(docs_directory)
-  |> result.map_error(fn(reason) { ListFailed(docs_directory, reason) })
-  |> result.map(fn(paths) {
-    paths
-    |> list.filter(fn(path) { string.ends_with(path, ".html") })
-    |> list.map(relative_to_docs_root)
-    |> list.filter(fn(page) { !string.starts_with(page, "snippets/") })
-    |> list.sort(string.compare)
-  })
-}
-
-fn relative_to_docs_root(path: String) -> String {
-  string.drop_start(path, string.length(docs_directory <> "/"))
-}
-
-fn load_and_rewrite_page(page: String) -> Result(LoadedPage, DocsError) {
-  let path = docs_directory <> "/" <> page
-  simplifile.read(path)
-  |> result.map_error(fn(reason) { ReadFailed(path, reason) })
-  |> result.map(fn(html) {
-    LoadedPage(page:, original: html, rewritten: rewrite_page(html, page))
-  })
-}
-
-fn page_references(loaded: LoadedPage) -> List(SnippetReference) {
-  list.map(loaded.rewritten.snippet_names, fn(name) {
-    SnippetReference(page: loaded.page, name:)
-  })
-}
-
-fn list_snippet_names() -> Result(List(String), DocsError) {
-  simplifile.read_directory(snippets_source_directory)
-  |> result.map_error(fn(reason) {
-    ListFailed(snippets_source_directory, reason)
-  })
-  |> result.map(fn(files) {
-    files
-    |> list.filter(fn(file) { string.ends_with(file, ".gleam") })
-    |> list.map(fn(file) { string.drop_end(file, string.length(".gleam")) })
-  })
-}
-
-fn save_rewritten_page(loaded: LoadedPage) -> Result(Nil, DocsError) {
-  case loaded.rewritten.html == loaded.original {
-    True -> Ok(Nil)
-    False ->
-      write_file(docs_directory <> "/" <> loaded.page, loaded.rewritten.html)
-  }
-}
-
-fn write_snippet_page(name: String) -> Result(Nil, DocsError) {
-  let source_path = snippet_source_path(name)
-  use source <- result.try(
-    simplifile.read(source_path)
-    |> result.map_error(fn(reason) { ReadFailed(source_path, reason) }),
-  )
-  let pages_directory = docs_directory <> "/snippets"
-  use _ <- result.try(
-    simplifile.create_directory_all(pages_directory)
-    |> result.map_error(fn(reason) { WriteFailed(pages_directory, reason) }),
-  )
-  write_file(
-    pages_directory <> "/" <> name <> ".html",
-    render_snippet_page(name, source),
-  )
-}
-
-fn write_file(path: String, contents: String) -> Result(Nil, DocsError) {
-  simplifile.write(to: path, contents:)
-  |> result.map_error(fn(reason) { WriteFailed(path, reason) })
-}
-
-fn snippet_source_path(name: String) -> String {
-  snippets_source_directory <> "/" <> name <> ".gleam"
-}
-
 // ---------------------------------------------------------------------------
 // Link discovery and rewriting
 // ---------------------------------------------------------------------------
@@ -230,74 +136,19 @@ fn snippet_source_path(name: String) -> String {
 /// or absent. Every other address gives `None`, so other links stay as
 /// they are.
 pub fn find_snippet_link(href: String) -> Option(SnippetLink) {
-  use after_prefix <- option.then(remove_prefix(href, github_blob_prefix))
-  use #(tag, repository_path) <- option.then(
-    string.split_once(after_prefix, "/") |> option.from_result,
+  use after_prefix <- then(remove_prefix(href, github_blob_prefix))
+  use #(tag, repository_path) <- then(
+    split_once(after_prefix, "/") |> from_result,
   )
   use <- guard_option(tag != "")
-  use file_and_anchor <- option.then(remove_prefix(
+  use file_and_anchor <- then(remove_prefix(
     repository_path,
     snippets_repository_path,
   ))
   let #(file, anchor) = split_anchor(file_and_anchor)
-  use name <- option.then(snippet_name(file))
+  use name <- then(snippet_name(file))
   use <- guard_option(is_line_anchor(anchor))
   Some(SnippetLink(name:, anchor:))
-}
-
-fn remove_prefix(text: String, prefix: String) -> Option(String) {
-  case string.starts_with(text, prefix) {
-    True -> Some(string.drop_start(text, string.length(prefix)))
-    False -> None
-  }
-}
-
-fn guard_option(condition: Bool, next: fn() -> Option(a)) -> Option(a) {
-  case condition {
-    True -> next()
-    False -> None
-  }
-}
-
-fn split_anchor(text: String) -> #(String, String) {
-  case string.split_once(text, "#") {
-    Ok(#(file, fragment)) -> #(file, "#" <> fragment)
-    Error(Nil) -> #(text, "")
-  }
-}
-
-fn snippet_name(file: String) -> Option(String) {
-  let name = string.drop_end(file, string.length(".gleam"))
-  let is_valid =
-    string.ends_with(file, ".gleam")
-    && name != ""
-    && !string.contains(name, "/")
-  case is_valid {
-    True -> Some(name)
-    False -> None
-  }
-}
-
-fn is_line_anchor(anchor: String) -> Bool {
-  case anchor {
-    "" -> True
-    "#L" <> lines -> is_line_range(lines)
-    _ -> False
-  }
-}
-
-fn is_line_range(lines: String) -> Bool {
-  case string.split_once(lines, "-L") {
-    Ok(#(start, end)) -> is_line_number(start) && is_line_number(end)
-    Error(Nil) -> is_line_number(lines)
-  }
-}
-
-fn is_line_number(text: String) -> Bool {
-  case int.parse(text) {
-    Ok(number) -> number > 0 && int.to_string(number) == text
-    Error(Nil) -> False
-  }
 }
 
 /// Makes the relative address of a snippet page, as seen from a docs page.
@@ -307,12 +158,8 @@ fn is_line_number(text: String) -> Bool {
 /// `dream/servers/mist/server.html` gives `../../../snippets/x.html`. The
 /// line anchor stays at the end.
 pub fn snippet_page_href(link: SnippetLink, page: String) -> String {
-  let depth = list.length(string.split(page, "/")) - 1
-  string.repeat("../", depth)
-  <> "snippets/"
-  <> link.name
-  <> ".html"
-  <> link.anchor
+  let depth = list.length(split(page, "/")) - 1
+  repeat("../", depth) <> "snippets/" <> link.name <> ".html" <> link.anchor
 }
 
 /// Changes every snippet link on a docs page into a relative link to the
@@ -322,43 +169,20 @@ pub fn snippet_page_href(link: SnippetLink, page: String) -> String {
 /// exactly as `gleam docs build` writes it. Links that are not snippet
 /// links stay unchanged.
 pub fn rewrite_page(html: String, page: String) -> RewrittenPage {
-  case string.split(html, "href=\"") {
+  case split(html, "href=\"") {
     [] -> RewrittenPage(html:, snippet_names: [])
     [first, ..attributes] -> {
       let #(parts, names) =
-        list.fold(attributes, #([first], []), fn(state, attribute) {
+        fold(attributes, #([first], []), fn(state, attribute) {
           let #(parts, names) = state
           let #(part, found) = rewrite_attribute(attribute, page)
-          #([part, ..parts], list.append(list.reverse(found), names))
+          #([part, ..parts], append(reverse(found), names))
         })
       RewrittenPage(
-        html: parts |> list.reverse |> string.join("href=\""),
-        snippet_names: list.reverse(names),
+        html: parts |> reverse |> join("href=\""),
+        snippet_names: reverse(names),
       )
     }
-  }
-}
-
-/// Rewrites the text that follows one `href="`. Returns the new text and
-/// the snippet name found in it, if any.
-fn rewrite_attribute(
-  attribute: String,
-  page: String,
-) -> #(String, List(String)) {
-  case string.split_once(attribute, "\"") {
-    Ok(#(href, rest)) -> rewrite_href(href, rest, page)
-    Error(Nil) -> #(attribute, [])
-  }
-}
-
-fn rewrite_href(
-  href: String,
-  rest: String,
-  page: String,
-) -> #(String, List(String)) {
-  case find_snippet_link(href) {
-    Some(link) -> #(snippet_page_href(link, page) <> "\"" <> rest, [link.name])
-    None -> #(href <> "\"" <> rest, [])
   }
 }
 
@@ -370,7 +194,7 @@ pub fn find_missing_snippet(
   available_names: List(String),
 ) -> Result(Nil, DocsError) {
   case
-    list.find(references, fn(reference) {
+    find(references, fn(reference) {
       !list.contains(available_names, reference.name)
     })
   {
@@ -390,11 +214,11 @@ pub fn find_missing_snippet(
 /// Escapes text for use in HTML content and attribute values.
 pub fn escape_html(text: String) -> String {
   text
-  |> string.replace("&", "&amp;")
-  |> string.replace("<", "&lt;")
-  |> string.replace(">", "&gt;")
-  |> string.replace("\"", "&quot;")
-  |> string.replace("'", "&#39;")
+  |> replace("&", "&amp;")
+  |> replace("<", "&lt;")
+  |> replace(">", "&gt;")
+  |> replace("\"", "&quot;")
+  |> replace("'", "&#39;")
 }
 
 /// Renders the HTML page for one snippet.
@@ -412,21 +236,198 @@ pub fn render_snippet_page(name: String, source: String) -> String {
   let rows =
     source
     |> split_lines
-    |> list.index_map(render_line)
-    |> string.join("\n")
+    |> index_map(render_line)
+    |> join("\n")
   page_head(title) <> rows <> page_tail()
 }
 
+fn report_error(error: DocsError) -> Nil {
+  println_error("error: " <> describe_error(error))
+  halt(1)
+}
+
+@external(erlang, "erlang", "halt")
+fn halt(status: Int) -> Nil
+
+fn process_docs() -> Result(Int, DocsError) {
+  use page_paths <- try(list_pages())
+  use pages <- try(try_map(page_paths, load_and_rewrite_page))
+  use available_names <- try(list_snippet_names())
+  let references = flat_map(pages, page_references)
+  use _ <- try(find_missing_snippet(references, available_names))
+  use _ <- try(try_each(pages, save_rewritten_page))
+  let names =
+    references
+    |> list.map(fn(reference) { reference.name })
+    |> unique
+  use _ <- try(try_each(names, write_snippet_page))
+  Ok(list.length(names))
+}
+
+fn list_pages() -> Result(List(String), DocsError) {
+  get_files(docs_directory)
+  |> map_error(fn(reason) { ListFailed(docs_directory, reason) })
+  |> result.map(fn(paths) {
+    paths
+    |> filter(fn(path) { ends_with(path, ".html") })
+    |> list.map(relative_to_docs_root)
+    |> filter(fn(page) { !starts_with(page, "snippets/") })
+    |> sort(compare)
+  })
+}
+
+fn relative_to_docs_root(path: String) -> String {
+  drop_start(path, string.length(docs_directory <> "/"))
+}
+
+fn load_and_rewrite_page(page: String) -> Result(LoadedPage, DocsError) {
+  let path = docs_directory <> "/" <> page
+  read(path)
+  |> map_error(fn(reason) { ReadFailed(path, reason) })
+  |> result.map(fn(html) {
+    LoadedPage(page:, original: html, rewritten: rewrite_page(html, page))
+  })
+}
+
+fn page_references(loaded: LoadedPage) -> List(SnippetReference) {
+  list.map(loaded.rewritten.snippet_names, fn(name) {
+    SnippetReference(page: loaded.page, name:)
+  })
+}
+
+fn list_snippet_names() -> Result(List(String), DocsError) {
+  read_directory(snippets_source_directory)
+  |> map_error(fn(reason) { ListFailed(snippets_source_directory, reason) })
+  |> result.map(fn(files) {
+    files
+    |> filter(fn(file) { ends_with(file, ".gleam") })
+    |> list.map(fn(file) { drop_end(file, string.length(".gleam")) })
+  })
+}
+
+fn save_rewritten_page(loaded: LoadedPage) -> Result(Nil, DocsError) {
+  case loaded.rewritten.html == loaded.original {
+    True -> Ok(Nil)
+    False ->
+      write_file(docs_directory <> "/" <> loaded.page, loaded.rewritten.html)
+  }
+}
+
+fn write_snippet_page(name: String) -> Result(Nil, DocsError) {
+  let source_path = snippet_source_path(name)
+  use source <- try(
+    read(source_path)
+    |> map_error(fn(reason) { ReadFailed(source_path, reason) }),
+  )
+  let pages_directory = docs_directory <> "/snippets"
+  use _ <- try(
+    create_directory_all(pages_directory)
+    |> map_error(fn(reason) { WriteFailed(pages_directory, reason) }),
+  )
+  write_file(
+    pages_directory <> "/" <> name <> ".html",
+    render_snippet_page(name, source),
+  )
+}
+
+fn write_file(path: String, contents: String) -> Result(Nil, DocsError) {
+  write(to: path, contents:)
+  |> map_error(fn(reason) { WriteFailed(path, reason) })
+}
+
+fn snippet_source_path(name: String) -> String {
+  snippets_source_directory <> "/" <> name <> ".gleam"
+}
+
+fn remove_prefix(text: String, prefix: String) -> Option(String) {
+  case starts_with(text, prefix) {
+    True -> Some(drop_start(text, string.length(prefix)))
+    False -> None
+  }
+}
+
+fn guard_option(condition: Bool, next: fn() -> Option(a)) -> Option(a) {
+  case condition {
+    True -> next()
+    False -> None
+  }
+}
+
+fn split_anchor(text: String) -> #(String, String) {
+  case split_once(text, "#") {
+    Ok(#(file, fragment)) -> #(file, "#" <> fragment)
+    Error(Nil) -> #(text, "")
+  }
+}
+
+fn snippet_name(file: String) -> Option(String) {
+  let name = drop_end(file, string.length(".gleam"))
+  let is_valid = is_snippet_file(file, name)
+  case is_valid {
+    True -> Some(name)
+    False -> None
+  }
+}
+
+fn is_snippet_file(file: String, name: String) -> Bool {
+  ends_with(file, ".gleam") && is_local_name(name)
+}
+
+fn is_line_anchor(anchor: String) -> Bool {
+  case anchor {
+    "" -> True
+    "#L" <> lines -> is_line_range(lines)
+    _ -> False
+  }
+}
+
+fn is_line_range(lines: String) -> Bool {
+  case split_once(lines, "-L") {
+    Ok(#(start, end)) -> is_line_number(start) && is_line_number(end)
+    Error(Nil) -> is_line_number(lines)
+  }
+}
+
+fn is_line_number(text: String) -> Bool {
+  case parse(text) {
+    Ok(number) -> number > 0 && to_string(number) == text
+    Error(Nil) -> False
+  }
+}
+
+/// Rewrites the text that follows one `href="`. Returns the new text and
+/// the snippet name found in it, if any.
+fn rewrite_attribute(
+  attribute: String,
+  page: String,
+) -> #(String, List(String)) {
+  case split_once(attribute, "\"") {
+    Ok(#(href, rest)) -> rewrite_href(href, rest, page)
+    Error(Nil) -> #(attribute, [])
+  }
+}
+
+fn rewrite_href(
+  href: String,
+  rest: String,
+  page: String,
+) -> #(String, List(String)) {
+  case find_snippet_link(href) {
+    Some(link) -> #(snippet_page_href(link, page) <> "\"" <> rest, [link.name])
+    None -> #(href <> "\"" <> rest, [])
+  }
+}
+
 fn split_lines(source: String) -> List(String) {
-  let content = case string.ends_with(source, "\n") {
-    True -> string.drop_end(source, 1)
+  let content = case ends_with(source, "\n") {
+    True -> drop_end(source, 1)
     False -> source
   }
-  string.split(content, "\n")
+  split(content, "\n")
 }
 
 fn render_line(line: String, index: Int) -> String {
-  let number = int.to_string(index + 1)
+  let number = to_string(index + 1)
   "<tr class=\"snippet-line\" id=\"L"
   <> number
   <> "\"><td class=\"snippet-line-number\"><a href=\"#L"
@@ -547,4 +548,8 @@ fn page_tail() -> String {
   </body>
 </html>
 "
+}
+
+fn is_local_name(name: String) -> Bool {
+  name != "" && !string.contains(name, "/")
 }

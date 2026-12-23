@@ -2,7 +2,7 @@
 //// from storage to storage.
 
 import gleam/dict
-import simplifile.{type FileError}
+import simplifile.{type FileError, copy_file}
 import snippets/naming_state.{type Database, Database}
 
 pub fn delete_user(database: Database, id: Int) -> Database {
@@ -17,5 +17,5 @@ pub fn copy_upload_to_archive(
   path: String,
   archive_path: String,
 ) -> Result(Nil, FileError) {
-  simplifile.copy_file(at: path, to: archive_path)
+  copy_file(at: path, to: archive_path)
 }

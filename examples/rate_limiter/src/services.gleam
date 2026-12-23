@@ -3,13 +3,19 @@
 //// rows of ended windows once in each window.
 
 import clock.{type Clock}
-import gleam/erlang/process.{type Subject}
-import gleam/io
-import gleam/result
-import gleam/string
-import services/rate_limiter_service.{type RateLimitConfig, type RateLimiter}
+import gleam/erlang/process.{
+  type Subject, new_subject, receive, receive_forever, send, send_after, spawn,
+}
+import gleam/io.{println_error}
+import gleam/result.{flatten, replace_error}
+import gleam/string.{inspect}
+import services/rate_limiter_service.{
+  type RateLimitConfig, type RateLimiter, StoreFailed, new,
+}
 
+/// The request handlers share the rate limiter and its clock.
 pub type Services {
+  /// Provide the rate limiter and its clock to the controllers.
   Services(
     rate_limiter: RateLimiter,
     clock: Clock,
@@ -28,52 +34,68 @@ pub type OwnerMessage {
 
 /// Starts the process that owns the tables, and gives the services that
 /// hold it.
+///
+/// ```gleam
+/// import services.{start_services}
+///
+/// pub fn configure_application(config, clock) {
+///   start_services("demo_cache", config, clock)
+/// }
+/// ```
 pub fn start_services(
   table_name: String,
   config: RateLimitConfig,
   clock: Clock,
 ) -> Result(Services, String) {
-  let reply = process.new_subject()
-  process.spawn(fn() { own_tables(table_name, config, clock, reply) })
-  process.receive(reply, within: 5000)
-  |> result.replace_error("The table owner did not start in 5 seconds")
-  |> result.flatten
+  let reply = new_subject()
+  spawn(fn() { init_tables(table_name, config, clock, reply) })
+  receive(reply, within: 5000)
+  |> replace_error("The table owner did not start in 5 seconds")
+  |> flatten
 }
 
 /// Stops the process that owns the tables
+///
+/// ```gleam
+/// import services.{stop_services}
+///
+/// pub fn configure_application(services) {
+///   stop_services(services)
+/// }
+/// ```
 pub fn stop_services(services: Services) -> Nil {
-  process.send(services.table_owner, Stop)
+  send(services.table_owner, Stop)
 }
 
 /// Runs in the owner process: makes the tables, sends the services back,
 /// then sweeps once in each window until it gets `Stop`
-fn own_tables(
+fn init_tables(
   table_name: String,
   config: RateLimitConfig,
   clock: Clock,
   reply: Subject(Result(Services, String)),
 ) -> Nil {
-  let messages = process.new_subject()
-  case rate_limiter_service.new(table_name, config) {
+  let messages = new_subject()
+  case new(table_name, config) {
     Ok(limiter) -> {
-      process.send(
+      send(
         reply,
         Ok(Services(rate_limiter: limiter, clock:, table_owner: messages)),
       )
-      wait_for_sweep(messages, limiter, clock, config.window_seconds * 1000)
+      run_until_sweep(messages, limiter, clock, config.window_seconds * 1000)
     }
-    Error(error) -> process.send(reply, Error(string.inspect(error)))
+    Error(error) -> send(reply, Error(inspect(error)))
   }
 }
 
-fn wait_for_sweep(
+fn run_until_sweep(
   messages: Subject(OwnerMessage),
   limiter: RateLimiter,
   clock: Clock,
   interval_milliseconds: Int,
 ) -> Nil {
-  process.send_after(messages, interval_milliseconds, Sweep)
-  case process.receive_forever(messages) {
+  send_after(messages, interval_milliseconds, Sweep)
+  case receive_forever(messages) {
     Sweep -> sweep(messages, limiter, clock, interval_milliseconds)
     Stop -> Nil
   }
@@ -87,9 +109,8 @@ fn sweep(
 ) -> Nil {
   case rate_limiter_service.sweep(limiter, clock.read_time(clock)) {
     Ok(_deleted) ->
-      wait_for_sweep(messages, limiter, clock, interval_milliseconds)
+      run_until_sweep(messages, limiter, clock, interval_milliseconds)
     // This process owns the tables, so they cannot be gone here
-    Error(rate_limiter_service.StoreFailed(reason:)) ->
-      io.println_error("The sweep failed: " <> reason)
+    Error(StoreFailed(reason:)) -> println_error("The sweep failed: " <> reason)
   }
 }

@@ -1,6 +1,6 @@
 //// Tests for dream/context module.
 
-import dream/context
+import dream/context.{new_context}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
@@ -14,7 +14,7 @@ pub fn tests() -> TestSuite {
         let request_id = "test-request-123"
 
         // Act
-        let result = context.new_context(request_id)
+        let result = new_context(request_id)
 
         // Assert
         result
@@ -28,7 +28,7 @@ pub fn tests() -> TestSuite {
         let request_id = ""
 
         // Act
-        let result = context.new_context(request_id)
+        let result = new_context(request_id)
 
         // Assert
         result

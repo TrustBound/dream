@@ -1,11 +1,11 @@
 //// Custom matcher to extract a field from a validation result.
 
-import dream/http/validation
+import dream/http/validation.{type ValidationError}
 import dream_test/types.{
   type MatchResult, AssertionFailure, CustomMatcherFailure, MatchFailed, MatchOk,
 }
 import gleam/option.{Some}
-import gleam/string
+import gleam/string.{inspect}
 
 /// Extract a field from a successful validation result using a getter function.
 ///
@@ -20,7 +20,7 @@ import gleam/string
 /// ```
 ///
 pub fn extract_user_name(
-  result: MatchResult(Result(a, List(validation.ValidationError))),
+  result: MatchResult(Result(a, List(ValidationError))),
   field_getter: fn(a) -> String,
 ) -> MatchResult(String) {
   case result {
@@ -32,13 +32,13 @@ pub fn extract_user_name(
 }
 
 fn validation_failed_failure(
-  errors: List(validation.ValidationError),
+  errors: List(ValidationError),
 ) -> MatchResult(String) {
   MatchFailed(AssertionFailure(
     operator: "extract_user_field",
     message: "Expected Ok result but got validation error",
     payload: Some(CustomMatcherFailure(
-      actual: string.inspect(errors),
+      actual: inspect(errors),
       description: "Validation failed",
     )),
   ))

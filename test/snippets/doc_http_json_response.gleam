@@ -1,13 +1,13 @@
-import dream/http/response.{json_response}
+import dream/http/response.{create_json_response}
 import dream/http/status.{ok}
-import gleam/json
+import gleam/json.{int, object, string, to_string}
 
 pub fn show_user(_request, _context, _services) {
   let user_json =
-    json.object([
-      #("id", json.int(123)),
-      #("name", json.string("Alice")),
+    object([
+      #("id", int(123)),
+      #("name", string("Alice")),
     ])
 
-  json_response(ok, json.to_string(user_json))
+  create_json_response(ok, to_string(user_json))
 }

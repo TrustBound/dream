@@ -3,9 +3,13 @@
 //// `create_{noun}` makes a value from its parts. `build_{noun}` turns a
 //// builder into the final value.
 
-import dream/http/cookie.{type Cookie, Cookie}
+import dream/http/cookie.{
+  type Cookie, Cookie, create_cookie as create_plain_cookie,
+}
 import dream/http/header.{type Header, Header}
-import dream/http/response.{type Response, Response}
+import dream/http/response.{
+  type Response, Response, create_empty_response, create_text_response,
+}
 
 pub type ResponseBuilder {
   ResponseBuilder(status: Int, headers: List(Header), body: String)
@@ -16,11 +20,11 @@ pub type CookieBuilder {
 }
 
 pub fn create_response(status: Int) -> Response {
-  response.empty_response(status)
+  create_empty_response(status)
 }
 
 pub fn create_cookie(name: String, value: String) -> Cookie {
-  cookie.simple_cookie(name, value)
+  create_plain_cookie(name, value)
 }
 
 pub fn create_header(name: String, value: String) -> Header {
@@ -28,11 +32,11 @@ pub fn create_header(name: String, value: String) -> Header {
 }
 
 pub fn build_response(builder: ResponseBuilder) -> Response {
-  let text = response.text_response(builder.status, builder.body)
+  let text = create_text_response(builder.status, builder.body)
   Response(..text, headers: builder.headers)
 }
 
 pub fn build_cookie(builder: CookieBuilder) -> Cookie {
-  let simple = cookie.simple_cookie(builder.name, builder.value)
+  let simple = create_cookie(builder.name, builder.value)
   Cookie(..simple, secure: builder.secure)
 }

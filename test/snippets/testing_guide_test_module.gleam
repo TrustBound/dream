@@ -1,7 +1,7 @@
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import gleam/string
+import gleam/string.{join, lowercase, split}
 
 pub fn tests() -> TestSuite {
   describe("making a slug", [
@@ -25,7 +25,7 @@ pub fn tests() -> TestSuite {
 
 pub fn create_slug(title: String) -> String {
   title
-  |> string.lowercase()
-  |> string.split(" ")
-  |> string.join("-")
+  |> lowercase()
+  |> split(" ")
+  |> join("-")
 }

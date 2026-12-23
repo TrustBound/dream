@@ -1,9 +1,9 @@
 //// Example for the doc of `cookie.get_cookie_name`.
 
-import dream/http/cookie
+import dream/http/cookie.{create_cookie, get_cookie_name}
 
 pub fn session_cookie_name() -> String {
-  let session_cookie = cookie.simple_cookie("session_id", "abc123")
+  let session_cookie = create_cookie("session_id", "abc123")
   // Returns "session_id"
-  cookie.get_cookie_name(session_cookie)
+  get_cookie_name(session_cookie)
 }

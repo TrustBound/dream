@@ -6,7 +6,7 @@
 import dream_errors.{type Error, NotFound}
 import dream_postgres/codec.{int, text}
 import dream_postgres/config.{
-  type Config, TlsOff, database, default_config, host, pool_size, tls,
+  type Config, TlsOff, database, default_config, host, set_pool_size, tls,
 }
 import dream_postgres/error.{type PostgresError}
 import dream_postgres/pool.{type Connection, start_pool}
@@ -17,7 +17,7 @@ pub fn create_database_config() -> Config {
   default_config()
   |> host("localhost")
   |> database("app")
-  |> pool_size(10)
+  |> set_pool_size(10)
   // A local database with no TLS. Leave TLS on for a server on a network.
   |> tls(TlsOff)
 }
@@ -27,7 +27,7 @@ pub fn connect_database() -> Result(Connection, Error(PostgresError)) {
   |> start_pool
 }
 
-pub fn find_user_name(connection: Connection, id: Int) -> String {
+pub fn find_user_name(id: Int, connection: Connection) -> String {
   "SELECT name FROM users WHERE id = $1"
   |> query
   |> named("user.find_name")

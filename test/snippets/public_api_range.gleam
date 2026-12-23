@@ -2,7 +2,7 @@
 //// are public. The range module of dream_postgres is stood in by
 //// snippets/public_api/range, so the test needs no database.
 
-import gleam/int
+import gleam/int.{to_string}
 import snippets/public_api/range.{
   type Range, EmptyRange, Exclusive, Inclusive, Range, Unbounded,
 }
@@ -15,7 +15,7 @@ pub fn describe_start(days: Range(Int)) -> String {
   case days {
     EmptyRange -> "empty"
     Range(lower: Unbounded, ..) -> "no start"
-    Range(lower: Inclusive(day), ..) -> "from day " <> int.to_string(day)
-    Range(lower: Exclusive(day), ..) -> "after day " <> int.to_string(day)
+    Range(lower: Inclusive(day), ..) -> "from day " <> to_string(day)
+    Range(lower: Exclusive(day), ..) -> "after day " <> to_string(day)
   }
 }

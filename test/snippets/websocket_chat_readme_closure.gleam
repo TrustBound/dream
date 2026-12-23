@@ -5,9 +5,14 @@
 import dream/context.{type EmptyContext}
 import dream/http/request.{type Request, get_query_param}
 import dream/http/response.{type Response}
-import dream/servers/mist/websocket
-import dream/services/broadcaster.{type Broadcaster}
-import gleam/option.{Some}
+import dream/servers/mist/websocket.{
+  BinaryMessage, CustomMessage, TextMessage, create_continuation,
+  handle_text_send, start_websocket,
+}
+import dream/services/broadcaster.{
+  type Broadcaster, channel_to_selector, publish, subscribe,
+}
+import gleam/option.{Some, unwrap}
 
 pub type Services {
   Services(pubsub: Broadcaster(String))
@@ -18,31 +23,39 @@ pub fn handle_upgrade(
   _context: EmptyContext,
   services: Services,
 ) -> Response {
-  let user = option.unwrap(get_query_param(request.query, "user"), "Anonymous")
+  let user = unwrap(get_query_param(request.query, "user"), "Anonymous")
 
   // ❌ BAD: each handler captures `user` and `services` from this scope
-  websocket.upgrade_websocket(
+  start_websocket(
     request,
     dependencies: Nil,
-    on_init: fn(_connection, _dependencies) {
-      let channel = broadcaster.subscribe(services.pubsub)
-      #(user, Some(broadcaster.channel_to_selector(channel)))
+    on_init: fn(_dependencies, _connection) {
+      let channel = subscribe(services.pubsub)
+      #(user, Some(channel_to_selector(channel)))
     },
-    on_message: fn(state, message, connection, _dependencies) {
-      case message {
-        websocket.TextMessage(text) -> {
-          broadcaster.publish(services.pubsub, user <> ": " <> text)
-          websocket.continue_connection(state)
-        }
-        websocket.CustomMessage(chat_line) -> {
-          let _ = websocket.send_text(connection, chat_line)
-          websocket.continue_connection(state)
-        }
-        websocket.BinaryMessage(_) -> websocket.continue_connection(state)
-      }
+    on_message: fn(state, message, _dependencies, connection) {
+      handle_chat(message, services, user, state, connection)
     },
     on_close: fn(_state, _dependencies) {
-      broadcaster.publish(services.pubsub, user <> " left")
+      publish(services.pubsub, user <> " left")
     },
   )
+}
+
+fn handle_chat(message, services: Services, user, state, connection) {
+  case message {
+    TextMessage(text) -> handle_chat_text(services, user, text, state)
+    CustomMessage(chat_line) -> send_line(chat_line, connection, state)
+    BinaryMessage(_) -> create_continuation(state)
+  }
+}
+
+fn handle_chat_text(services: Services, user, text, state) {
+  publish(services.pubsub, user <> ": " <> text)
+  create_continuation(state)
+}
+
+fn send_line(chat_line, connection, state) {
+  let _ = handle_text_send(chat_line, connection)
+  create_continuation(state)
 }

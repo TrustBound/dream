@@ -2,12 +2,12 @@
 
 import dream/dream.{type Dream}
 import dream/http/request.{Get}
-import dream/http/response.{text_response}
-import dream/http/status
+import dream/http/response.{create_text_response}
+import dream/http/status.{ok}
 import dream/router.{type Router, route}
 import dream/servers/mist/server.{context, router, server, services}
 import gleam/option.{type Option, None}
-import mist.{type Connection, type ResponseData}
+import mist.{type Builder, type Connection, type ResponseData}
 
 // Your application types
 pub type MyContext {
@@ -18,9 +18,13 @@ pub type Services {
   Services(database_url: String, cache_size: Int)
 }
 
+pub type User {
+  User(name: String)
+}
+
 // Dream server with your types
 pub fn create_server() -> Dream(
-  mist.Builder(Connection, ResponseData),
+  Builder(Connection, ResponseData),
   MyContext,
   Services,
   Router(MyContext, Services),
@@ -34,15 +38,11 @@ pub fn create_server() -> Dream(
   |> router(my_router())
 }
 
-pub type User {
-  User(name: String)
-}
-
-fn home(_request, _context, _services) {
-  text_response(status.ok, "Home")
-}
-
 pub fn my_router() -> Router(MyContext, Services) {
   router.router()
   |> route(method: Get, path: "/", controller: home, middleware: [])
+}
+
+fn home(_request, _context, _services) {
+  create_text_response(ok, "Home")
 }

@@ -3,9 +3,12 @@
 
 import dream/http/request.{type Request, get_query_param}
 import dream/http/response.{type Response}
-import dream/servers/mist/websocket
-import gleam/erlang/process
-import gleam/option
+import dream/servers/mist/websocket.{
+  type Action, type Connection, type Message, TextMessage, create_continuation,
+  handle_text_send, start_websocket,
+}
+import gleam/erlang/process.{type Selector}
+import gleam/option.{type Option, None, unwrap}
 
 pub type Dependencies {
   Dependencies(user_name: String)
@@ -13,10 +16,10 @@ pub type Dependencies {
 
 pub fn handle_upgrade(request: Request, _context, _services) -> Response {
   let user = get_query_param(request.query, "user")
-  let user = option.unwrap(user, "Anonymous")
+  let user = unwrap(user, "Anonymous")
   let dependencies = Dependencies(user_name: user)
 
-  websocket.upgrade_websocket(
+  start_websocket(
     request,
     dependencies: dependencies,
     on_init: handle_init,
@@ -26,26 +29,26 @@ pub fn handle_upgrade(request: Request, _context, _services) -> Response {
 }
 
 fn handle_init(
-  _connection: websocket.Connection,
   _dependencies: Dependencies,
-) -> #(String, option.Option(process.Selector(String))) {
+  _connection: Connection,
+) -> #(String, Option(Selector(String))) {
   // Initial state is an empty string, no extra messages yet
-  #("", option.None)
+  #("", None)
 }
 
 fn handle_message(
   state: String,
-  message: websocket.Message(String),
-  connection: websocket.Connection,
+  message: Message(String),
   dependencies: Dependencies,
-) -> websocket.Action(String, String) {
+  connection: Connection,
+) -> Action(String, String) {
   case message {
-    websocket.TextMessage(text) -> {
+    TextMessage(text) -> {
       let reply = dependencies.user_name <> ": " <> text
-      let _ = websocket.send_text(connection, reply)
-      websocket.continue_connection(state)
+      let _ = handle_text_send(reply, connection)
+      create_continuation(state)
     }
-    _ -> websocket.continue_connection(state)
+    _ -> create_continuation(state)
   }
 }
 

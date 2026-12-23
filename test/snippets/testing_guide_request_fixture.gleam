@@ -1,5 +1,5 @@
 import dream/http/request.{type Method, type Request, Http, Http1, Request, Text}
-import gleam/option
+import gleam/option.{None}
 
 pub fn create_request(method: Method, path: String) -> Request {
   Request(
@@ -9,14 +9,14 @@ pub fn create_request(method: Method, path: String) -> Request {
     path: path,
     query: "",
     params: [],
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
+    host: None,
+    port: None,
+    remote_address: None,
     body: Text(""),
     headers: [],
     cookies: [],
-    content_type: option.None,
-    content_length: option.None,
+    content_type: None,
+    content_length: None,
   )
 }
 

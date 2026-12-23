@@ -1,22 +1,22 @@
 //// Doc comment example: dream/servers/mist/stop
 
-import dream/http.{ok, text_response}
+import dream/http/api.{create_text_response, ok}
 import dream/http/request.{Get}
 import dream/router.{route}
-import dream/servers/mist/server.{listen_with_handle, router, server, stop}
-import gleam/otp/actor
-import gleam/result
+import dream/servers/mist/server.{router, server, start_with_handle, stop}
+import gleam/otp/actor.{type StartError}
+import gleam/result.{map}
 
-pub fn test_server(port: Int) -> Result(Nil, actor.StartError) {
+pub fn test_server(port: Int) -> Result(Nil, StartError) {
   let started =
     server()
     |> router(test_router())
-    |> listen_with_handle(port)
+    |> start_with_handle(port)
 
   // ... use server ...
 
   // Optional - server will be cleaned up automatically when test exits
-  result.map(started, stop)
+  map(started, stop)
 }
 
 fn test_router() {
@@ -25,5 +25,5 @@ fn test_router() {
 }
 
 fn index(_request, _context, _services) {
-  text_response(ok, "test passed")
+  create_text_response(ok, "test passed")
 }

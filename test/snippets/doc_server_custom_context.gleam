@@ -1,23 +1,14 @@
 //// Doc comment example: dream/servers/mist/server, module "Custom Context
 //// and Services".
 
-import dream/http.{ok, text_response}
+import dream/http/api.{create_text_response, ok}
 import dream/http/request.{Get}
 import dream/router.{type Router, route}
 import dream/servers/mist/server.{context, listen, router, server, services}
-import gleam/option.{None}
+import gleam/option.{type Option, None, Some}
 
 pub type MyContext {
-  MyContext(request_id: String, user: option.Option(User), session: Session)
-}
-
-pub fn main() {
-  let assert Ok(Nil) =
-    server()
-    |> context(MyContext(request_id: "", user: None, session: empty_session()))
-    |> services(initialize_services())
-    |> router(create_router())
-    |> listen(3000)
+  MyContext(request_id: String, user: Option(User), session: Session)
 }
 
 pub type User {
@@ -30,6 +21,15 @@ pub type Session {
 
 pub type Services {
   Services(greeting: String)
+}
+
+pub fn main() {
+  let assert Ok(Nil) =
+    server()
+    |> context(MyContext(request_id: "", user: None, session: empty_session()))
+    |> services(initialize_services())
+    |> router(create_router())
+    |> listen(3000)
 }
 
 pub fn empty_session() -> Session {
@@ -46,12 +46,12 @@ pub fn create_router() -> Router(MyContext, Services) {
 }
 
 fn index(_request, context: MyContext, services: Services) {
-  text_response(ok, services.greeting <> ", " <> user_name(context.user))
+  create_text_response(ok, services.greeting <> ", " <> user_name(context.user))
 }
 
-fn user_name(user: option.Option(User)) -> String {
+fn user_name(user: Option(User)) -> String {
   case user {
-    option.Some(User(name:)) -> name
+    Some(User(name:)) -> name
     None -> "guest"
   }
 }

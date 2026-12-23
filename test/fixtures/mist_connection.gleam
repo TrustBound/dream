@@ -1,16 +1,36 @@
 //// Mist connections and requests for tests that call dream's server code
 //// without a running server. See `mist_connection_ffi.erl`.
 
-import gleam/http
-import gleam/http/request as http_request
-import gleam/option
-import mist.{type Connection}
+import gleam/http.{type Method, Http}
+import gleam/http/request.{type Request, Request}
+import gleam/option.{None}
+import mist.{type Connection, type ResponseData}
 
 /// The client end of a test socket.
 pub type Socket
 
 /// The registered name of a test factory supervisor.
 pub type Factory
+
+/// Consume and close a native file payload.
+@external(erlang, "mist_connection_ffi", "read_file_response")
+pub fn read_file_response(data: ResponseData) -> Result(BitArray, String)
+
+/// Read a complete chunked file from an HTTP/1.1 connection.
+@external(erlang, "mist_connection_ffi", "receive_file_chunks")
+pub fn receive_file_chunks(socket: Socket) -> BitArray
+
+/// Observe the next transfer and optionally disconnect after the headers.
+@external(erlang, "mist_connection_ffi", "watch_transfer")
+pub fn watch_transfer(
+  factory: Factory,
+  disconnect: Bool,
+  connection: Connection,
+) -> Nil
+
+/// Wait for the monitored response to complete or abort.
+@external(erlang, "mist_connection_ffi", "await_transfer")
+pub fn await_transfer(factory: Factory) -> String
 
 /// A connection whose socket is already closed. `data` is the part of the
 /// body that mist read with the request head.
@@ -56,19 +76,19 @@ pub fn close_socket(socket: Socket) -> Nil
 
 /// A request for `path` with `method` and `headers` on `connection`.
 pub fn request(
-  connection: Connection,
-  method: http.Method,
+  method: Method,
   path: String,
   headers: List(#(String, String)),
-) -> http_request.Request(Connection) {
-  http_request.Request(
+  connection: Connection,
+) -> Request(Connection) {
+  Request(
     method: method,
     headers: headers,
     body: connection,
-    scheme: http.Http,
+    scheme: Http,
     host: "localhost",
-    port: option.None,
+    port: None,
     path: path,
-    query: option.None,
+    query: None,
   )
 }

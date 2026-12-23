@@ -1,6 +1,8 @@
-import controllers/chat
-import controllers/home
-import controllers/static_controller
+//// Routes for the websocket chat application.
+
+import controllers/chat.{handle_chat_upgrade}
+import controllers/home.{show}
+import controllers/static_controller.{handle_assets}
 import dream/http/request.{Get}
 import dream/router.{route, router}
 
@@ -11,11 +13,15 @@ import dream/router.{route, router}
 /// ## Example
 ///
 /// ```gleam
-/// let app_router = router.create()
+/// import router.{create}
+///
+/// pub fn application_routes() {
+///   create()
+/// }
 /// ```
 pub fn create() {
   router()
-  |> route(Get, "/", home.show, [])
-  |> route(Get, "/chat", chat.handle_chat_upgrade, [])
-  |> route(Get, "/assets/**filepath", static_controller.serve_assets, [])
+  |> route(Get, "/", show, [])
+  |> route(Get, "/chat", handle_chat_upgrade, [])
+  |> route(Get, "/assets/**filepath", handle_assets, [])
 }

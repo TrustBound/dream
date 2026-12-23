@@ -1,5 +1,5 @@
-import dream/http/response
-import dream/http/status
+import dream/http/response.{create_html_response}
+import dream/http/status.{ok}
 
 pub fn index(_request, _context, _services) {
   let html =
@@ -10,5 +10,5 @@ pub fn index(_request, _context, _services) {
     </html>
   "
 
-  response.html_response(status.ok, html)
+  create_html_response(ok, html)
 }

@@ -4,49 +4,24 @@
 //// the app is `import hello_dream as app`.
 
 import dream/context.{EmptyContext}
-import dream/dream
+import dream/dream.{route_request}
 import dream/http/request.{type Request, Get, Http, Http1, Post, Request}
 import dream/http/response.{Text}
 import dream/router.{EmptyServices}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/reporters/bdd
-import dream_test/runner
+import dream_test/runner.{exit_on_failure, results_reporters, run}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/option
-import snippets/guide_getting_started_app as app
+import gleam/option.{None}
+import snippets/guide_getting_started_app.{app_router}
 
 // gleam test runs this: it runs the tests and prints the report
 pub fn main() {
   runner.new([tests()])
-  |> runner.results_reporters([bdd.new()])
-  |> runner.exit_on_failure()
-  |> runner.run()
-}
-
-// A request with no body, headers or cookies
-fn request_to(method: request.Method, path: String) -> Request {
-  Request(
-    method: method,
-    protocol: Http,
-    version: Http1,
-    path: path,
-    query: "",
-    params: [],
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
-    body: request.Text(""),
-    headers: [],
-    cookies: [],
-    content_type: option.None,
-    content_length: option.None,
-  )
-}
-
-// Sends the request through the routes of the app, as the server does
-fn send(request: Request) -> response.Response {
-  dream.route_request(app.app_router(), request, EmptyContext, EmptyServices)
+  |> results_reporters([bdd.new()])
+  |> exit_on_failure()
+  |> run()
 }
 
 pub fn tests() -> TestSuite {
@@ -104,4 +79,29 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("POST / should answer 405")
     }),
   ])
+}
+
+// A request with no body, headers or cookies
+fn request_to(method: request.Method, path: String) -> Request {
+  Request(
+    method: method,
+    protocol: Http,
+    version: Http1,
+    path: path,
+    query: "",
+    params: [],
+    host: None,
+    port: None,
+    remote_address: None,
+    body: request.Text(""),
+    headers: [],
+    cookies: [],
+    content_type: None,
+    content_length: None,
+  )
+}
+
+// Sends the request through the routes of the app, as the server does
+fn send(request: Request) -> response.Response {
+  route_request(app_router(), request, EmptyContext, EmptyServices)
 }

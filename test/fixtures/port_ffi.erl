@@ -48,10 +48,7 @@ claim(Port) ->
 registry() ->
     case whereis(?REGISTRY) of
         undefined ->
-            Pid = spawn(fun() ->
-                group_leader(whereis(init), self()),
-                registry_loop(#{})
-            end),
+            Pid = spawn(fun start_registry/0),
             try register(?REGISTRY, Pid) of
                 true -> Pid
             catch
@@ -80,3 +77,7 @@ call_trapping_exits(Fun) ->
     after
         process_flag(trap_exit, Old)
     end.
+
+start_registry() ->
+    group_leader(whereis(init), self()),
+                registry_loop(#{}).

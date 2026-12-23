@@ -19,58 +19,65 @@
 //// ### Return errors from any layer <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_error_module.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
+//// //// Example for the module doc of `dream/http/error`.
+////
 //// import dream/http/error.{type Error, BadRequest, NotFound}
-//// import gleam/list
-//// import gleam/result
+//// import gleam/list.{find, length}
+//// import gleam/result.{replace_error}
 ////
 //// pub type User {
 ////   User(id: Int, name: String)
 //// }
 ////
 //// pub fn get_user(users: List(User), id: Int) -> Result(User, Error) {
-////   list.find(users, fn(user) { user.id == id })
-////   |> result.replace_error(NotFound("User not found"))
+////   find(users, fn(user) { user.id == id })
+////   |> replace_error(NotFound("User not found"))
 //// }
 ////
 //// pub fn create_user(users: List(User), name: String) -> Result(User, Error) {
 ////   case name {
 ////     "" -> Error(BadRequest("Name must not be empty"))
-////     _ -> Ok(User(id: list.length(users) + 1, name: name))
+////     _ -> Ok(User(id: length(users) + 1, name: name))
 ////   }
 //// }
 //// ```
 ////
 //// ## Converting to Responses
 ////
-//// Use `to_status_code()` and `get_error_message()` to convert errors to HTTP responses:
+//// Use `error_to_status_code()` and `get_error_message()` to convert errors to HTTP responses:
 ////
 //// ### Convert an error to a response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_error_response.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// //// Example for the module doc of `dream/http/error`: errors to responses.
 ////
-//// import dream/http/error.{type Error, get_error_message, to_status_code}
-//// import dream/http/response.{type Response, json_response}
-//// import gleam/json
+//// import dream/http/error.{type Error, error_to_status_code, get_error_message}
+//// import dream/http/response.{type Response, create_json_response}
+//// import gleam/json.{object, string, to_string}
 ////
 //// pub fn user_response(result: Result(String, Error)) -> Response {
 ////   case result {
-////     Ok(name) -> json_response(200, user_to_json(name))
+////     Ok(name) -> create_json_response(200, user_to_json(name))
 ////     Error(error) -> create_error_response(error)
 ////   }
 //// }
 ////
 //// fn user_to_json(name: String) -> String {
-////   json.object([#("name", json.string(name))])
-////   |> json.to_string
+////   object([#("name", string(name))])
+////   |> to_string
 //// }
 ////
 //// fn create_error_response(error: Error) -> Response {
-////   let error_json =
-////     json.object([#("error", json.string(get_error_message(error)))])
-////   json_response(to_status_code(error), json.to_string(error_json))
+////   let error_json = object([#("error", string(get_error_message(error)))])
+////   create_json_response(error_to_status_code(error), to_string(error_json))
 //// }
 //// ```
+
+import dream/http/header.{add_header}
+import dream/http/response.{type Response, Response, create_text_response}
+import dream_errors.{Failed, Invalid, Retry, Timeout, Unavailable}
+import gleam/int.{to_string}
+import gleam/option.{Some}
 
 /// Unified error type for Dream applications
 ///
@@ -97,6 +104,8 @@ pub type Error {
   /// ### Return BadRequest <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_error_bad_request.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
   ///
   /// ```gleam
+  /// //// Example for the doc of `error.BadRequest`.
+  ///
   /// import dream/http/error.{type Error, BadRequest}
   ///
   /// pub fn check_signup(email: String, id: Int) -> Result(Nil, Error) {
@@ -119,14 +128,16 @@ pub type Error {
   /// ### Return Unauthorized <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_error_unauthorized.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
   ///
   /// ```gleam
+  /// //// Example for the doc of `error.Unauthorized`.
+  ///
   /// import dream/http/error.{type Error, Unauthorized}
-  /// import gleam/list
+  /// import gleam/list.{contains}
   ///
   /// pub fn authenticate(
   ///   token: String,
   ///   valid_tokens: List(String),
   /// ) -> Result(String, Error) {
-  ///   case token, list.contains(valid_tokens, token) {
+  ///   case token, contains(valid_tokens, token) {
   ///     "", _ -> Error(Unauthorized("Authentication token required"))
   ///     _, False -> Error(Unauthorized("Invalid or expired token"))
   ///     _, True -> Ok(token)
@@ -145,6 +156,8 @@ pub type Error {
   /// ### Return Forbidden <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_error_forbidden.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
   ///
   /// ```gleam
+  /// //// Example for the doc of `error.Forbidden`.
+  ///
   /// import dream/http/error.{type Error, Forbidden}
   ///
   /// pub fn require_admin(is_admin: Bool) -> Result(Nil, Error) {
@@ -173,26 +186,28 @@ pub type Error {
   /// ### Return NotFound <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_error_not_found.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
   ///
   /// ```gleam
+  /// //// Example for the doc of `error.NotFound`.
+  ///
   /// import dream/http/error.{type Error, NotFound}
-  /// import gleam/int
-  /// import gleam/list
-  /// import gleam/result
+  /// import gleam/int.{to_string}
+  /// import gleam/list.{key_find}
+  /// import gleam/result.{replace_error}
   ///
   /// pub fn find_user(
   ///   users: List(#(Int, String)),
   ///   id: Int,
   /// ) -> Result(String, Error) {
-  ///   list.key_find(users, id)
-  ///   |> result.replace_error(NotFound("User not found"))
+  ///   key_find(users, id)
+  ///   |> replace_error(NotFound("User not found"))
   /// }
   ///
   /// pub fn find_post(
   ///   posts: List(#(Int, String)),
   ///   id: Int,
   /// ) -> Result(String, Error) {
-  ///   list.key_find(posts, id)
-  ///   |> result.replace_error(NotFound(
-  ///     "Post with ID " <> int.to_string(id) <> " does not exist",
+  ///   key_find(posts, id)
+  ///   |> replace_error(NotFound(
+  ///     "Post with ID " <> to_string(id) <> " does not exist",
   ///   ))
   /// }
   /// ```
@@ -209,14 +224,16 @@ pub type Error {
   /// ### Return Conflict <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_error_conflict.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
   ///
   /// ```gleam
+  /// //// Example for the doc of `error.Conflict`.
+  ///
   /// import dream/http/error.{type Error, Conflict}
-  /// import gleam/list
+  /// import gleam/list.{contains}
   ///
   /// pub fn check_email(
   ///   email: String,
   ///   registered: List(String),
   /// ) -> Result(String, Error) {
-  ///   case list.contains(registered, email) {
+  ///   case contains(registered, email) {
   ///     True -> Error(Conflict("Email already registered"))
   ///     False -> Ok(email)
   ///   }
@@ -241,6 +258,8 @@ pub type Error {
   /// ### Return UnprocessableContent <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_error_unprocessable_content.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
   ///
   /// ```gleam
+  /// //// Example for the doc of `error.UnprocessableContent`.
+  ///
   /// import dream/http/error.{type Error, UnprocessableContent}
   ///
   /// pub fn check_dates(start_date: Int, end_date: Int) -> Result(Nil, Error) {
@@ -262,21 +281,21 @@ pub type Error {
   /// ### Return InternalServerError <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_error_internal_server_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
   ///
   /// ```gleam
+  /// //// Example for the doc of `error.InternalServerError`.
+  ///
   /// import dream/http/error.{type Error, InternalServerError}
-  /// import gleam/result
+  /// import gleam/result.{replace_error}
   ///
   /// pub fn load_users(
   ///   query_result: Result(List(String), Nil),
   /// ) -> Result(List(String), Error) {
   ///   query_result
-  ///   |> result.replace_error(InternalServerError("Database connection failed"))
+  ///   |> replace_error(InternalServerError("Database connection failed"))
   /// }
   ///
   /// pub fn charge(payment_result: Result(Int, Nil)) -> Result(Int, Error) {
   ///   payment_result
-  ///   |> result.replace_error(InternalServerError(
-  ///     "External payment API unavailable",
-  ///   ))
+  ///   |> replace_error(InternalServerError("External payment API unavailable"))
   /// }
   /// ```
   InternalServerError(String)
@@ -292,20 +311,21 @@ pub type Error {
 /// ### Get the status code <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_to_status_code.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/error.{NotFound}
-/// import dream/http/response.{type Response}
-/// import gleam/json
+/// //// Example for the doc of `error.to_status_code`.
+///
+/// import dream/http/error.{NotFound, error_to_status_code, get_error_message}
+/// import dream/http/response.{type Response, create_json_response}
+/// import gleam/json.{object, string, to_string}
 ///
 /// pub fn not_found_response() -> Response {
 ///   let not_found = NotFound("User not found")
 ///   // Returns 404
-///   let status = error.to_status_code(not_found)
-///   let error_json =
-///     json.object([#("error", json.string(error.get_error_message(not_found)))])
-///   response.json_response(status, json.to_string(error_json))
+///   let status = error_to_status_code(not_found)
+///   let error_json = object([#("error", string(get_error_message(not_found)))])
+///   create_json_response(status, to_string(error_json))
 /// }
 /// ```
-pub fn to_status_code(error: Error) -> Int {
+pub fn error_to_status_code(error: Error) -> Int {
   case error {
     BadRequest(_) -> 400
     Unauthorized(_) -> 401
@@ -327,18 +347,20 @@ pub fn to_status_code(error: Error) -> Int {
 /// ### Get the message <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_error_message.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/error.{BadRequest}
-/// import gleam/json
+/// //// Example for the doc of `error.get_error_message`.
 ///
-/// pub fn bad_request_json() -> json.Json {
+/// import dream/http/error.{BadRequest, error_to_status_code, get_error_message}
+/// import gleam/json.{type Json, int, object, string}
+///
+/// pub fn bad_request_json() -> Json {
 ///   let bad_request = BadRequest("Invalid email format")
 ///   // Returns "Invalid email format"
-///   let error_message = error.get_error_message(bad_request)
+///   let error_message = get_error_message(bad_request)
 ///
 ///   // Build JSON error response
-///   json.object([
-///     #("error", json.string(error_message)),
-///     #("status", json.int(error.to_status_code(bad_request))),
+///   object([
+///     #("error", string(error_message)),
+///     #("status", int(error_to_status_code(bad_request))),
 ///   ])
 /// }
 /// ```
@@ -351,5 +373,47 @@ pub fn get_error_message(error: Error) -> String {
     Conflict(message) -> message
     UnprocessableContent(message) -> message
     InternalServerError(message) -> message
+  }
+}
+
+/// Maps a shared failure to a public HTTP response. Log its original
+/// message and cause separately when needed. Neither is sent to the client.
+/// A retry is safe only when the operation did nothing. A known, nonnegative
+/// delay is sent as seconds in `Retry-After`, including zero.
+///
+/// ### Answer a shared error <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/shared_failure.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream/http/error.{shared_error_to_response}
+/// import dream/http/response.{type Response}
+/// import dream_errors.{type Error}
+///
+/// pub fn handle_failure(failure: Error(cause)) -> Response {
+///   shared_error_to_response(failure)
+/// }
+/// ```
+pub fn shared_error_to_response(
+  failure: dream_errors.Error(cause),
+) -> Response {
+  case failure {
+    dream_errors.NotFound(..) -> create_text_response(404, "Not found")
+    dream_errors.Conflict(..) -> create_text_response(409, "Conflict")
+    Invalid(..) -> create_text_response(422, "Invalid input")
+    Unavailable(..) -> create_text_response(503, "Service unavailable")
+    Timeout(..) -> create_text_response(504, "Gateway timeout")
+    Failed(..) -> create_text_response(500, "Internal server error")
+    Retry(after_seconds: delay, ..) -> create_retry_response(delay)
+  }
+}
+
+fn create_retry_response(delay) {
+  let response = create_text_response(503, "Service unavailable")
+  case delay {
+    Some(seconds) if seconds >= 0 ->
+      Response(
+        ..response,
+        headers: add_header(response.headers, "Retry-After", to_string(seconds)),
+      )
+    _ -> response
   }
 }

@@ -3,72 +3,79 @@
 //// test/snippets/doc_http_data_*.gleam.
 
 import dream/http/cookie.{Cookie, Lax, Strict}
-import dream/http/error
+import dream/http/error.{
+  BadRequest, Conflict, Forbidden, InternalServerError, NotFound, Unauthorized,
+  UnprocessableContent,
+}
 import dream/http/request.{type Request, Get, Post, Request}
-import dream/http/transaction
-import dream/http/validation
+import dream/http/transaction.{Delete, Header, Http, Http1, Response, Text}
+import dream/http/validation.{validate_json}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
-import fixtures/request as test_request
-import gleam/dynamic/decode
-import gleam/json
+import fixtures/request.{
+  create_request, create_request_with_body, create_request_with_params,
+} as _
+import gleam/dynamic/decode.{string, subfield, success}
+import gleam/json.{to_string}
 import gleam/option.{None, Some}
 import matchers/extract_body_text.{extract_body_text}
-import snippets/doc_http_data_cookie_module
-import snippets/doc_http_data_cookie_name
+import snippets/doc_http_data_cookie_module.{new_cookies, session_status}
+import snippets/doc_http_data_cookie_name.{session_cookie_name}
 import snippets/doc_http_data_cookie_same_site
-import snippets/doc_http_data_cookie_type
-import snippets/doc_http_data_cookie_value
-import snippets/doc_http_data_error_bad_request
-import snippets/doc_http_data_error_conflict
-import snippets/doc_http_data_error_forbidden
-import snippets/doc_http_data_error_internal_server_error
-import snippets/doc_http_data_error_message
-import snippets/doc_http_data_error_module
-import snippets/doc_http_data_error_not_found
-import snippets/doc_http_data_error_response
-import snippets/doc_http_data_error_unauthorized
-import snippets/doc_http_data_error_unprocessable_content
-import snippets/doc_http_data_field_optional
-import snippets/doc_http_data_get_cookie
+import snippets/doc_http_data_cookie_type.{builder_cookie, manual_cookie}
+import snippets/doc_http_data_cookie_value.{session_cookie_value}
+import snippets/doc_http_data_error_bad_request.{check_signup}
+import snippets/doc_http_data_error_conflict.{check_email, check_version}
+import snippets/doc_http_data_error_forbidden.{check_post_owner, require_admin}
+import snippets/doc_http_data_error_internal_server_error.{charge, load_users}
+import snippets/doc_http_data_error_message.{bad_request_json}
+import snippets/doc_http_data_error_module.{User, create_user, get_user}
+import snippets/doc_http_data_error_not_found.{find_post, find_user}
+import snippets/doc_http_data_error_response.{user_response}
+import snippets/doc_http_data_error_unauthorized.{authenticate}
+import snippets/doc_http_data_error_unprocessable_content.{check_dates}
+import snippets/doc_http_data_field_optional.{task_description}
+import snippets/doc_http_data_get_cookie.{example_cookies, session_value}
 import snippets/doc_http_data_get_cookie_value
-import snippets/doc_http_data_remove_cookie
-import snippets/doc_http_data_require_field_int
-import snippets/doc_http_data_require_form
-import snippets/doc_http_data_require_int
-import snippets/doc_http_data_require_json
-import snippets/doc_http_data_require_string
-import snippets/doc_http_data_secure_cookie
-import snippets/doc_http_data_set_cookie
-import snippets/doc_http_data_simple_cookie
-import snippets/doc_http_data_to_status_code
-import snippets/doc_http_data_transaction_add_header
-import snippets/doc_http_data_transaction_cookie_name
-import snippets/doc_http_data_transaction_cookie_value
-import snippets/doc_http_data_transaction_format
-import snippets/doc_http_data_transaction_get_cookie
-import snippets/doc_http_data_transaction_get_cookie_value
-import snippets/doc_http_data_transaction_get_header
-import snippets/doc_http_data_transaction_get_query_param
-import snippets/doc_http_data_transaction_has_content_type
-import snippets/doc_http_data_transaction_header_name
-import snippets/doc_http_data_transaction_header_value
-import snippets/doc_http_data_transaction_is_method
-import snippets/doc_http_data_transaction_method_to_string
-import snippets/doc_http_data_transaction_params
-import snippets/doc_http_data_transaction_parse_method
-import snippets/doc_http_data_transaction_path
+import snippets/doc_http_data_remove_cookie.{expired_session}
+import snippets/doc_http_data_require_field_int.{task_priority}
+import snippets/doc_http_data_require_form.{task_title}
+import snippets/doc_http_data_require_int.{user_path}
+import snippets/doc_http_data_require_json.{NewTask, read_task}
+import snippets/doc_http_data_require_string.{greeting}
+import snippets/doc_http_data_secure_cookie.{login_cookies}
+import snippets/doc_http_data_set_cookie.{updated_cookies}
+import snippets/doc_http_data_simple_cookie.{preference_cookies}
+import snippets/doc_http_data_to_status_code.{not_found_response}
+import snippets/doc_http_data_transaction_add_header.{set_cookie_headers}
+import snippets/doc_http_data_transaction_cookie_name.{theme_cookie_name}
+import snippets/doc_http_data_transaction_cookie_value.{theme_cookie_value}
+import snippets/doc_http_data_transaction_format.{describe_id}
+import snippets/doc_http_data_transaction_get_cookie.{session}
+import snippets/doc_http_data_transaction_get_cookie_value.{theme}
+import snippets/doc_http_data_transaction_get_header.{content_type}
+import snippets/doc_http_data_transaction_get_query_param.{search_term}
+import snippets/doc_http_data_transaction_has_content_type.{is_json}
+import snippets/doc_http_data_transaction_header_name.{content_type_name}
+import snippets/doc_http_data_transaction_header_value.{content_type_value}
+import snippets/doc_http_data_transaction_is_method.{is_post}
+import snippets/doc_http_data_transaction_method_to_string.{post_name}
+import snippets/doc_http_data_transaction_params.{
+  read_id, read_id_with_format, show, show_by_id, show_by_name,
+}
+import snippets/doc_http_data_transaction_parse_method.{delete_method}
+import snippets/doc_http_data_transaction_path.{show_user}
 import snippets/doc_http_data_transaction_remove_cookie
-import snippets/doc_http_data_transaction_remove_header
+import snippets/doc_http_data_transaction_remove_header.{public_headers}
 import snippets/doc_http_data_transaction_secure_cookie
-import snippets/doc_http_data_transaction_set_cookie
-import snippets/doc_http_data_transaction_set_header
-import snippets/doc_http_data_transaction_set_params
+import snippets/doc_http_data_transaction_set_cookie.{dark_theme}
+import snippets/doc_http_data_transaction_set_header.{cache_headers}
+import snippets/doc_http_data_transaction_set_params.{with_user_id}
 import snippets/doc_http_data_transaction_simple_cookie
-import snippets/doc_http_data_validate_json
-import snippets/doc_http_data_validation_error
-import snippets/doc_http_data_validation_module
+import snippets/doc_http_data_validate_json.{create_post}
+import snippets/doc_http_data_validation_error.{email_error}
+import snippets/doc_http_data_validation_module.{create}
 
 pub fn tests() -> TestSuite {
   describe("doc comment snippets for dream/http data modules", [
@@ -81,22 +88,22 @@ pub fn tests() -> TestSuite {
 }
 
 fn params_request(params: List(#(String, String))) -> Request {
-  test_request.create_request_with_params(Get, "/", params)
+  create_request_with_params(Get, "/", params)
 }
 
 fn form_request(body: String) -> Request {
-  test_request.create_request_with_body(Post, "/tasks", body)
+  create_request_with_body(Post, "/tasks", body)
 }
 
 fn json_request(body: String) -> Request {
-  test_request.create_request_with_body(Post, "/", body)
+  create_request_with_body(Post, "/", body)
 }
 
 fn transaction_request(params: List(#(String, String))) -> transaction.Request {
   transaction.Request(
     method: transaction.Get,
-    protocol: transaction.Http,
-    version: transaction.Http1,
+    protocol: Http,
+    version: Http1,
     path: "/users",
     query: "",
     params: params,
@@ -115,26 +122,26 @@ fn cookie_tests() -> UnitNode {
   group("dream/http/cookie", [
     it("module example builds a simple and a secure cookie", fn() {
       // Act
-      let cookies = doc_http_data_cookie_module.new_cookies()
+      let cookies = new_cookies()
 
       // Assert
       cookies
       |> should()
       |> be_equal([
-        cookie.simple_cookie("theme", "dark"),
-        cookie.secure_cookie("session_id", "abc123"),
+        cookie.create_cookie("theme", "dark"),
+        cookie.create_secure_cookie("session_id", "abc123"),
       ])
       |> or_fail_with("new_cookies should hold theme and session_id")
     }),
     it("module example reads the session cookie from the request", fn() {
       // Arrange
       let request =
-        Request(..test_request.create_request(Get, "/"), cookies: [
-          cookie.secure_cookie("session_id", "abc123"),
+        Request(..create_request(Get, "/"), cookies: [
+          cookie.create_secure_cookie("session_id", "abc123"),
         ])
 
       // Act
-      let status = doc_http_data_cookie_module.session_status(request)
+      let status = session_status(request)
 
       // Assert
       status
@@ -144,10 +151,10 @@ fn cookie_tests() -> UnitNode {
     }),
     it("module example reports a missing session cookie", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
 
       // Act
-      let status = doc_http_data_cookie_module.session_status(request)
+      let status = session_status(request)
 
       // Assert
       status
@@ -164,7 +171,7 @@ fn cookie_tests() -> UnitNode {
       |> should()
       |> be_equal(
         Cookie(
-          ..cookie.secure_cookie("session", "abc123"),
+          ..cookie.create_secure_cookie("session", "abc123"),
           same_site: Some(Lax),
         ),
       )
@@ -172,24 +179,24 @@ fn cookie_tests() -> UnitNode {
     }),
     it("Cookie example builder makes a secure cookie", fn() {
       // Act
-      let auth_cookie = doc_http_data_cookie_type.builder_cookie()
+      let auth_cookie = builder_cookie()
 
       // Assert
       auth_cookie
       |> should()
-      |> be_equal(cookie.secure_cookie("auth_token", "xyz789"))
+      |> be_equal(cookie.create_secure_cookie("auth_token", "xyz789"))
       |> or_fail_with("builder_cookie should be a secure cookie")
     }),
     it("Cookie example constructor sets a one hour max age", fn() {
       // Act
-      let auth_cookie = doc_http_data_cookie_type.manual_cookie()
+      let auth_cookie = manual_cookie()
 
       // Assert
       auth_cookie
       |> should()
       |> be_equal(
         Cookie(
-          ..cookie.secure_cookie("auth_token", "xyz789"),
+          ..cookie.create_secure_cookie("auth_token", "xyz789"),
           max_age: Some(3600),
           path: Some("/"),
         ),
@@ -200,7 +207,7 @@ fn cookie_tests() -> UnitNode {
     }),
     it("get_cookie_name example returns the name", fn() {
       // Act
-      let name = doc_http_data_cookie_name.session_cookie_name()
+      let name = session_cookie_name()
 
       // Assert
       name
@@ -210,7 +217,7 @@ fn cookie_tests() -> UnitNode {
     }),
     it("get_cookie_value example returns the value", fn() {
       // Act
-      let value = doc_http_data_cookie_value.session_cookie_value()
+      let value = session_cookie_value()
 
       // Assert
       value
@@ -218,9 +225,9 @@ fn cookie_tests() -> UnitNode {
       |> be_equal("abc123")
       |> or_fail_with("get_cookie_value should return abc123")
     }),
-    it("simple_cookie example builds preference cookies", fn() {
+    it("create_cookie example builds preference cookies", fn() {
       // Act
-      let cookies = doc_http_data_simple_cookie.preference_cookies()
+      let cookies = preference_cookies()
 
       // Assert
       cookies
@@ -231,10 +238,9 @@ fn cookie_tests() -> UnitNode {
       ])
       |> or_fail_with("preference_cookies should be two plain cookies")
     }),
-    it("secure_cookie example builds secure cookies", fn() {
+    it("create_secure_cookie example builds secure cookies", fn() {
       // Act
-      let cookies =
-        doc_http_data_secure_cookie.login_cookies("s-1", "jwt-1", "csrf-1")
+      let cookies = login_cookies("s-1", "jwt-1", "csrf-1")
 
       // Assert
       cookies
@@ -278,10 +284,10 @@ fn cookie_tests() -> UnitNode {
     }),
     it("get_cookie example finds the session value", fn() {
       // Arrange
-      let cookies = doc_http_data_get_cookie.example_cookies()
+      let cookies = example_cookies()
 
       // Act
-      let value = doc_http_data_get_cookie.session_value(cookies)
+      let value = session_value(cookies)
 
       // Assert
       value
@@ -294,7 +300,7 @@ fn cookie_tests() -> UnitNode {
       let cookies = []
 
       // Act
-      let value = doc_http_data_get_cookie.session_value(cookies)
+      let value = session_value(cookies)
 
       // Assert
       value
@@ -304,7 +310,7 @@ fn cookie_tests() -> UnitNode {
     }),
     it("get_cookie example ignores case", fn() {
       // Arrange
-      let cookies = doc_http_data_get_cookie.example_cookies()
+      let cookies = example_cookies()
 
       // Act
       let found = doc_http_data_get_cookie.theme_cookie(cookies)
@@ -312,7 +318,7 @@ fn cookie_tests() -> UnitNode {
       // Assert
       found
       |> should()
-      |> be_equal(Some(cookie.simple_cookie("theme", "dark")))
+      |> be_equal(Some(cookie.create_cookie("theme", "dark")))
       |> or_fail_with("THEME should find the theme cookie")
     }),
     it("get_cookie_value_by_name example finds theme and not missing", fn() {
@@ -327,14 +333,14 @@ fn cookie_tests() -> UnitNode {
     }),
     it("set_cookie example replaces and adds", fn() {
       // Act
-      let cookies = doc_http_data_set_cookie.updated_cookies()
+      let cookies = updated_cookies()
 
       // Assert
       cookies
       |> should()
       |> be_equal([
-        cookie.secure_cookie("session_id", "abc123"),
-        cookie.simple_cookie("theme", "dark"),
+        cookie.create_secure_cookie("session_id", "abc123"),
+        cookie.create_cookie("theme", "dark"),
       ])
       |> or_fail_with("updated_cookies should be session_id then theme")
     }),
@@ -345,18 +351,21 @@ fn cookie_tests() -> UnitNode {
       // Assert
       cookies
       |> should()
-      |> be_equal([cookie.secure_cookie("session_id", "abc123")])
+      |> be_equal([cookie.create_secure_cookie("session_id", "abc123")])
       |> or_fail_with("without_theme should keep session_id only")
     }),
     it("remove_cookie example expires the session cookie", fn() {
       // Act
-      let expired = doc_http_data_remove_cookie.expired_session()
+      let expired = expired_session()
 
       // Assert
       expired
       |> should()
       |> be_equal(
-        Cookie(..cookie.secure_cookie("session_id", ""), max_age: Some(0)),
+        Cookie(
+          ..cookie.create_secure_cookie("session_id", ""),
+          max_age: Some(0),
+        ),
       )
       |> or_fail_with("expired_session should have max_age 0")
     }),
@@ -367,15 +376,15 @@ fn error_tests() -> UnitNode {
   group("dream/http/error", [
     it("module example finds a user", fn() {
       // Arrange
-      let users = [doc_http_data_error_module.User(1, "Alice")]
+      let users = [User(1, "Alice")]
 
       // Act
-      let result = doc_http_data_error_module.get_user(users, 1)
+      let result = get_user(users, 1)
 
       // Assert
       result
       |> should()
-      |> be_equal(Ok(doc_http_data_error_module.User(1, "Alice")))
+      |> be_equal(Ok(User(1, "Alice")))
       |> or_fail_with("get_user should find Alice")
     }),
     it("module example returns NotFound", fn() {
@@ -383,12 +392,12 @@ fn error_tests() -> UnitNode {
       let users = []
 
       // Act
-      let result = doc_http_data_error_module.get_user(users, 1)
+      let result = get_user(users, 1)
 
       // Assert
       result
       |> should()
-      |> be_equal(Error(error.NotFound("User not found")))
+      |> be_equal(Error(NotFound("User not found")))
       |> or_fail_with("get_user should return NotFound")
     }),
     it("module example rejects an empty name", fn() {
@@ -396,25 +405,25 @@ fn error_tests() -> UnitNode {
       let users = []
 
       // Act
-      let result = doc_http_data_error_module.create_user(users, "")
+      let result = create_user(users, "")
 
       // Assert
       result
       |> should()
-      |> be_equal(Error(error.BadRequest("Name must not be empty")))
+      |> be_equal(Error(BadRequest("Name must not be empty")))
       |> or_fail_with("create_user should reject an empty name")
     }),
     it("module example creates a user", fn() {
       // Arrange
-      let users = [doc_http_data_error_module.User(1, "Alice")]
+      let users = [User(1, "Alice")]
 
       // Act
-      let result = doc_http_data_error_module.create_user(users, "Bob")
+      let result = create_user(users, "Bob")
 
       // Assert
       result
       |> should()
-      |> be_equal(Ok(doc_http_data_error_module.User(2, "Bob")))
+      |> be_equal(Ok(User(2, "Bob")))
       |> or_fail_with("create_user should create Bob with id 2")
     }),
     it("response example sends the user", fn() {
@@ -422,7 +431,7 @@ fn error_tests() -> UnitNode {
       let result = Ok("Alice")
 
       // Act
-      let response = doc_http_data_error_response.user_response(result)
+      let response = user_response(result)
 
       // Assert
       response
@@ -433,10 +442,10 @@ fn error_tests() -> UnitNode {
     }),
     it("response example maps the error status", fn() {
       // Arrange
-      let result = Error(error.NotFound("User not found"))
+      let result = Error(NotFound("User not found"))
 
       // Act
-      let response = doc_http_data_error_response.user_response(result)
+      let response = user_response(result)
 
       // Assert
       response.status
@@ -446,10 +455,10 @@ fn error_tests() -> UnitNode {
     }),
     it("response example sends the error message", fn() {
       // Arrange
-      let result = Error(error.NotFound("User not found"))
+      let result = Error(NotFound("User not found"))
 
       // Act
-      let response = doc_http_data_error_response.user_response(result)
+      let response = user_response(result)
 
       // Assert
       response
@@ -460,148 +469,144 @@ fn error_tests() -> UnitNode {
     }),
     it("BadRequest example requires an email", fn() {
       // Act
-      let result = doc_http_data_error_bad_request.check_signup("", 1)
+      let result = check_signup("", 1)
 
       // Assert
       result
       |> should()
-      |> be_equal(Error(error.BadRequest("Field 'email' is required")))
+      |> be_equal(Error(BadRequest("Field 'email' is required")))
       |> or_fail_with("check_signup should require an email")
     }),
     it("BadRequest example requires a positive id", fn() {
       // Act
-      let result =
-        doc_http_data_error_bad_request.check_signup("a@example.com", 0)
+      let result = check_signup("a@example.com", 0)
 
       // Assert
       result
       |> should()
-      |> be_equal(Error(error.BadRequest("ID must be a positive integer")))
+      |> be_equal(Error(BadRequest("ID must be a positive integer")))
       |> or_fail_with("check_signup should require a positive id")
     }),
     it("Unauthorized example requires a token", fn() {
       // Act
-      let result = doc_http_data_error_unauthorized.authenticate("", ["t-1"])
+      let result = authenticate("", ["t-1"])
 
       // Assert
       result
       |> should()
-      |> be_equal(Error(error.Unauthorized("Authentication token required")))
+      |> be_equal(Error(Unauthorized("Authentication token required")))
       |> or_fail_with("authenticate should require a token")
     }),
     it("Unauthorized example rejects an unknown token", fn() {
       // Act
-      let result = doc_http_data_error_unauthorized.authenticate("t-2", ["t-1"])
+      let result = authenticate("t-2", ["t-1"])
 
       // Assert
       result
       |> should()
-      |> be_equal(Error(error.Unauthorized("Invalid or expired token")))
+      |> be_equal(Error(Unauthorized("Invalid or expired token")))
       |> or_fail_with("authenticate should reject t-2")
     }),
     it("Forbidden example requires an admin", fn() {
       // Act
-      let result = doc_http_data_error_forbidden.require_admin(False)
+      let result = require_admin(False)
 
       // Assert
       result
       |> should()
-      |> be_equal(Error(error.Forbidden("Admin access required")))
+      |> be_equal(Error(Forbidden("Admin access required")))
       |> or_fail_with("require_admin should refuse a non-admin")
     }),
     it("Forbidden example protects another user's post", fn() {
       // Act
-      let result = doc_http_data_error_forbidden.check_post_owner(1, 2)
+      let result = check_post_owner(1, 2)
 
       // Assert
       result
       |> should()
-      |> be_equal(Error(error.Forbidden("Cannot delete another user's post")))
+      |> be_equal(Error(Forbidden("Cannot delete another user's post")))
       |> or_fail_with("check_post_owner should refuse user 1")
     }),
     it("NotFound example reports a missing user", fn() {
       // Act
-      let result = doc_http_data_error_not_found.find_user([], 7)
+      let result = find_user([], 7)
 
       // Assert
       result
       |> should()
-      |> be_equal(Error(error.NotFound("User not found")))
+      |> be_equal(Error(NotFound("User not found")))
       |> or_fail_with("find_user should return NotFound")
     }),
     it("NotFound example names the missing post", fn() {
       // Act
-      let result = doc_http_data_error_not_found.find_post([], 123)
+      let result = find_post([], 123)
 
       // Assert
       result
       |> should()
-      |> be_equal(Error(error.NotFound("Post with ID 123 does not exist")))
+      |> be_equal(Error(NotFound("Post with ID 123 does not exist")))
       |> or_fail_with("find_post should name post 123")
     }),
     it("Conflict example rejects a taken email", fn() {
       // Act
       let result =
-        doc_http_data_error_conflict.check_email("a@example.com", [
+        check_email("a@example.com", [
           "a@example.com",
         ])
 
       // Assert
       result
       |> should()
-      |> be_equal(Error(error.Conflict("Email already registered")))
+      |> be_equal(Error(Conflict("Email already registered")))
       |> or_fail_with("check_email should reject a taken email")
     }),
     it("Conflict example rejects a stale version", fn() {
       // Act
-      let result = doc_http_data_error_conflict.check_version(3, 4)
+      let result = check_version(3, 4)
 
       // Assert
       result
       |> should()
-      |> be_equal(Error(error.Conflict("The post changed after you loaded it")))
+      |> be_equal(Error(Conflict("The post changed after you loaded it")))
       |> or_fail_with("check_version should reject version 3 against 4")
     }),
     it("UnprocessableContent example rejects reversed dates", fn() {
       // Act
-      let result = doc_http_data_error_unprocessable_content.check_dates(5, 1)
+      let result = check_dates(5, 1)
 
       // Assert
       result
       |> should()
       |> be_equal(
-        Error(error.UnprocessableContent("Start date must be before end date")),
+        Error(UnprocessableContent("Start date must be before end date")),
       )
       |> or_fail_with("check_dates should reject 5 to 1")
     }),
     it("InternalServerError example wraps a database failure", fn() {
       // Act
-      let result =
-        doc_http_data_error_internal_server_error.load_users(Error(Nil))
+      let result = load_users(Error(Nil))
 
       // Assert
       result
       |> should()
-      |> be_equal(
-        Error(error.InternalServerError("Database connection failed")),
-      )
+      |> be_equal(Error(InternalServerError("Database connection failed")))
       |> or_fail_with("load_users should return InternalServerError")
     }),
     it("InternalServerError example wraps a payment failure", fn() {
       // Act
-      let result = doc_http_data_error_internal_server_error.charge(Error(Nil))
+      let result = charge(Error(Nil))
 
       // Assert
       result
       |> should()
       |> be_equal(
-        Error(error.InternalServerError("External payment API unavailable")),
+        Error(InternalServerError("External payment API unavailable")),
       )
       |> or_fail_with("charge should return InternalServerError")
     }),
-    it("to_status_code example returns 404", fn() {
+    it("error_to_status_code example returns 404", fn() {
       // Act
-      let response = doc_http_data_to_status_code.not_found_response()
+      let response = not_found_response()
 
       // Assert
       response.status
@@ -609,9 +614,9 @@ fn error_tests() -> UnitNode {
       |> be_equal(404)
       |> or_fail_with("not_found_response should return 404")
     }),
-    it("to_status_code example sends the message", fn() {
+    it("error_to_status_code example sends the message", fn() {
       // Act
-      let response = doc_http_data_to_status_code.not_found_response()
+      let response = not_found_response()
 
       // Assert
       response
@@ -622,10 +627,10 @@ fn error_tests() -> UnitNode {
     }),
     it("message example builds the error JSON", fn() {
       // Act
-      let error_json = doc_http_data_error_message.bad_request_json()
+      let error_json = bad_request_json()
 
       // Assert
-      json.to_string(error_json)
+      to_string(error_json)
       |> should()
       |> be_equal("{\"error\":\"Invalid email format\",\"status\":400}")
       |> or_fail_with("bad_request_json should hold message and 400")
@@ -640,7 +645,7 @@ fn params_tests() -> UnitNode {
       let request = params_request([#("id", "42")])
 
       // Act
-      let result = doc_http_data_require_int.user_path(request)
+      let result = user_path(request)
 
       // Assert
       result
@@ -653,12 +658,12 @@ fn params_tests() -> UnitNode {
       let request = params_request([#("id", "abc")])
 
       // Act
-      let result = doc_http_data_require_int.user_path(request)
+      let result = user_path(request)
 
       // Assert
       result
       |> should()
-      |> be_equal(Error(error.BadRequest("id must be an integer")))
+      |> be_equal(Error(BadRequest("id must be an integer")))
       |> or_fail_with("user_path should reject abc")
     }),
     it("require_string example greets the user", fn() {
@@ -666,7 +671,7 @@ fn params_tests() -> UnitNode {
       let request = params_request([#("name", "john")])
 
       // Act
-      let result = doc_http_data_require_string.greeting(request)
+      let result = greeting(request)
 
       // Assert
       result
@@ -679,14 +684,12 @@ fn params_tests() -> UnitNode {
       let request = params_request([])
 
       // Act
-      let result = doc_http_data_require_string.greeting(request)
+      let result = greeting(request)
 
       // Assert
       result
       |> should()
-      |> be_equal(
-        Error(error.BadRequest("Missing required path parameter: name")),
-      )
+      |> be_equal(Error(BadRequest("Missing required path parameter: name")))
       |> or_fail_with("greeting should report a missing name")
     }),
     it("require_form example reads the title", fn() {
@@ -694,7 +697,7 @@ fn params_tests() -> UnitNode {
       let request = form_request("title=Buy+milk")
 
       // Act
-      let result = doc_http_data_require_form.task_title(request)
+      let result = task_title(request)
 
       // Assert
       result
@@ -707,12 +710,12 @@ fn params_tests() -> UnitNode {
       let request = form_request("")
 
       // Act
-      let result = doc_http_data_require_form.task_title(request)
+      let result = task_title(request)
 
       // Assert
       result
       |> should()
-      |> be_equal(Error(error.BadRequest("Request body is empty")))
+      |> be_equal(Error(BadRequest("Request body is empty")))
       |> or_fail_with("task_title should reject an empty body")
     }),
     it("require_json example reads the task", fn() {
@@ -720,14 +723,12 @@ fn params_tests() -> UnitNode {
       let request = json_request("{\"title\":\"Buy milk\",\"priority\":2}")
 
       // Act
-      let result = doc_http_data_require_json.read_task(request)
+      let result = read_task(request)
 
       // Assert
       result
       |> should()
-      |> be_equal(
-        Ok(doc_http_data_require_json.NewTask(title: "Buy milk", priority: 2)),
-      )
+      |> be_equal(Ok(NewTask(title: "Buy milk", priority: 2)))
       |> or_fail_with("read_task should decode the task")
     }),
     it("require_json example reports a field with the wrong type", fn() {
@@ -736,13 +737,13 @@ fn params_tests() -> UnitNode {
         json_request("{\"title\":\"Buy milk\",\"priority\":\"high\"}")
 
       // Act
-      let result = doc_http_data_require_json.read_task(request)
+      let result = read_task(request)
 
       // Assert
       result
       |> should()
       |> be_equal(
-        Error(error.BadRequest("Expected Int but found String at priority")),
+        Error(BadRequest("Expected Int but found String at priority")),
       )
       |> or_fail_with("read_task should report the priority field")
     }),
@@ -751,12 +752,12 @@ fn params_tests() -> UnitNode {
       let request = form_request("priority=1")
 
       // Act
-      let result = doc_http_data_require_form.task_title(request)
+      let result = task_title(request)
 
       // Assert
       result
       |> should()
-      |> be_equal(Error(error.BadRequest("Missing required field: title")))
+      |> be_equal(Error(BadRequest("Missing required field: title")))
       |> or_fail_with("task_title should report a missing title")
     }),
     it("require_field_int example reads the priority", fn() {
@@ -764,7 +765,7 @@ fn params_tests() -> UnitNode {
       let request = form_request("priority=3")
 
       // Act
-      let result = doc_http_data_require_field_int.task_priority(request)
+      let result = task_priority(request)
 
       // Assert
       result
@@ -777,14 +778,12 @@ fn params_tests() -> UnitNode {
       let request = form_request("priority=high")
 
       // Act
-      let result = doc_http_data_require_field_int.task_priority(request)
+      let result = task_priority(request)
 
       // Assert
       result
       |> should()
-      |> be_equal(
-        Error(error.BadRequest("Field 'priority' must be an integer")),
-      )
+      |> be_equal(Error(BadRequest("Field 'priority' must be an integer")))
       |> or_fail_with("task_priority should reject high")
     }),
     it("get_optional_field example reads the description", fn() {
@@ -792,7 +791,7 @@ fn params_tests() -> UnitNode {
       let form = [#("description", "Weekly")]
 
       // Act
-      let result = doc_http_data_field_optional.task_description(form)
+      let result = task_description(form)
 
       // Assert
       result
@@ -805,7 +804,7 @@ fn params_tests() -> UnitNode {
       let form = [#("description", "")]
 
       // Act
-      let result = doc_http_data_field_optional.task_description(form)
+      let result = task_description(form)
 
       // Assert
       result
@@ -823,7 +822,7 @@ fn transaction_tests() -> UnitNode {
       let request = transaction_request([#("id", "123")])
 
       // Act
-      let response = doc_http_data_transaction_path.show_user(request, Nil, Nil)
+      let response = show_user(request, Nil, Nil)
 
       // Assert
       response
@@ -837,7 +836,7 @@ fn transaction_tests() -> UnitNode {
       let request = transaction_request([#("id", "abc")])
 
       // Act
-      let response = doc_http_data_transaction_path.show_user(request, Nil, Nil)
+      let response = show_user(request, Nil, Nil)
 
       // Assert
       response.status
@@ -850,7 +849,7 @@ fn transaction_tests() -> UnitNode {
       let request = transaction_request([#("id", "123.json")])
 
       // Act
-      let description = doc_http_data_transaction_format.describe_id(request)
+      let description = describe_id(request)
 
       // Assert
       description
@@ -863,7 +862,7 @@ fn transaction_tests() -> UnitNode {
       let request = transaction_request([])
 
       // Act
-      let description = doc_http_data_transaction_format.describe_id(request)
+      let description = describe_id(request)
 
       // Assert
       description
@@ -876,7 +875,7 @@ fn transaction_tests() -> UnitNode {
       let request = transaction_request([#("id", "123")])
 
       // Act
-      let result = doc_http_data_transaction_params.read_id(request)
+      let result = read_id(request)
 
       // Assert
       result
@@ -889,7 +888,7 @@ fn transaction_tests() -> UnitNode {
       let request = transaction_request([#("id", "123.json")])
 
       // Act
-      let result = doc_http_data_transaction_params.read_id_with_format(request)
+      let result = read_id_with_format(request)
 
       // Assert
       result
@@ -902,7 +901,7 @@ fn transaction_tests() -> UnitNode {
       let request = transaction_request([#("id", "123")])
 
       // Act
-      let response = doc_http_data_transaction_params.show(request)
+      let response = show(request)
 
       // Assert
       response
@@ -916,7 +915,7 @@ fn transaction_tests() -> UnitNode {
       let request = transaction_request([#("id", "abc")])
 
       // Act
-      let response = doc_http_data_transaction_params.show_by_id(request)
+      let response = show_by_id(request)
 
       // Assert
       response
@@ -930,7 +929,7 @@ fn transaction_tests() -> UnitNode {
       let request = transaction_request([#("name", "john")])
 
       // Act
-      let response = doc_http_data_transaction_params.show_by_name(request)
+      let response = show_by_name(request)
 
       // Assert
       response
@@ -942,23 +941,23 @@ fn transaction_tests() -> UnitNode {
     it("set_header example sets both headers", fn() {
       // Arrange
       let response =
-        transaction.Response(
+        Response(
           status: 200,
-          body: transaction.Text(""),
-          headers: [transaction.Header("Cache-Control", "no-cache")],
+          body: Text(""),
+          headers: [Header("Cache-Control", "no-cache")],
           cookies: [],
           content_type: None,
         )
 
       // Act
-      let headers = doc_http_data_transaction_set_header.cache_headers(response)
+      let headers = cache_headers(response)
 
       // Assert
       headers
       |> should()
       |> be_equal([
-        transaction.Header("X-Custom-Header", "value"),
-        transaction.Header("Cache-Control", "max-age=3600"),
+        Header("X-Custom-Header", "value"),
+        Header("Cache-Control", "max-age=3600"),
       ])
       |> or_fail_with(
         "cache_headers should replace Cache-Control and add X-Custom-Header",
@@ -966,7 +965,7 @@ fn transaction_tests() -> UnitNode {
     }),
     it("transaction get_cookie_name example returns theme", fn() {
       // Act
-      let name = doc_http_data_transaction_cookie_name.theme_cookie_name()
+      let name = theme_cookie_name()
 
       // Assert
       name
@@ -976,7 +975,7 @@ fn transaction_tests() -> UnitNode {
     }),
     it("transaction get_cookie_value example returns dark", fn() {
       // Act
-      let value = doc_http_data_transaction_cookie_value.theme_cookie_value()
+      let value = theme_cookie_value()
 
       // Assert
       value
@@ -984,7 +983,7 @@ fn transaction_tests() -> UnitNode {
       |> be_equal("dark")
       |> or_fail_with("the cookie value should be dark")
     }),
-    it("transaction simple_cookie example has no security flags", fn() {
+    it("transaction create_cookie example has no security flags", fn() {
       // Act
       let cookie = doc_http_data_transaction_simple_cookie.theme_cookie()
 
@@ -1004,29 +1003,32 @@ fn transaction_tests() -> UnitNode {
       ))
       |> or_fail_with("the cookie should have no flags")
     }),
-    it("transaction secure_cookie example is secure, httpOnly and Strict", fn() {
-      // Act
-      let cookie = doc_http_data_transaction_secure_cookie.session_cookie()
+    it(
+      "transaction create_secure_cookie example is secure, httpOnly and Strict",
+      fn() {
+        // Act
+        let cookie = doc_http_data_transaction_secure_cookie.session_cookie()
 
-      // Assert
-      cookie
-      |> should()
-      |> be_equal(transaction.Cookie(
-        name: "session_id",
-        value: "abc123",
-        expires: None,
-        max_age: None,
-        domain: None,
-        path: None,
-        secure: True,
-        http_only: True,
-        same_site: Some(transaction.Strict),
-      ))
-      |> or_fail_with("the cookie should be secure")
-    }),
+        // Assert
+        cookie
+        |> should()
+        |> be_equal(transaction.Cookie(
+          name: "session_id",
+          value: "abc123",
+          expires: None,
+          max_age: None,
+          domain: None,
+          path: None,
+          secure: True,
+          http_only: True,
+          same_site: Some(transaction.Strict),
+        ))
+        |> or_fail_with("the cookie should be secure")
+      },
+    ),
     it("transaction get_header_name example returns Content-Type", fn() {
       // Act
-      let name = doc_http_data_transaction_header_name.content_type_name()
+      let name = content_type_name()
 
       // Assert
       name
@@ -1036,7 +1038,7 @@ fn transaction_tests() -> UnitNode {
     }),
     it("transaction get_header_value example returns text/html", fn() {
       // Act
-      let value = doc_http_data_transaction_header_value.content_type_value()
+      let value = content_type_value()
 
       // Assert
       value
@@ -1046,7 +1048,7 @@ fn transaction_tests() -> UnitNode {
     }),
     it("transaction get_header example ignores the case of the name", fn() {
       // Act
-      let value = doc_http_data_transaction_get_header.content_type()
+      let value = content_type()
 
       // Assert
       value
@@ -1056,30 +1058,30 @@ fn transaction_tests() -> UnitNode {
     }),
     it("transaction add_header example keeps both headers", fn() {
       // Act
-      let headers = doc_http_data_transaction_add_header.set_cookie_headers()
+      let headers = set_cookie_headers()
 
       // Assert
       headers
       |> should()
       |> be_equal([
-        transaction.Header("Set-Cookie", "b=2"),
-        transaction.Header("Set-Cookie", "a=1"),
+        Header("Set-Cookie", "b=2"),
+        Header("Set-Cookie", "a=1"),
       ])
       |> or_fail_with("both Set-Cookie headers should stay")
     }),
     it("transaction remove_header example removes Server", fn() {
       // Act
-      let headers = doc_http_data_transaction_remove_header.public_headers()
+      let headers = public_headers()
 
       // Assert
       headers
       |> should()
-      |> be_equal([transaction.Header("Content-Type", "text/plain")])
+      |> be_equal([Header("Content-Type", "text/plain")])
       |> or_fail_with("only Content-Type should stay")
     }),
     it("transaction get_cookie example finds the session cookie", fn() {
       // Act
-      let cookie = doc_http_data_transaction_get_cookie.session()
+      let cookie = session()
 
       // Assert
       cookie
@@ -1101,7 +1103,7 @@ fn transaction_tests() -> UnitNode {
     }),
     it("transaction get_cookie_value_by_name example returns dark", fn() {
       // Act
-      let value = doc_http_data_transaction_get_cookie_value.theme()
+      let value = theme()
 
       // Assert
       value
@@ -1111,7 +1113,7 @@ fn transaction_tests() -> UnitNode {
     }),
     it("transaction set_cookie example replaces the theme cookie", fn() {
       // Act
-      let cookies = doc_http_data_transaction_set_cookie.dark_theme()
+      let cookies = dark_theme()
 
       // Assert
       cookies
@@ -1155,7 +1157,7 @@ fn transaction_tests() -> UnitNode {
     }),
     it("transaction method_to_string example returns POST", fn() {
       // Act
-      let name = doc_http_data_transaction_method_to_string.post_name()
+      let name = post_name()
 
       // Assert
       name
@@ -1165,17 +1167,17 @@ fn transaction_tests() -> UnitNode {
     }),
     it("transaction parse_method example returns Delete", fn() {
       // Act
-      let method = doc_http_data_transaction_parse_method.delete_method()
+      let method = delete_method()
 
       // Assert
       method
       |> should()
-      |> be_equal(Some(transaction.Delete))
+      |> be_equal(Some(Delete))
       |> or_fail_with("delete should parse to Delete")
     }),
     it("transaction get_query_param example decodes the value", fn() {
       // Act
-      let value = doc_http_data_transaction_get_query_param.search_term()
+      let value = search_term()
 
       // Assert
       value
@@ -1192,7 +1194,7 @@ fn transaction_tests() -> UnitNode {
         )
 
       // Act
-      let matches = doc_http_data_transaction_has_content_type.is_json(request)
+      let matches = is_json(request)
 
       // Assert
       matches
@@ -1206,7 +1208,7 @@ fn transaction_tests() -> UnitNode {
         transaction.Request(..transaction_request([]), method: transaction.Post)
 
       // Act
-      let matches = doc_http_data_transaction_is_method.is_post(request)
+      let matches = is_post(request)
 
       // Assert
       matches
@@ -1219,7 +1221,7 @@ fn transaction_tests() -> UnitNode {
       let request = transaction_request([])
 
       // Act
-      let matches = doc_http_data_transaction_is_method.is_post(request)
+      let matches = is_post(request)
 
       // Assert
       matches
@@ -1232,8 +1234,7 @@ fn transaction_tests() -> UnitNode {
       let request = transaction_request([])
 
       // Act
-      let params =
-        doc_http_data_transaction_set_params.with_user_id(request).params
+      let params = with_user_id(request).params
 
       // Assert
       params
@@ -1254,7 +1255,7 @@ fn validation_tests() -> UnitNode {
         )
 
       // Act
-      let response = doc_http_data_validation_module.create(request, Nil, Nil)
+      let response = create(request, Nil, Nil)
 
       // Assert
       response.status
@@ -1270,7 +1271,7 @@ fn validation_tests() -> UnitNode {
         )
 
       // Act
-      let response = doc_http_data_validation_module.create(request, Nil, Nil)
+      let response = create(request, Nil, Nil)
 
       // Assert
       response
@@ -1282,17 +1283,17 @@ fn validation_tests() -> UnitNode {
     it("ValidationError example matches validate_json output", fn() {
       // Arrange
       let decoder = {
-        use email <- decode.subfield(["user", "email"], decode.string)
-        decode.success(email)
+        use email <- subfield(["user", "email"], string)
+        success(email)
       }
 
       // Act
-      let result = validation.validate_json("{\"user\":{\"email\":1}}", decoder)
+      let result = validate_json("{\"user\":{\"email\":1}}", decoder)
 
       // Assert
       result
       |> should()
-      |> be_equal(Error([doc_http_data_validation_error.email_error()]))
+      |> be_equal(Error([email_error()]))
       |> or_fail_with("validate_json should return email_error")
     }),
     it("validate_json example creates the post", fn() {
@@ -1301,7 +1302,7 @@ fn validation_tests() -> UnitNode {
         json_request("{\"title\":\"Hi\",\"body\":\"Text\",\"published\":true}")
 
       // Act
-      let response = doc_http_data_validate_json.create_post(request, Nil, Nil)
+      let response = create_post(request, Nil, Nil)
 
       // Assert
       response
@@ -1318,7 +1319,7 @@ fn validation_tests() -> UnitNode {
         )
 
       // Act
-      let response = doc_http_data_validate_json.create_post(request, Nil, Nil)
+      let response = create_post(request, Nil, Nil)
 
       // Assert
       response

@@ -69,10 +69,14 @@ prefer regular HTTP or SSE. See the [Streaming Guide](https://hexdocs.pm/dream/3
 
 Dream’s WebSocket support lives in the Mist server adapter module:
 
-### The WebSocket module import <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_chat.gleam#L10"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The WebSocket module import <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_chat.gleam#L11-L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream/servers/mist/websocket
+import dream/servers/mist/websocket.{
+  type Action, type Connection, type Message, BinaryMessage, CustomMessage,
+  TextMessage, create_continuation, handle_text_send, start_websocket,
+  stop_connection,
+}
 ```
 
 From your application’s point of view, you work with:
@@ -80,14 +84,14 @@ From your application’s point of view, you work with:
 - `websocket.Connection`: an opaque handle to a WebSocket connection.
 - `websocket.Message(custom)`: messages received for this connection.
 - `websocket.Action(state, custom)`: what to do after handling a message.
-- `websocket.upgrade_websocket`: called from a controller to upgrade HTTP to a WebSocket.
+- `websocket.start_websocket`: called from a controller to upgrade HTTP to a WebSocket.
 
 The high-level flow is:
 
 1. A browser makes a WebSocket upgrade request to a path in your app
    (for example, `GET /chat` with `Upgrade: websocket` headers).
 2. Your Dream **router** sends that request to a controller.
-3. The controller calls `upgrade_websocket` instead of returning a normal
+3. The controller calls `start_websocket` instead of returning a normal
    HTTP response.
 4. Dream and Mist perform the WebSocket handshake.
 5. Dream calls your handler functions:
@@ -102,17 +106,25 @@ This controller upgrades a request to a WebSocket. It sends each text message ba
 ### Echo each message with the user name <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/readme_websocket_chat.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
+//// README: WebSockets
+////
+//// A controller that upgrades to a WebSocket and echoes each text message
+//// with the user's name, as shown in the root README.
+
 import dream/http/request.{type Request, get_query_param}
-import dream/servers/mist/websocket
+import dream/servers/mist/websocket.{
+  type Action, type Connection, type Message, TextMessage, create_continuation,
+  handle_text_send, start_websocket,
+}
 import gleam/erlang/process.{type Selector}
-import gleam/option.{type Option, None}
+import gleam/option.{type Option, None, unwrap}
 
 pub type Dependencies {
   Dependencies(user_name: String)
 }
 
 pub fn chat(request, _context, _services) {
-  websocket.upgrade_websocket(
+  start_websocket(
     request,
     dependencies: make_dependencies(request),
     on_init: handle_init,
@@ -124,29 +136,29 @@ pub fn chat(request, _context, _services) {
 fn make_dependencies(request: Request) -> Dependencies {
   let user_name =
     get_query_param(request.query, "user")
-    |> option.unwrap("guest")
+    |> unwrap("guest")
   Dependencies(user_name:)
 }
 
 fn handle_init(
-  _connection: websocket.Connection,
   _deps: Dependencies,
+  _connection: Connection,
 ) -> #(Nil, Option(Selector(Nil))) {
   #(Nil, None)
 }
 
 fn handle_message(
   state: Nil,
-  message: websocket.Message(Nil),
-  connection: websocket.Connection,
+  message: Message(Nil),
   deps: Dependencies,
-) -> websocket.Action(Nil, Nil) {
+  connection: Connection,
+) -> Action(Nil, Nil) {
   case message {
-    websocket.TextMessage(text) -> {
-      let _ = websocket.send_text(connection, deps.user_name <> ": " <> text)
-      websocket.continue_connection(state)
+    TextMessage(text) -> {
+      let _ = handle_text_send(deps.user_name <> ": " <> text, connection)
+      create_continuation(state)
     }
-    _ -> websocket.continue_connection(state)
+    _ -> create_continuation(state)
   }
 }
 
@@ -167,27 +179,33 @@ example below shows the top of the chat module: the imports that all of
 the steps use, the `ChatMessage` type that users send to each other, and
 the `Dependencies` type.
 
-### Imports and the Dependencies type <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_chat.gleam#L7-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Imports and the Dependencies type <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_chat.gleam#L7-L31"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/context.{type EmptyContext}
+import dream/errors.{send_error_to_error}
 import dream/http/request.{type Request, get_query_param}
 import dream/http/response.{type Response}
-import dream/servers/mist/websocket
-import dream/services/broadcaster
-import gleam/erlang/process
-import gleam/option.{Some}
-import gleam/otp/actor
+import dream/servers/mist/websocket.{
+  type Action, type Connection, type Message, BinaryMessage, CustomMessage,
+  TextMessage, create_continuation, handle_text_send, start_websocket,
+  stop_connection,
+}
+import dream/services/broadcaster.{
+  type Broadcaster, channel_to_selector, publish, start_broadcaster, subscribe,
+}
+import dream_errors.{get_message}
+import gleam/erlang/process.{type Selector}
+import gleam/io.{println_error}
+import gleam/option.{type Option, Some, unwrap}
+import gleam/otp/actor.{type StartError}
 
 pub type ChatMessage {
   ChatMessage(sender: String, content: String)
 }
 
 pub type Dependencies {
-  Dependencies(
-    user_name: String,
-    chat_bus: broadcaster.Broadcaster(ChatMessage),
-  )
+  Dependencies(user_name: String, chat_bus: Broadcaster(ChatMessage))
 }
 ```
 
@@ -201,16 +219,21 @@ First, add a route in your router that points to a controller function:
 ### A router with a WebSocket route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_router.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
+//// WebSockets guide: the router
+////
+//// A router that sends GET /chat to the chat controller, as shown in
+//// docs/guides/websockets.md.
+
 import dream/http/request.{Get}
 import dream/router.{route, router}
-import snippets/websockets_guide_chat as chat
+import snippets/websockets_guide_chat.{handle_chat_upgrade}
 
 pub fn create_router() {
   router()
   |> route(
     method: Get,
     path: "/chat",
-    controller: chat.handle_chat_upgrade,
+    controller: handle_chat_upgrade,
     middleware: [],
   )
 }
@@ -218,7 +241,7 @@ pub fn create_router() {
 
 A WebSocket controller has the same shape as a regular controller:
 
-### A WebSocket controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_chat.gleam#L38-L57"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A WebSocket controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_chat.gleam#L56-L75"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn handle_chat_upgrade(
@@ -228,12 +251,12 @@ pub fn handle_chat_upgrade(
 ) -> Response {
   let user_name =
     get_query_param(request.query, "user")
-    |> option.unwrap("Anonymous")
+    |> unwrap("Anonymous")
 
   let dependencies =
     Dependencies(user_name: user_name, chat_bus: services.chat_bus)
 
-  websocket.upgrade_websocket(
+  start_websocket(
     request,
     dependencies: dependencies,
     on_init: handle_websocket_init,
@@ -247,7 +270,7 @@ The controller reads the user name from the `user` query parameter (for
 example, `/chat?user=ada`) and uses `Anonymous` when it is missing.
 
 Instead of returning a `Response` directly, the controller calls
-`upgrade_websocket`. Dream returns a dummy HTTP response to satisfy the
+`start_websocket`. Dream returns a dummy HTTP response to satisfy the
 controller type, but the real work happens in the WebSocket handlers.
 
 ## Step 3: on_init, run when the connection opens
@@ -259,23 +282,57 @@ lets you:
 - Optionally subscribe to a broadcaster and provide a `Selector(custom)`
   so your `on_message` handler can receive custom messages.
 
-### The on_init handler <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_chat.gleam#L59-L78"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The on_init handler <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_chat.gleam#L38-L91"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-// Per-connection state kept by Dream
 pub type ChatState {
   ChatState(user_name: String)
 }
 
+/// What one message makes the connection do. A plain function with no
+/// connection, so a test can call it.
+pub type Reply {
+  SendText(String)
+  KeepOpen
+}
+
+pub fn initialize() -> Result(Services, StartError) {
+  case start_broadcaster() {
+    Ok(chat_bus) -> Ok(Services(chat_bus: chat_bus))
+    Error(start_error) -> Error(start_error)
+  }
+}
+
+pub fn handle_chat_upgrade(
+  request: Request,
+  _context: EmptyContext,
+  services: Services,
+) -> Response {
+  let user_name =
+    get_query_param(request.query, "user")
+    |> unwrap("Anonymous")
+
+  let dependencies =
+    Dependencies(user_name: user_name, chat_bus: services.chat_bus)
+
+  start_websocket(
+    request,
+    dependencies: dependencies,
+    on_init: handle_websocket_init,
+    on_message: handle_websocket_message,
+    on_close: handle_websocket_close,
+  )
+}
+
 pub fn handle_websocket_init(
-  _connection: websocket.Connection,
   dependencies: Dependencies,
-) -> #(ChatState, option.Option(process.Selector(ChatMessage))) {
+  _connection: Connection,
+) -> #(ChatState, Option(Selector(ChatMessage))) {
   // 1. Subscribe this connection to the broadcaster
-  let channel = broadcaster.subscribe(dependencies.chat_bus)
+  let channel = subscribe(dependencies.chat_bus)
 
   // 2. Turn channel into a Selector so we can receive messages
-  let selector = broadcaster.channel_to_selector(channel)
+  let selector = channel_to_selector(channel)
 
   // 3. Initial state for this WebSocket connection
   let state = ChatState(user_name: dependencies.user_name)
@@ -293,8 +350,8 @@ messages (for example, from other users via the broadcaster).
 Every time a message arrives, Dream calls your `on_message` function.
 It must return an `Action(state, custom)` value created by one of:
 
-- `websocket.continue_connection(state)`: keep the connection open.
-- `websocket.continue_connection_with_selector(state, selector)`: keep
+- `websocket.create_continuation(state)`: keep the connection open.
+- `websocket.create_continuation_with_selector(state, selector)`: keep
   connection open and update which selector to use.
 - `websocket.stop_connection()`: close the connection.
 
@@ -312,7 +369,7 @@ gets no connection and returns a `Reply`. `handle_websocket_message` only
 carries out the reply. A test can call `reply_to`, as
 [Test your code](#test-your-code) shows.
 
-### The on_message handler <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_chat.gleam#L80-L131"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The on_message handler <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_chat.gleam#L42-L155"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// What one message makes the connection do. A plain function with no
@@ -322,54 +379,116 @@ pub type Reply {
   KeepOpen
 }
 
+pub fn initialize() -> Result(Services, StartError) {
+  case start_broadcaster() {
+    Ok(chat_bus) -> Ok(Services(chat_bus: chat_bus))
+    Error(start_error) -> Error(start_error)
+  }
+}
+
+pub fn handle_chat_upgrade(
+  request: Request,
+  _context: EmptyContext,
+  services: Services,
+) -> Response {
+  let user_name =
+    get_query_param(request.query, "user")
+    |> unwrap("Anonymous")
+
+  let dependencies =
+    Dependencies(user_name: user_name, chat_bus: services.chat_bus)
+
+  start_websocket(
+    request,
+    dependencies: dependencies,
+    on_init: handle_websocket_init,
+    on_message: handle_websocket_message,
+    on_close: handle_websocket_close,
+  )
+}
+
+pub fn handle_websocket_init(
+  dependencies: Dependencies,
+  _connection: Connection,
+) -> #(ChatState, Option(Selector(ChatMessage))) {
+  // 1. Subscribe this connection to the broadcaster
+  let channel = subscribe(dependencies.chat_bus)
+
+  // 2. Turn channel into a Selector so we can receive messages
+  let selector = channel_to_selector(channel)
+
+  // 3. Initial state for this WebSocket connection
+  let state = ChatState(user_name: dependencies.user_name)
+
+  #(state, Some(selector))
+}
+
 pub fn reply_to(
   state: ChatState,
-  message: websocket.Message(ChatMessage),
+  message: Message(ChatMessage),
   dependencies: Dependencies,
 ) -> Reply {
   case message {
     // Text sent by this client: broadcast to everyone (including sender)
-    websocket.TextMessage(text) -> {
-      let chat_message = ChatMessage(sender: state.user_name, content: text)
-      broadcaster.publish(dependencies.chat_bus, chat_message)
-      KeepOpen
-    }
+    TextMessage(text) -> handle_broadcast(state, dependencies, text)
 
     // Message broadcast from the server (via broadcaster)
-    websocket.CustomMessage(chat_message) ->
-      SendText(format_chat_message(chat_message))
+    CustomMessage(chat_message) -> SendText(format_chat_message(chat_message))
 
     // Ignore binary for now
-    websocket.BinaryMessage(_) -> KeepOpen
+    BinaryMessage(_) -> KeepOpen
   }
 }
 
 pub fn handle_websocket_message(
   state: ChatState,
-  message: websocket.Message(ChatMessage),
-  connection: websocket.Connection,
+  message: Message(ChatMessage),
   dependencies: Dependencies,
-) -> websocket.Action(ChatState, ChatMessage) {
+  connection: Connection,
+) -> Action(ChatState, ChatMessage) {
   case reply_to(state, message, dependencies) {
-    SendText(text) -> send_or_stop(state, connection, text)
-    KeepOpen -> websocket.continue_connection(state)
+    SendText(text) -> send_or_stop(state, text, connection)
+    KeepOpen -> create_continuation(state)
   }
+}
+
+pub fn handle_websocket_close(
+  state: ChatState,
+  dependencies: Dependencies,
+) -> Nil {
+  let leave_message =
+    ChatMessage(
+      sender: state.user_name,
+      content: state.user_name <> " left the chat",
+    )
+  publish(dependencies.chat_bus, leave_message)
+}
+
+pub fn publish_chat_message(
+  services: Services,
+  sender: String,
+  text: String,
+) -> Nil {
+  publish(services.chat_bus, ChatMessage(sender, text))
 }
 
 fn send_or_stop(
   state: ChatState,
-  connection: websocket.Connection,
   text: String,
-) -> websocket.Action(ChatState, ChatMessage) {
-  case websocket.send_text(connection, text) {
-    Ok(Nil) -> websocket.continue_connection(state)
+  connection: Connection,
+) -> Action(ChatState, ChatMessage) {
+  case handle_text_send(text, connection) {
+    Ok(Nil) -> create_continuation(state)
     // The client has gone away
-    Error(_send_error) -> websocket.stop_connection()
+    Error(reason) -> {
+      println_error(get_message(send_error_to_error(reason)))
+      stop_connection()
+    }
   }
 }
 ```
 
-If `send_text` fails, it returns `Error(SendError)`: the client has gone
+If `handle_text_send` fails, it returns `Error(SendError)`: the client has gone
 away, so `send_or_stop` stops the connection.
 
 ## Step 5: on_close, clean up
@@ -381,7 +500,7 @@ away, so `send_or_stop` stops the connection.
 - Announce that a user left.
 - Release any other resources you are tracking.
 
-### The on_close handler <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_chat.gleam#L133-L143"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The on_close handler <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_chat.gleam#L122-L132"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn handle_websocket_close(
@@ -393,7 +512,7 @@ pub fn handle_websocket_close(
       sender: state.user_name,
       content: state.user_name <> " left the chat",
     )
-  broadcaster.publish(dependencies.chat_bus, leave_message)
+  publish(dependencies.chat_bus, leave_message)
 }
 ```
 
@@ -417,15 +536,27 @@ At a high level:
 - `unsubscribe(broadcaster, channel)` stops the messages to one channel.
 - `count_subscribers(broadcaster)` returns the number of subscribers in a `Result`.
 
-### Initialize broadcaster in Services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_chat.gleam#L27-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Initialize broadcaster in Services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_chat.gleam#L33-L54"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Services {
-  Services(chat_bus: broadcaster.Broadcaster(ChatMessage))
+  Services(chat_bus: Broadcaster(ChatMessage))
 }
 
-pub fn initialize() -> Result(Services, actor.StartError) {
-  case broadcaster.start_broadcaster() {
+// Per-connection state kept by Dream
+pub type ChatState {
+  ChatState(user_name: String)
+}
+
+/// What one message makes the connection do. A plain function with no
+/// connection, so a test can call it.
+pub type Reply {
+  SendText(String)
+  KeepOpen
+}
+
+pub fn initialize() -> Result(Services, StartError) {
+  case start_broadcaster() {
     Ok(chat_bus) -> Ok(Services(chat_bus: chat_bus))
     Error(start_error) -> Error(start_error)
   }
@@ -435,18 +566,18 @@ pub fn initialize() -> Result(Services, actor.StartError) {
 `initialize` returns an error if the broadcaster does not start, so your
 `main` function can decide what to do.
 
-### Subscribe in `on_init` <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_chat.gleam#L64-L78"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Subscribe in `on_init` <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_chat.gleam#L77-L91"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn handle_websocket_init(
-  _connection: websocket.Connection,
   dependencies: Dependencies,
-) -> #(ChatState, option.Option(process.Selector(ChatMessage))) {
+  _connection: Connection,
+) -> #(ChatState, Option(Selector(ChatMessage))) {
   // 1. Subscribe this connection to the broadcaster
-  let channel = broadcaster.subscribe(dependencies.chat_bus)
+  let channel = subscribe(dependencies.chat_bus)
 
   // 2. Turn channel into a Selector so we can receive messages
-  let selector = broadcaster.channel_to_selector(channel)
+  let selector = channel_to_selector(channel)
 
   // 3. Initial state for this WebSocket connection
   let state = ChatState(user_name: dependencies.user_name)
@@ -455,7 +586,7 @@ pub fn handle_websocket_init(
 }
 ```
 
-### Publish from anywhere <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_chat.gleam#L149-L155"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Publish from anywhere <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_chat.gleam#L134-L140"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn publish_chat_message(
@@ -463,7 +594,7 @@ pub fn publish_chat_message(
   sender: String,
   text: String,
 ) -> Nil {
-  broadcaster.publish(services.chat_bus, ChatMessage(sender, text))
+  publish(services.chat_bus, ChatMessage(sender, text))
 }
 ```
 
@@ -503,12 +634,12 @@ WebSocket frames do not carry HTTP headers, so **authenticate at the
 upgrade request**, not later.
 
 Inside your controller, check the token before you call
-`upgrade_websocket`. In this example the token comes from the
+`start_websocket`. In this example the token comes from the
 `Authorization: Bearer <token>` header, and `validate_auth_token` finds the
 user that has that token. If there is no such user, the controller returns
 401 and does not upgrade:
 
-### Check the auth token before the upgrade <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_auth.gleam#L26-L42"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Check the auth token before the upgrade <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/websockets_guide_auth.gleam#L26-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn handle_upgrade(request, _context, services: Services) -> Response {
@@ -516,7 +647,7 @@ pub fn handle_upgrade(request, _context, services: Services) -> Response {
     Ok(user) -> {
       let dependencies =
         Dependencies(user_name: user.name, chat_bus: services.chat_bus)
-      websocket.upgrade_websocket(
+      start_websocket(
         request,
         dependencies: dependencies,
         on_init: handle_websocket_init,
@@ -524,8 +655,7 @@ pub fn handle_upgrade(request, _context, services: Services) -> Response {
         on_close: handle_websocket_close,
       )
     }
-    Error(Nil) ->
-      response.text_response(status.unauthorized, "Invalid auth token")
+    Error(Nil) -> create_text_response(unauthorized, "Invalid auth token")
   }
 }
 ```
@@ -552,7 +682,7 @@ date: (the time of the request)
 connection: keep-alive
 ```
 
-The other failures happen after the upgrade. When the client goes away, `on_close` runs, even when the connection dies without a close frame. A `send_text` to a connection that has closed returns an error. Check it, and return `websocket.stop_connection()` when sending fails.
+The other failures happen after the upgrade. When the client goes away, `on_close` runs, even when the connection dies without a close frame. A `handle_text_send` to a connection that has closed returns an error. Check it, and return `websocket.stop_connection()` when sending fails.
 
 ## Test your code
 
@@ -568,31 +698,17 @@ The other failures happen after the upgrade. When the client goes away, `on_clos
 //// so the test needs no server. The test process subscribes to the chat
 //// bus, so it receives what the handlers publish.
 
-import dream/servers/mist/websocket
-import dream/services/broadcaster
+import dream/servers/mist/websocket.{BinaryMessage, CustomMessage, TextMessage}
+import dream/services/broadcaster.{
+  type Broadcaster, channel_to_selector, start_broadcaster, subscribe,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import gleam/erlang/process
+import gleam/erlang/process.{selector_receive}
 import snippets/websockets_guide_chat.{
   type ChatMessage, ChatMessage, ChatState, Dependencies, KeepOpen, SendText,
-}
-
-fn chat_bus() -> broadcaster.Broadcaster(ChatMessage) {
-  let assert Ok(chat_bus) = broadcaster.start_broadcaster()
-  chat_bus
-}
-
-/// Subscribes the test process, then returns what it receives in 100 ms.
-fn published_by(
-  chat_bus: broadcaster.Broadcaster(ChatMessage),
-  action: fn() -> anything,
-) -> Result(ChatMessage, Nil) {
-  let selector =
-    broadcaster.subscribe(chat_bus)
-    |> broadcaster.channel_to_selector
-  let _result = action()
-  process.selector_receive(selector, 100)
+  handle_websocket_close, reply_to,
 }
 
 pub fn tests() -> TestSuite {
@@ -605,12 +721,7 @@ pub fn tests() -> TestSuite {
         let dependencies = Dependencies(user_name: "ada", chat_bus: chat_bus())
 
         // Act
-        let reply =
-          websockets_guide_chat.reply_to(
-            state,
-            websocket.TextMessage("hello"),
-            dependencies,
-          )
+        let reply = reply_to(state, TextMessage("hello"), dependencies)
 
         // Assert
         reply
@@ -626,11 +737,7 @@ pub fn tests() -> TestSuite {
         // Act
         let published =
           published_by(bus, fn() {
-            websockets_guide_chat.reply_to(
-              state,
-              websocket.TextMessage("hello"),
-              dependencies,
-            )
+            reply_to(state, TextMessage("hello"), dependencies)
           })
 
         // Assert
@@ -644,12 +751,7 @@ pub fn tests() -> TestSuite {
         let dependencies = Dependencies(user_name: "ada", chat_bus: chat_bus())
 
         // Act
-        let reply =
-          websockets_guide_chat.reply_to(
-            state,
-            websocket.BinaryMessage(<<1, 2, 3>>),
-            dependencies,
-          )
+        let reply = reply_to(state, BinaryMessage(<<1, 2, 3>>), dependencies)
 
         // Assert
         reply
@@ -663,12 +765,7 @@ pub fn tests() -> TestSuite {
         let message = ChatMessage(sender: "bob", content: "hi")
 
         // Act
-        let reply =
-          websockets_guide_chat.reply_to(
-            state,
-            websocket.CustomMessage(message),
-            dependencies,
-          )
+        let reply = reply_to(state, CustomMessage(message), dependencies)
 
         // Assert
         reply
@@ -685,9 +782,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let published =
-          published_by(bus, fn() {
-            websockets_guide_chat.handle_websocket_close(state, dependencies)
-          })
+          published_by(bus, fn() { handle_websocket_close(state, dependencies) })
 
         // Assert
         published
@@ -699,6 +794,23 @@ pub fn tests() -> TestSuite {
       }),
     ]),
   ])
+}
+
+fn chat_bus() -> Broadcaster(ChatMessage) {
+  let assert Ok(chat_bus) = start_broadcaster()
+  chat_bus
+}
+
+/// Subscribes the test process, then returns what it receives in 100 ms.
+fn published_by(
+  chat_bus: Broadcaster(ChatMessage),
+  action: fn() -> anything,
+) -> Result(ChatMessage, Nil) {
+  let selector =
+    subscribe(chat_bus)
+    |> channel_to_selector
+  let _result = action()
+  selector_receive(selector, 100)
 }
 ```
 
@@ -717,7 +829,7 @@ chat handlers
 Summary: 5 run, 0 failed, 5 passed in 0ms
 ```
 
-A test can't call `on_init` or `on_message` itself. Both get a `websocket.Connection`, an opaque type that only the server makes when a client upgrades, and Dream has no test connection. For the same reason, a test can't see what `send_text` writes. Keep the decisions in functions like `reply_to`, and leave only the calls on the connection in the handlers.
+A test can't call `on_init` or `on_message` itself. Both get a `websocket.Connection`, an opaque type that only the server makes when a client upgrades, and Dream has no test connection. For the same reason, a test can't see what `handle_text_send` writes. Keep the decisions in functions like `reply_to`, and leave only the calls on the connection in the handlers.
 
 The `examples/websocket_chat` project tests the handlers with a real server. Its integration tests are written in Gherkin (Cucumber), and they:
 
@@ -736,7 +848,7 @@ To run them:
 
 ## Common pitfalls
 
-- **Authenticating after the upgrade.** Frames carry no headers. Check the token in the controller, before `upgrade_websocket`, and answer `401` there.
+- **Authenticating after the upgrade.** Frames carry no headers. Check the token in the controller, before `start_websocket`, and answer `401` there.
 - **Blocking work in `on_message`.** Each connection is one actor. A slow call in `on_message` delays every later frame of that connection. Hand slow work to another process and send the result back as a custom message.
 - **Unsubscribing by hand on close.** The broadcaster removes a connection's channel when its process ends, so `on_close` only needs to tell the others.
 - **A proxy that drops idle connections.** Load balancers often close a connection with no traffic after a minute or so. Send a ping, or a small message, more often than that.
@@ -744,7 +856,7 @@ To run them:
 ## Where to go next
 
 - Read the source for `src/dream/servers/mist/websocket.gleam` to see the
-  full API (`Message`, `Action`, `send_text`, `send_binary`, etc.).
+  full API (`Message`, `Action`, `handle_text_send`, `handle_binary_send`, etc.).
 - Explore `src/dream/services/broadcaster.gleam` for the pub/sub
   implementation.
 - Run and modify the [`examples/websocket_chat/`](https://github.com/TrustBound/dream/tree/3.0.0/examples/websocket_chat)

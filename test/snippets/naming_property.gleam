@@ -4,6 +4,14 @@
 
 import gleam/option.{type Option, None, Some}
 
+pub type PostgresError {
+  PostgresError(constraint: Option(String), code: Option(String))
+}
+
+pub type MigrateError {
+  MigrateError(path: Option(String), line: Option(Int))
+}
+
 pub fn error_facts(
   error: PostgresError,
   migrate_error: MigrateError,
@@ -13,14 +21,6 @@ pub fn error_facts(
   let path = get_migration_path(migrate_error)
   let line = get_line_number(migrate_error)
   #(constraint, state, path, line)
-}
-
-pub type PostgresError {
-  PostgresError(constraint: Option(String), code: Option(String))
-}
-
-pub type MigrateError {
-  MigrateError(path: Option(String), line: Option(Int))
 }
 
 pub fn get_constraint_name(error: PostgresError) -> Option(String) {

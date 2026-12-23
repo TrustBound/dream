@@ -1,35 +1,44 @@
 //// Doc comment examples: dream/servers/mist/websocket.send_text and
 //// send_binary
 
-import dream/servers/mist/websocket
-import gleam/bit_array
+import dream/errors.{send_error_to_error}
+import dream/servers/mist/websocket.{
+  type Action, type Connection, type Message, TextMessage, create_continuation,
+  handle_binary_send, handle_text_send, start_websocket, stop_connection,
+}
+import dream_errors.{get_message}
+import gleam/bit_array.{from_string}
 import gleam/erlang/process.{type Selector}
+import gleam/io.{println_error}
 import gleam/option.{type Option, None}
 
-pub fn send_greeting(
-  state: Nil,
-  connection: websocket.Connection,
-) -> websocket.Action(Nil, Nil) {
-  case websocket.send_text(connection, "Hello!") {
-    Ok(Nil) -> websocket.continue_connection(state)
-    Error(_reason) -> websocket.stop_connection()
+pub fn send_greeting(state: Nil, connection: Connection) -> Action(Nil, Nil) {
+  case handle_text_send("Hello!", connection) {
+    Ok(Nil) -> create_continuation(state)
+    Error(reason) -> {
+      println_error(get_message(send_error_to_error(reason)))
+      stop_connection()
+    }
   }
 }
 
 pub fn send_data(
   state: Nil,
-  connection: websocket.Connection,
   data: BitArray,
-) -> websocket.Action(Nil, Nil) {
-  case websocket.send_binary(connection, data) {
-    Ok(Nil) -> websocket.continue_connection(state)
-    Error(_reason) -> websocket.stop_connection()
+  connection: Connection,
+) -> Action(Nil, Nil) {
+  case handle_binary_send(data, connection) {
+    Ok(Nil) -> create_continuation(state)
+    Error(reason) -> {
+      println_error(get_message(send_error_to_error(reason)))
+      stop_connection()
+    }
   }
 }
 
 /// Answers every text message with "Hello!".
 pub fn greeting(request, _context, _services) {
-  websocket.upgrade_websocket(
+  start_websocket(
     request,
     dependencies: Nil,
     on_init: handle_init,
@@ -40,7 +49,7 @@ pub fn greeting(request, _context, _services) {
 
 /// Answers every text message with its bytes in a binary frame.
 pub fn data(request, _context, _services) {
-  websocket.upgrade_websocket(
+  start_websocket(
     request,
     dependencies: Nil,
     on_init: handle_init,
@@ -50,34 +59,33 @@ pub fn data(request, _context, _services) {
 }
 
 fn handle_init(
-  _connection: websocket.Connection,
   _dependencies: Nil,
+  _connection: Connection,
 ) -> #(Nil, Option(Selector(Nil))) {
   #(Nil, None)
 }
 
 fn handle_greeting_message(
   state: Nil,
-  message: websocket.Message(Nil),
-  connection: websocket.Connection,
+  message: Message(Nil),
   _dependencies: Nil,
-) -> websocket.Action(Nil, Nil) {
+  connection: Connection,
+) -> Action(Nil, Nil) {
   case message {
-    websocket.TextMessage(_text) -> send_greeting(state, connection)
-    _ -> websocket.continue_connection(state)
+    TextMessage(_text) -> send_greeting(state, connection)
+    _ -> create_continuation(state)
   }
 }
 
 fn handle_data_message(
   state: Nil,
-  message: websocket.Message(Nil),
-  connection: websocket.Connection,
+  message: Message(Nil),
   _dependencies: Nil,
-) -> websocket.Action(Nil, Nil) {
+  connection: Connection,
+) -> Action(Nil, Nil) {
   case message {
-    websocket.TextMessage(text) ->
-      send_data(state, connection, bit_array.from_string(text))
-    _ -> websocket.continue_connection(state)
+    TextMessage(text) -> send_data(state, from_string(text), connection)
+    _ -> create_continuation(state)
   }
 }
 

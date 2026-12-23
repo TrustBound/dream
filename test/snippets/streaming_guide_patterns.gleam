@@ -4,14 +4,16 @@
 //// and "Performance Considerations" sections of docs/guides/streaming.md.
 
 import dream/http/request.{type Request}
-import dream/http/response.{type Response, stream_response, text_response}
-import dream/http/status
-import gleam/bit_array
-import gleam/int
+import dream/http/response.{
+  type Response, create_stream_response, create_text_response,
+}
+import dream/http/status.{internal_server_error, ok}
+import gleam/bit_array.{from_string}
+import gleam/int.{to_string}
 import gleam/list
-import gleam/result
-import gleam/string
-import gleam/yielder.{type Yielder}
+import gleam/result.{lazy_unwrap}
+import gleam/string.{concat}
+import gleam/yielder.{type Yielder, from_list, prepend}
 
 pub type User {
   User(id: Int, name: String, email: String)
@@ -27,40 +29,39 @@ pub fn export_users_csv(
   services: Services,
 ) -> Response {
   services.list_users()
-  |> result.map(yielder.from_list)
+  |> result.map(from_list)
   |> result.map(users_to_csv_stream)
   |> result.map(create_csv_stream_response)
-  |> result.lazy_unwrap(create_error_response)
-}
-
-fn users_to_csv_stream(users: Yielder(User)) -> Yielder(BitArray) {
-  users
-  |> yielder.map(user_to_csv_row)
-  |> yielder.prepend("id,name,email\n")
-  |> yielder.map(bit_array.from_string)
-}
-
-fn create_csv_stream_response(stream: Yielder(BitArray)) -> Response {
-  stream_response(status.ok, stream, "text/csv")
-}
-
-fn create_error_response() -> Response {
-  text_response(status.internal_server_error, "Could not load users")
-}
-
-fn user_to_csv_row(user: User) -> String {
-  int.to_string(user.id) <> "," <> user.name <> "," <> user.email <> "\n"
+  |> lazy_unwrap(create_error_response)
 }
 
 // BAD for large exports: the whole CSV is one string in memory
 pub fn export_users_buffered(users: List(User)) -> Response {
-  let csv =
-    string.concat(["id,name,email\n", ..list.map(users, user_to_csv_row)])
-  text_response(status.ok, csv)
+  let csv = concat(["id,name,email\n", ..list.map(users, user_to_csv_row)])
+  create_text_response(ok, csv)
 }
 
 // GOOD for large exports: each row is made when the client reads it
 pub fn export_users_streamed(users: Yielder(User)) -> Response {
   let csv_stream = users_to_csv_stream(users)
-  stream_response(status.ok, csv_stream, "text/csv")
+  create_stream_response(ok, csv_stream, "text/csv")
+}
+
+fn users_to_csv_stream(users: Yielder(User)) -> Yielder(BitArray) {
+  users
+  |> yielder.map(user_to_csv_row)
+  |> prepend("id,name,email\n")
+  |> yielder.map(from_string)
+}
+
+fn create_csv_stream_response(stream: Yielder(BitArray)) -> Response {
+  create_stream_response(ok, stream, "text/csv")
+}
+
+fn create_error_response() -> Response {
+  create_text_response(internal_server_error, "Could not load users")
+}
+
+fn user_to_csv_row(user: User) -> String {
+  to_string(user.id) <> "," <> user.name <> "," <> user.email <> "\n"
 }

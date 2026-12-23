@@ -1,6 +1,6 @@
 //// Doc comment example: dream/servers/mist/server, module "Quick Start".
 
-import dream/http.{ok, text_response}
+import dream/http/api.{create_text_response, ok}
 import dream/http/request.{Get}
 import dream/router.{route}
 import dream/servers/mist/server.{listen, router, server}
@@ -18,5 +18,5 @@ pub fn create_router() {
 }
 
 fn index(_request, _context, _services) {
-  text_response(ok, "Hello from Dream")
+  create_text_response(ok, "Hello from Dream")
 }

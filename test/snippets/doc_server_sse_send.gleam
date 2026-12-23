@@ -1,7 +1,10 @@
 //// Doc comment example: dream/servers/mist/sse.send_event
 
-import dream/servers/mist/sse
-import gleam/erlang/process.{type Selector, type Subject}
+import dream/servers/mist/sse.{
+  type Action, type SSEConnection, EventWriteFailed, create_continuation, event,
+  handle_event, stop_connection, upgrade_to_sse,
+}
+import gleam/erlang/process.{type Selector, type Subject, send}
 import gleam/option.{type Option, None}
 
 pub type Greet {
@@ -9,7 +12,7 @@ pub type Greet {
 }
 
 pub fn hello(request, _context, _services) {
-  sse.upgrade_to_sse(
+  upgrade_to_sse(
     request,
     dependencies: Nil,
     on_init: handle_init,
@@ -17,22 +20,22 @@ pub fn hello(request, _context, _services) {
   )
 }
 
+pub fn handle_message(
+  state: Int,
+  _message: Greet,
+  connection: SSEConnection,
+  _dependencies: Nil,
+) -> Action(Int, Greet) {
+  case handle_event(connection, event("hello")) {
+    Ok(Nil) -> create_continuation(state)
+    Error(EventWriteFailed) -> stop_connection()
+  }
+}
+
 fn handle_init(
   subject: Subject(Greet),
   _dependencies: Nil,
 ) -> #(Int, Option(Selector(Greet))) {
-  process.send(subject, Greet)
+  send(subject, Greet)
   #(0, None)
-}
-
-pub fn handle_message(
-  state: Int,
-  _message: Greet,
-  connection: sse.SSEConnection,
-  _dependencies: Nil,
-) -> sse.Action(Int, Greet) {
-  case sse.send_event(connection, sse.event("hello")) {
-    Ok(Nil) -> sse.continue_connection(state)
-    Error(Nil) -> sse.stop_connection()
-  }
 }

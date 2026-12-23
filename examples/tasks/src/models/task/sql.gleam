@@ -17,7 +17,7 @@ import gleam/time/timestamp.{type Timestamp}
 
 /// The tables that the functions of this module read and write, the
 /// types that they use, and the fingerprint of their schema when dream_model
-/// generated the module. Give it to `boot_check.check_schema` when the
+/// generated the module. Give it to `boot_check.validate_schema` when the
 /// application starts, to stop with a clear message when the schema changed
 /// after the generation.
 pub const schema_fingerprint =
@@ -30,6 +30,7 @@ pub const schema_fingerprint =
 
 /// A row of create_task.sql.
 pub type CreateTaskRow {
+  /// The columns returned by `create_task`.
   CreateTaskRow(
     id: Int,
     title: String,
@@ -46,6 +47,7 @@ pub type CreateTaskRow {
 
 /// A row of get_task.sql.
 pub type GetTaskRow {
+  /// The columns returned by `get_task`.
   GetTaskRow(
     id: Int,
     title: String,
@@ -62,6 +64,7 @@ pub type GetTaskRow {
 
 /// A row of list_by_project.sql.
 pub type ListByProjectRow {
+  /// The columns returned by `list_by_project`.
   ListByProjectRow(
     id: Int,
     title: String,
@@ -78,6 +81,7 @@ pub type ListByProjectRow {
 
 /// A row of list_tasks.sql.
 pub type ListTasksRow {
+  /// The columns returned by `list_tasks`.
   ListTasksRow(
     id: Int,
     title: String,
@@ -94,6 +98,7 @@ pub type ListTasksRow {
 
 /// A row of toggle_completed.sql.
 pub type ToggleCompletedRow {
+  /// The columns returned by `toggle_completed`.
   ToggleCompletedRow(
     id: Int,
     title: String,
@@ -110,6 +115,7 @@ pub type ToggleCompletedRow {
 
 /// A row of update_position.sql.
 pub type UpdatePositionRow {
+  /// The columns returned by `update_position`.
   UpdatePositionRow(
     id: Int,
     title: String,
@@ -126,6 +132,7 @@ pub type UpdatePositionRow {
 
 /// A row of update_task.sql.
 pub type UpdateTaskRow {
+  /// The columns returned by `update_task`.
   UpdateTaskRow(
     id: Int,
     title: String,
@@ -141,8 +148,25 @@ pub type UpdateTaskRow {
 }
 
 /// Generated from create_task.sql.
+///
+/// ```gleam
+/// import models/task/sql.{create_task}
+/// import gleam/option.{Some}
+///
+/// pub fn run_query(due_date, connection) {
+///   create_task(
+///     "Write the guide",
+///     Some("Weekly review"),
+///     False,
+///     2,
+///     due_date,
+///     1,
+///     3,
+///     connection,
+///   )
+/// }
+/// ```
 pub fn create_task(
-  connection: Connection,
   title: String,
   description: Option(String),
   completed: Bool,
@@ -150,6 +174,7 @@ pub fn create_task(
   due_date: Option(Date),
   position: Int,
   project_id: Int,
+  connection: Connection,
 ) -> Result(CreateTaskRow, Error(PostgresError)) {
   query(
     "INSERT INTO tasks (
@@ -186,9 +211,17 @@ RETURNING
 }
 
 /// Generated from delete_task.sql.
+///
+/// ```gleam
+/// import models/task/sql.{delete_task}
+///
+/// pub fn run_query(connection) {
+///   delete_task(7, connection)
+/// }
+/// ```
 pub fn delete_task(
-  connection: Connection,
   id: Int,
+  connection: Connection,
 ) -> Result(Int, Error(PostgresError)) {
   query(
     "DELETE FROM tasks
@@ -200,9 +233,17 @@ WHERE id = $1;",
 }
 
 /// Generated from get_task.sql.
+///
+/// ```gleam
+/// import models/task/sql.{get_task}
+///
+/// pub fn run_query(connection) {
+///   get_task(7, connection)
+/// }
+/// ```
 pub fn get_task(
-  connection: Connection,
   id: Int,
+  connection: Connection,
 ) -> Result(GetTaskRow, Error(PostgresError)) {
   query(
     "SELECT
@@ -225,9 +266,17 @@ WHERE id = $1;",
 }
 
 /// Generated from list_by_project.sql.
-pub fn list_by_project(
-  connection: Connection,
+///
+/// ```gleam
+/// import models/task/sql.{find_by_project}
+///
+/// pub fn run_query(connection) {
+///   find_by_project(3, connection)
+/// }
+/// ```
+pub fn find_by_project(
   project_id: Int,
+  connection: Connection,
 ) -> Result(List(ListByProjectRow), Error(PostgresError)) {
   query(
     "SELECT
@@ -251,7 +300,15 @@ ORDER BY position ASC, created_at DESC;",
 }
 
 /// Generated from list_tasks.sql.
-pub fn list_tasks(
+///
+/// ```gleam
+/// import models/task/sql.{find_tasks}
+///
+/// pub fn run_query(connection) {
+///   find_tasks(connection)
+/// }
+/// ```
+pub fn find_tasks(
   connection: Connection,
 ) -> Result(List(ListTasksRow), Error(PostgresError)) {
   query(
@@ -274,9 +331,17 @@ ORDER BY position ASC, created_at DESC;",
 }
 
 /// Generated from toggle_completed.sql.
-pub fn toggle_completed(
-  connection: Connection,
+///
+/// ```gleam
+/// import models/task/sql.{set_completed}
+///
+/// pub fn run_query(connection) {
+///   set_completed(7, connection)
+/// }
+/// ```
+pub fn set_completed(
   id: Int,
+  connection: Connection,
 ) -> Result(ToggleCompletedRow, Error(PostgresError)) {
   query(
     "UPDATE tasks
@@ -302,10 +367,18 @@ RETURNING
 }
 
 /// Generated from update_position.sql.
-pub fn update_position(
-  connection: Connection,
+///
+/// ```gleam
+/// import models/task/sql.{set_position}
+///
+/// pub fn run_query(connection) {
+///   set_position(7, 1, connection)
+/// }
+/// ```
+pub fn set_position(
   id: Int,
   position: Int,
+  connection: Connection,
 ) -> Result(UpdatePositionRow, Error(PostgresError)) {
   query(
     "UPDATE tasks
@@ -330,8 +403,25 @@ RETURNING
 }
 
 /// Generated from update_task.sql.
-pub fn update_task(
-  connection: Connection,
+///
+/// ```gleam
+/// import models/task/sql.{set_task}
+/// import gleam/option.{Some}
+///
+/// pub fn run_query(due_date, connection) {
+///   set_task(
+///     7,
+///     "Write the guide",
+///     Some("Weekly review"),
+///     False,
+///     2,
+///     due_date,
+///     3,
+///     connection,
+///   )
+/// }
+/// ```
+pub fn set_task(
   id: Int,
   title: String,
   description: Option(String),
@@ -339,6 +429,7 @@ pub fn update_task(
   priority: Int,
   due_date: Option(Date),
   project_id: Int,
+  connection: Connection,
 ) -> Result(UpdateTaskRow, Error(PostgresError)) {
   query(
     "UPDATE tasks
@@ -372,6 +463,189 @@ RETURNING
   |> parameter(nullable(date), due_date)
   |> parameter(int, project_id)
   |> one(update_task_row_row(), connection)
+}
+
+/// The check of each query of this module. Give the checks of every
+/// model to `boot_check.validate_queries` when the application starts. It runs
+/// no query. It stops with a message that names the query and the column
+/// when a query no longer fits the schema.
+///
+/// ```gleam
+/// import models/task/sql.{queries}
+///
+/// pub fn check_statements() {
+///   queries()
+/// }
+/// ```
+pub fn queries() -> List(QueryCheck) {
+  [
+    query(
+      "INSERT INTO tasks (
+  title,
+  description,
+  completed,
+  priority,
+  due_date,
+  position,
+  project_id
+)
+VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, 0))
+RETURNING
+  id,
+  title,
+  description,
+  completed,
+  priority,
+  due_date,
+  position,
+  project_id,
+  created_at,
+  updated_at;",
+    )
+      |> named("sql.create_task")
+      |> parameter(text, get_codec_placeholder(text))
+      |> parameter(nullable(text), get_codec_placeholder(nullable(text)))
+      |> parameter(bool, get_codec_placeholder(bool))
+      |> parameter(int, get_codec_placeholder(int))
+      |> parameter(nullable(date), get_codec_placeholder(nullable(date)))
+      |> parameter(int, get_codec_placeholder(int))
+      |> parameter(int, get_codec_placeholder(int))
+      |> query_check(create_task_row_row()),
+    query(
+      "DELETE FROM tasks
+WHERE id = $1;",
+    )
+      |> named("sql.delete_task")
+      |> parameter(int, get_codec_placeholder(int))
+      |> command_check,
+    query(
+      "SELECT
+  id,
+  title,
+  description,
+  completed,
+  priority,
+  due_date,
+  position,
+  project_id,
+  created_at,
+  updated_at
+FROM tasks
+WHERE id = $1;",
+    )
+      |> named("sql.get_task")
+      |> parameter(int, get_codec_placeholder(int))
+      |> query_check(get_task_row_row()),
+    query(
+      "SELECT
+  id,
+  title,
+  description,
+  completed,
+  priority,
+  due_date,
+  position,
+  project_id,
+  created_at,
+  updated_at
+FROM tasks
+WHERE project_id = $1
+ORDER BY position ASC, created_at DESC;",
+    )
+      |> named("sql.list_by_project")
+      |> parameter(int, get_codec_placeholder(int))
+      |> query_check(list_by_project_row_row()),
+    query(
+      "SELECT
+  id,
+  title,
+  description,
+  completed,
+  priority,
+  due_date,
+  position,
+  project_id,
+  created_at,
+  updated_at
+FROM tasks
+ORDER BY position ASC, created_at DESC;",
+    )
+      |> named("sql.list_tasks")
+      |> query_check(list_tasks_row_row()),
+    query(
+      "UPDATE tasks
+SET
+  completed = NOT completed,
+  updated_at = NOW()
+WHERE id = $1
+RETURNING
+  id,
+  title,
+  description,
+  completed,
+  priority,
+  due_date,
+  position,
+  project_id,
+  created_at,
+  updated_at;",
+    )
+      |> named("sql.toggle_completed")
+      |> parameter(int, get_codec_placeholder(int))
+      |> query_check(toggle_completed_row_row()),
+    query(
+      "UPDATE tasks
+SET position = $2
+WHERE id = $1
+RETURNING
+  id,
+  title,
+  description,
+  completed,
+  priority,
+  due_date,
+  position,
+  project_id,
+  created_at,
+  updated_at;",
+    )
+      |> named("sql.update_position")
+      |> parameter(int, get_codec_placeholder(int))
+      |> parameter(int, get_codec_placeholder(int))
+      |> query_check(update_position_row_row()),
+    query(
+      "UPDATE tasks
+SET
+  title = $2,
+  description = $3,
+  completed = $4,
+  priority = $5,
+  due_date = $6,
+  project_id = NULLIF($7, 0),
+  updated_at = NOW()
+WHERE id = $1
+RETURNING
+  id,
+  title,
+  description,
+  completed,
+  priority,
+  due_date,
+  position,
+  project_id,
+  created_at,
+  updated_at;",
+    )
+      |> named("sql.update_task")
+      |> parameter(int, get_codec_placeholder(int))
+      |> parameter(text, get_codec_placeholder(text))
+      |> parameter(nullable(text), get_codec_placeholder(nullable(text)))
+      |> parameter(bool, get_codec_placeholder(bool))
+      |> parameter(int, get_codec_placeholder(int))
+      |> parameter(nullable(date), get_codec_placeholder(nullable(date)))
+      |> parameter(int, get_codec_placeholder(int))
+      |> query_check(update_task_row_row()),
+  ]
 }
 
 fn create_task_row_row() -> Row(CreateTaskRow) {
@@ -547,179 +821,4 @@ fn update_task_row_row() -> Row(UpdateTaskRow) {
     created_at:,
     updated_at:,
   ))
-}
-
-/// The check of each query of this module. Give the checks of every
-/// model to `boot_check.verify_queries` when the application starts. It runs
-/// no query. It stops with a message that names the query and the column
-/// when a query no longer fits the schema.
-pub fn queries() -> List(QueryCheck) {
-  [
-    query(
-      "INSERT INTO tasks (
-  title,
-  description,
-  completed,
-  priority,
-  due_date,
-  position,
-  project_id
-)
-VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, 0))
-RETURNING
-  id,
-  title,
-  description,
-  completed,
-  priority,
-  due_date,
-  position,
-  project_id,
-  created_at,
-  updated_at;",
-    )
-      |> named("sql.create_task")
-      |> parameter(text, get_codec_placeholder(text))
-      |> parameter(nullable(text), get_codec_placeholder(nullable(text)))
-      |> parameter(bool, get_codec_placeholder(bool))
-      |> parameter(int, get_codec_placeholder(int))
-      |> parameter(nullable(date), get_codec_placeholder(nullable(date)))
-      |> parameter(int, get_codec_placeholder(int))
-      |> parameter(int, get_codec_placeholder(int))
-      |> query_check(create_task_row_row()),
-    query(
-      "DELETE FROM tasks
-WHERE id = $1;",
-    )
-      |> named("sql.delete_task")
-      |> parameter(int, get_codec_placeholder(int))
-      |> command_check,
-    query(
-      "SELECT
-  id,
-  title,
-  description,
-  completed,
-  priority,
-  due_date,
-  position,
-  project_id,
-  created_at,
-  updated_at
-FROM tasks
-WHERE id = $1;",
-    )
-      |> named("sql.get_task")
-      |> parameter(int, get_codec_placeholder(int))
-      |> query_check(get_task_row_row()),
-    query(
-      "SELECT
-  id,
-  title,
-  description,
-  completed,
-  priority,
-  due_date,
-  position,
-  project_id,
-  created_at,
-  updated_at
-FROM tasks
-WHERE project_id = $1
-ORDER BY position ASC, created_at DESC;",
-    )
-      |> named("sql.list_by_project")
-      |> parameter(int, get_codec_placeholder(int))
-      |> query_check(list_by_project_row_row()),
-    query(
-      "SELECT
-  id,
-  title,
-  description,
-  completed,
-  priority,
-  due_date,
-  position,
-  project_id,
-  created_at,
-  updated_at
-FROM tasks
-ORDER BY position ASC, created_at DESC;",
-    )
-      |> named("sql.list_tasks")
-      |> query_check(list_tasks_row_row()),
-    query(
-      "UPDATE tasks
-SET
-  completed = NOT completed,
-  updated_at = NOW()
-WHERE id = $1
-RETURNING
-  id,
-  title,
-  description,
-  completed,
-  priority,
-  due_date,
-  position,
-  project_id,
-  created_at,
-  updated_at;",
-    )
-      |> named("sql.toggle_completed")
-      |> parameter(int, get_codec_placeholder(int))
-      |> query_check(toggle_completed_row_row()),
-    query(
-      "UPDATE tasks
-SET position = $2
-WHERE id = $1
-RETURNING
-  id,
-  title,
-  description,
-  completed,
-  priority,
-  due_date,
-  position,
-  project_id,
-  created_at,
-  updated_at;",
-    )
-      |> named("sql.update_position")
-      |> parameter(int, get_codec_placeholder(int))
-      |> parameter(int, get_codec_placeholder(int))
-      |> query_check(update_position_row_row()),
-    query(
-      "UPDATE tasks
-SET
-  title = $2,
-  description = $3,
-  completed = $4,
-  priority = $5,
-  due_date = $6,
-  project_id = NULLIF($7, 0),
-  updated_at = NOW()
-WHERE id = $1
-RETURNING
-  id,
-  title,
-  description,
-  completed,
-  priority,
-  due_date,
-  position,
-  project_id,
-  created_at,
-  updated_at;",
-    )
-      |> named("sql.update_task")
-      |> parameter(int, get_codec_placeholder(int))
-      |> parameter(text, get_codec_placeholder(text))
-      |> parameter(nullable(text), get_codec_placeholder(nullable(text)))
-      |> parameter(bool, get_codec_placeholder(bool))
-      |> parameter(int, get_codec_placeholder(int))
-      |> parameter(nullable(date), get_codec_placeholder(nullable(date)))
-      |> parameter(int, get_codec_placeholder(int))
-      |> query_check(update_task_row_row()),
-  ]
 }

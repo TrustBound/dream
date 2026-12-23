@@ -20,13 +20,13 @@ The value a function acts on is its first argument.
 
 **Test:** can you write the call as `subject |> verb(..)` with no `_`?
 
-#### ❌ Bad: the order is steered into second place <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_subject_bad.gleam#L7"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ❌ Bad: the order is steered into second place <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_subject_bad.gleam#L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-  order |> save_order(connection, _)
+  order |> save_order(connection)
 ```
 
-#### ✅ Good: the order is the subject <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_subject_good.gleam#L7"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ✅ Good: the order is the subject <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_subject_good.gleam#L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   order |> save_order(connection)
@@ -40,7 +40,7 @@ For a collection, such as a table or a cache, the collection is the subject. Gle
 
 Most calls need something long-lived to do their work: a database connection, an HTTP client, a running server. It is never the subject. It is the last plain argument, after the subject and before any labels.
 
-#### ✅ Good: real, from dream_postgres. The query is the subject. The connection comes last <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_worker_query.gleam#L12-L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ✅ Good: real, from dream_postgres. The query is the subject. The connection comes last <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_worker_query.gleam#L34-L37"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   "SELECT id, email, name FROM users WHERE email = $1"
@@ -51,7 +51,7 @@ Most calls need something long-lived to do their work: a database connection, an
 
 When a call is made on behalf of a person, the person is always the label `by:`.
 
-#### ✅ Good: the person is the label `by:` <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_worker_person.gleam#L7"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ✅ Good: the person is the label `by:` <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_worker_person.gleam#L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   invoice |> approve_invoice(billing, by: clerk)
@@ -63,14 +63,16 @@ When a call is made on behalf of a person, the person is always the label `by:`.
 
 Facts that are always needed are arguments of the constructor. Facts that are optional or can repeat are pipe steps. One function ends the pipe and does the work.
 
-#### ✅ Good: real, from dream_http_client <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_pipe_http_client.gleam#L4-L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ✅ Good: real, from dream_http_client <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_pipe_http_client.gleam#L4-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_http_client/client.{add_header, host, method, path, scheme, send}
+import dream_http_client/client.{
+  add_header, host, method, new, path, scheme, send,
+}
 import gleam/http.{Get, Https}
 
 pub fn load_user(token: String) {
-  client.new()
+  new()
   |> method(Get)
   |> scheme(Https)
   |> host("api.example.com")
@@ -80,11 +82,11 @@ pub fn load_user(token: String) {
 }
 ```
 
-#### ✅ Good: real, from dream_test <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_pipe_matchers.gleam#L9-L13"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ✅ Good: real, from dream_test <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_pipe_matchers.gleam#L19-L23"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   "  hello  "
-  |> string.trim()
+  |> trim()
   |> should
   |> be_equal("hello")
   |> or_fail_with("Should remove surrounding whitespace")
@@ -100,13 +102,13 @@ No two arguments of one call carry the same fact.
 
 **Test:** can two arguments of this call disagree?
 
-#### ❌ Bad: two arguments carry the organization <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_fact_once_bad.gleam#L7"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ❌ Bad: two arguments carry the organization <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_fact_once_bad.gleam#L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   report |> save_report(connection, organization: "acme", by: admin)
 ```
 
-#### ✅ Good: the person holds the organization <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_fact_once_good.gleam#L7"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ✅ Good: the person holds the organization <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_fact_once_good.gleam#L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   report |> save_report(connection, by: admin)
@@ -120,7 +122,7 @@ Two values may become one when they belong together: a person's id with their or
 
 **Test:** does the joined value mix something short-lived with something long-lived?
 
-#### ❌ Bad: the person is hidden inside a value that looks like a service <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_join_bad.gleam#L7-L9"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ❌ Bad: the person is hidden inside a value that looks like a service <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_join_bad.gleam#L23-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   let billing_as_clerk = bind_person(billing, clerk)
@@ -128,7 +130,7 @@ Two values may become one when they belong together: a person's id with their or
   approve_invoice(invoice, billing_as_clerk)
 ```
 
-#### ✅ Good: the person is the label `by:` <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_worker_person.gleam#L7"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ✅ Good: the person is the label `by:` <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_worker_person.gleam#L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   invoice |> approve_invoice(billing, by: clerk)
@@ -142,7 +144,7 @@ Related features share one interface.
 
 **Test:** write every case side by side. Do they read alike?
 
-#### ❌ Bad: three labels for one idea, in two argument orders <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_one_shape_bad.gleam#L12-L16"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ❌ Bad: three labels for one idea, in two argument orders <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_one_shape_bad.gleam#L24-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   [
@@ -152,7 +154,7 @@ Related features share one interface.
   ]
 ```
 
-#### ✅ Good: one shape for every call <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_one_shape_good.gleam#L12-L16"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ✅ Good: one shape for every call <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_one_shape_good.gleam#L24-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   [
@@ -182,7 +184,7 @@ Most calls need the subject, what does the work, sometimes the person.
 
 A required fact is an argument, so it cannot be left out. When a required fact is set by a pipe step, the unfinished value gets its own type.
 
-#### ✅ Good: a reminder with no time is a `ReminderDraft`. `add_reminder` does not accept one <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_draft_type.gleam#L4-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ✅ Good: a reminder with no time is a `ReminderDraft`. `add_reminder` does not accept one <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_draft_type.gleam#L20-L37"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn reminder(
@@ -203,7 +205,6 @@ pub fn daily_at(
 pub fn add_reminder(config: Config, reminder: Reminder(message)) -> Config {
   Config(reminder_names: [reminder.draft.name, ..config.reminder_names])
 }
-
 ```
 
 ### 9. Pass values, never names as text
@@ -218,7 +219,7 @@ A thing is named once, in its own constructor. Everywhere else it is passed as a
   subscribe(to: "order_paid", handler: send_receipt)
 ```
 
-#### ✅ Good: the value carries its type, so a handler for the wrong kind of message does not compile <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_values_good.gleam#L5-L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ✅ Good: the value carries its type, so a handler for the wrong kind of message does not compile <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_values_good.gleam#L13-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn order_paid() -> Topic(OrderPaid) {
@@ -228,7 +229,6 @@ pub fn order_paid() -> Topic(OrderPaid) {
 pub fn subscribe_receipts() -> Nil {
   subscribe(to: order_paid(), handler: send_receipt)
 }
-
 ```
 
 ### 10. A value gets its shape before its name
@@ -302,7 +302,7 @@ A repeating time, such as a daily schedule, is a UTC time too. Its local display
 
 A Dream package does not keep its own copy of what the app already knows. When it needs that data, it asks through a named function the app supplies.
 
-#### ✅ Good: the package asks the app through a named function <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_app_data.gleam#L6-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ✅ Good: the package asks the app through a named function <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/api_design_app_data.gleam#L30-L42"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn load_organizations(
@@ -318,7 +318,6 @@ pub fn digest_reminder(connection: Connection) -> Reminder {
     for: every_organization(load_organizations, connection),
   )
 }
-
 ```
 
 **Test:** does the package store something that can go stale when the app's own data changes?

@@ -2,25 +2,38 @@
 //// request of the service as its first parameter, and returns a
 //// `ForecastError` that says what went wrong.
 
-import dream_http_client/client.{type ClientRequest, type StreamFailure}
-import gleam/bytes_tree.{type BytesTree}
-import gleam/dynamic/decode.{type Decoder}
-import gleam/http
+import dream_http_client/client.{
+  type ClientRequest, type SendError, type StreamFailure, type TransportError,
+  HttpFailure, RequestError, ResponseError, TimedOut, TransportFailure,
+  add_header, connect_timeout, method, new, path, send, stream_failure_to_string,
+  stream_yielder, timeout, transport_error_to_string,
+}
+import gleam/bytes_tree.{type BytesTree, to_bit_array}
+import gleam/dynamic/decode.{type Decoder, field, success}
+import gleam/http.{type Scheme, Post}
 import gleam/int
-import gleam/json
+import gleam/json.{
+  UnableToDecode, UnexpectedByte, UnexpectedEndOfInput, UnexpectedSequence,
+  object, parse_bits,
+}
 import gleam/list
-import gleam/result
-import gleam/string
-import gleam/yielder.{type Yielder}
+import gleam/result.{map_error, try}
+import gleam/string.{join}
+import gleam/yielder.{type Yielder, Done, Next, append, empty, single, step}
 
+/// The weather reported by the service for a city.
 pub type Forecast {
+  /// Build a forecast from its decoded fields.
   Forecast(city: String, high: Int, low: Int)
 }
 
+/// The subscription returned when a city watch is created.
 pub type Watch {
+  /// Build a watch from its decoded fields.
   Watch(id: String, city: String)
 }
 
+/// An upstream request or response that prevented a forecast.
 pub type ForecastError {
   /// The service does not know the city: it answered 404.
   UnknownCity(city: String)
@@ -33,99 +46,118 @@ pub type ForecastError {
 
 /// The base request of the forecast service. Each call waits at most 1
 /// second for a connection, and at most 2 seconds for the answer.
-pub fn base_request(
-  scheme: http.Scheme,
-  host: String,
-  port: Int,
-) -> ClientRequest {
-  client.new()
+///
+/// ```gleam
+/// import forecast_service.{base_request}
+///
+/// pub fn preview(scheme) {
+///   base_request(scheme, "localhost", 3000)
+/// }
+/// ```
+pub fn base_request(scheme: Scheme, host: String, port: Int) -> ClientRequest {
+  new()
   |> client.scheme(scheme)
   |> client.host(host)
   |> client.port(port)
-  |> client.connect_timeout(1000)
-  |> client.timeout(2000)
-  |> client.add_header("accept", "application/json")
+  |> connect_timeout(1000)
+  |> timeout(2000)
+  |> add_header("accept", "application/json")
 }
 
 /// The forecast of `city`, from `GET /v1/forecasts/<city>`.
+///
+/// ```gleam
+/// import forecast_service.{get_forecast}
+///
+/// pub fn load_example(service) {
+///   get_forecast(service, "London")
+/// }
+/// ```
 pub fn get_forecast(
   service: ClientRequest,
   city: String,
 ) -> Result(Forecast, ForecastError) {
-  use response <- result.try(
+  use response <- try(
     service
-    |> client.path("/v1/forecasts/" <> city)
-    |> client.send()
-    |> result.map_error(send_error_to_forecast_error(_, city)),
+    |> path("/v1/forecasts/" <> city)
+    |> send()
+    |> map_error(send_error_to_forecast_error(_, city)),
   )
-  decode_body(response.body, forecast_decoder())
+  parse_body(response.body, forecast_decoder())
 }
 
 /// Asks the service to watch `city`, with `POST /v1/watches` and the
 /// JSON `{"city": city}`.
-pub fn watch_city(
+///
+/// ```gleam
+/// import forecast_service.{get_city_updates}
+///
+/// pub fn load_example(service) {
+///   get_city_updates(service, "London")
+/// }
+/// ```
+pub fn get_city_updates(
   service: ClientRequest,
   city: String,
 ) -> Result(Watch, ForecastError) {
-  let body = json.object([#("city", json.string(city))]) |> json.to_string
-  use response <- result.try(
+  let body = object([#("city", json.string(city))]) |> json.to_string
+  use response <- try(
     service
-    |> client.method(http.Post)
-    |> client.path("/v1/watches")
-    |> client.add_header("content-type", "application/json")
+    |> method(Post)
+    |> path("/v1/watches")
+    |> add_header("content-type", "application/json")
     |> client.body(body)
-    |> client.send()
-    |> result.map_error(send_error_to_forecast_error(_, city)),
+    |> send()
+    |> map_error(send_error_to_forecast_error(_, city)),
   )
-  decode_body(response.body, watch_decoder())
+  parse_body(response.body, watch_decoder())
 }
 
 /// The hourly forecast of `city`, from `GET /v1/forecasts/<city>/hourly`,
 /// chunk by chunk as the service sends it. The first chunk tells if the
 /// service answered, so a 404 or a timeout is an `Error` here, before the
 /// status of our own response goes out.
-pub fn stream_hourly(
+///
+/// ```gleam
+/// import forecast_service.{get_hourly_stream}
+///
+/// pub fn load_example(service) {
+///   get_hourly_stream(service, "London")
+/// }
+/// ```
+pub fn get_hourly_stream(
   service: ClientRequest,
   city: String,
 ) -> Result(Yielder(BitArray), ForecastError) {
   let chunks =
     service
-    |> client.path("/v1/forecasts/" <> city <> "/hourly")
-    |> client.stream_yielder()
-  case yielder.step(chunks) {
-    yielder.Next(Ok(first), rest) ->
-      Ok(
-        yielder.single(Ok(first))
-        |> yielder.append(rest)
-        |> yielder.map(chunk_or_failure_line),
-      )
-    yielder.Next(Error(failure), _rest) ->
-      Error(stream_failure_to_forecast_error(failure, city))
-    yielder.Done -> Ok(yielder.empty())
-  }
+    |> path("/v1/forecasts/" <> city <> "/hourly")
+    |> stream_yielder()
+  get_forecast_stream(chunks, city)
 }
 
 // After the first chunk, our status is already sent. A failure can only
 // end the stream with a line that says what went wrong.
-fn chunk_or_failure_line(chunk: Result(BytesTree, StreamFailure)) -> BitArray {
+fn format_chunk_or_failure_line(
+  chunk: Result(BytesTree, StreamFailure),
+) -> BitArray {
   case chunk {
-    Ok(bytes) -> bytes_tree.to_bit_array(bytes)
+    Ok(bytes) -> to_bit_array(bytes)
     Error(failure) -> <<
       "The forecast service failed: ":utf8,
-      client.stream_failure_to_string(failure):utf8,
+      stream_failure_to_string(failure):utf8,
       "\n":utf8,
     >>
   }
 }
 
 fn send_error_to_forecast_error(
-  error: client.SendError,
+  error: SendError,
   city: String,
 ) -> ForecastError {
   case error {
-    client.ResponseError(response:) ->
-      status_to_forecast_error(response.status, city)
-    client.RequestError(error:) -> transport_error_to_forecast_error(error)
+    ResponseError(response:) -> status_to_forecast_error(response.status, city)
+    RequestError(error:) -> transport_error_to_forecast_error(error)
   }
 }
 
@@ -134,9 +166,8 @@ fn stream_failure_to_forecast_error(
   city: String,
 ) -> ForecastError {
   case failure {
-    client.HttpFailure(response:) ->
-      status_to_forecast_error(response.status, city)
-    client.TransportFailure(error:) -> transport_error_to_forecast_error(error)
+    HttpFailure(response:) -> status_to_forecast_error(response.status, city)
+    TransportFailure(error:) -> transport_error_to_forecast_error(error)
   }
 }
 
@@ -147,51 +178,60 @@ fn status_to_forecast_error(status: Int, city: String) -> ForecastError {
   }
 }
 
-fn transport_error_to_forecast_error(
-  error: client.TransportError,
-) -> ForecastError {
+fn transport_error_to_forecast_error(error: TransportError) -> ForecastError {
   case error {
-    client.TimedOut(timeout_ms:) -> NoAnswerInTime(timeout_ms)
-    _ -> ServiceFailed(client.transport_error_to_string(error))
+    TimedOut(timeout_ms:) -> NoAnswerInTime(timeout_ms)
+    _ -> ServiceFailed(transport_error_to_string(error))
   }
 }
 
-fn decode_body(
-  body: BitArray,
-  decoder: Decoder(a),
-) -> Result(a, ForecastError) {
-  json.parse_bits(body, decoder)
-  |> result.map_error(fn(error) { ServiceFailed(describe_json_error(error)) })
+fn parse_body(body: BitArray, decoder: Decoder(a)) -> Result(a, ForecastError) {
+  parse_bits(body, decoder)
+  |> map_error(fn(error) { ServiceFailed(format_json_error(error)) })
 }
 
-fn describe_json_error(error: json.DecodeError) -> String {
+fn format_json_error(error: json.DecodeError) -> String {
   case error {
-    json.UnableToDecode(errors) ->
-      errors |> list.map(describe_decode_error) |> string.join("; ")
-    json.UnexpectedEndOfInput -> "The JSON ends too soon"
-    json.UnexpectedByte(byte) -> "The JSON has the byte " <> byte
-    json.UnexpectedSequence(sequence) -> "The JSON has " <> sequence
+    UnableToDecode(errors) ->
+      errors |> list.map(format_decode_error) |> join("; ")
+    UnexpectedEndOfInput -> "The JSON ends too soon"
+    UnexpectedByte(byte) -> "The JSON has the byte " <> byte
+    UnexpectedSequence(sequence) -> "The JSON has " <> sequence
   }
 }
 
-fn describe_decode_error(error: decode.DecodeError) -> String {
+fn format_decode_error(error: decode.DecodeError) -> String {
   "Expected "
   <> error.expected
   <> " at "
-  <> string.join(error.path, ".")
+  <> join(error.path, ".")
   <> ", found "
   <> error.found
 }
 
 fn forecast_decoder() -> Decoder(Forecast) {
-  use city <- decode.field("city", decode.string)
-  use high <- decode.field("high", decode.int)
-  use low <- decode.field("low", decode.int)
-  decode.success(Forecast(city:, high:, low:))
+  use city <- field("city", decode.string)
+  use high <- field("high", decode.int)
+  use low <- field("low", decode.int)
+  success(Forecast(city:, high:, low:))
 }
 
 fn watch_decoder() -> Decoder(Watch) {
-  use id <- decode.field("id", decode.string)
-  use city <- decode.field("city", decode.string)
-  decode.success(Watch(id:, city:))
+  use id <- field("id", decode.string)
+  use city <- field("city", decode.string)
+  success(Watch(id:, city:))
+}
+
+fn get_forecast_stream(chunks, city: String) {
+  case step(chunks) {
+    Next(Ok(first), rest) ->
+      Ok(
+        single(Ok(first))
+        |> append(rest)
+        |> yielder.map(format_chunk_or_failure_line),
+      )
+    Next(Error(failure), _rest) ->
+      Error(stream_failure_to_forecast_error(failure, city))
+    Done -> Ok(empty())
+  }
 }

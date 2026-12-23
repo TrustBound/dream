@@ -9,7 +9,7 @@ import dream/http/request.{
   type BodyReadError, type Request, type RequestBody, Http, Http1, Post, Request,
 }
 import dream/http/response.{
-  type Response, type ResponseBody, Bytes, Response, Stream, Text,
+  type Response, type ResponseBody, Bytes, File, Response, Stream, Text, Upgrade,
 }
 import gleam/option.{None, Some}
 import gleam/yielder.{type Yielder}
@@ -44,6 +44,8 @@ pub fn describe_body(body: ResponseBody) -> String {
     // Buffered binary: images, PDFs
     Bytes(_bytes) -> "buffered bytes"
     // Streaming: large files, real-time data, CSV exports
+    File(_) -> "File on disk"
+    Upgrade(_) -> "Protocol upgrade"
     Stream(_chunks) -> "stream"
   }
 }

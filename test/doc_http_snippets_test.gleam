@@ -1,56 +1,64 @@
 //// Tests for the snippets shown in the doc comments of the `dream/http`
 //// modules. Each snippet is in test/snippets/doc_http_*.gleam.
 
-import dream/dream
-import dream/http/error
+import dream/dream.{route_request}
+import dream/http/error.{NotFound}
 import dream/http/header.{Header}
 import dream/http/request.{
   type Request, Delete, Get, Http2, Https, Post, Request,
 }
-import dream/http/response.{type Response, Bytes, Stream, Text}
+import dream/http/response.{type Response, Bytes, File, Stream, Text}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
-import fixtures/request as test_request
-import gleam/bit_array
-import gleam/json
-import gleam/list
+import fixtures/request.{
+  create_request, create_request_with_body, create_request_with_bytes,
+  create_request_with_params, create_streaming_request_from_strings,
+} as _
+import gleam/bit_array.{append, from_string}
+import gleam/json.{int, object}
+import gleam/list.{take}
 import gleam/option.{None, Some}
-import gleam/yielder
+import gleam/yielder.{fold, from_list}
 import matchers/extract_body_text.{extract_body_text}
-import snippets/doc_http_add_header
-import snippets/doc_http_binary_response
-import snippets/doc_http_empty_response
-import snippets/doc_http_get_header
-import snippets/doc_http_header_module
-import snippets/doc_http_header_name
-import snippets/doc_http_header_type
-import snippets/doc_http_header_value
+import snippets/doc_http_add_header.{add_cookies}
+import snippets/doc_http_binary_response.{serve_image}
+import snippets/doc_http_empty_response.{delete_user}
+import snippets/doc_http_get_header.{look_up_headers}
+import snippets/doc_http_header_module.{use_headers}
+import snippets/doc_http_header_name.{content_type_name}
+import snippets/doc_http_header_type.{response_headers}
+import snippets/doc_http_header_value.{content_type_value}
 import snippets/doc_http_html_response
 import snippets/doc_http_json_response
-import snippets/doc_http_redirect_response
-import snippets/doc_http_remove_header
-import snippets/doc_http_request
-import snippets/doc_http_request_body
-import snippets/doc_http_request_get_query_param
-import snippets/doc_http_request_has_content_type
-import snippets/doc_http_request_is_method
-import snippets/doc_http_request_method_to_string
-import snippets/doc_http_request_methods
+import snippets/doc_http_redirect_response.{create_post}
+import snippets/doc_http_remove_header.{remove_debug}
+import snippets/doc_http_request.{
+  describe_protocol, describe_version, read_user_id, read_user_id_with_format,
+  show_body, show_user_by_id, show_user_by_name,
+}
+import snippets/doc_http_request_body.{body_size}
+import snippets/doc_http_request_get_query_param.{search_term}
+import snippets/doc_http_request_has_content_type.{is_json}
+import snippets/doc_http_request_is_method.{is_post}
+import snippets/doc_http_request_method_to_string.{post_name}
+import snippets/doc_http_request_methods.{user_router}
 import snippets/doc_http_request_module
-import snippets/doc_http_request_parse_method
-import snippets/doc_http_request_set_params
-import snippets/doc_http_response_body
-import snippets/doc_http_response_module
-import snippets/doc_http_response_type
+import snippets/doc_http_request_parse_method.{delete_method}
+import snippets/doc_http_request_set_params.{with_user_id}
+import snippets/doc_http_response_body.{response_bodies}
+import snippets/doc_http_response_module.{
+  greeting, login_redirect, user, welcome_page,
+}
+import snippets/doc_http_response_type.{by_hand, with_builder}
 import snippets/doc_http_separate_imports
-import snippets/doc_http_set_header
+import snippets/doc_http_set_header.{replace_and_add}
 import snippets/doc_http_single_import
-import snippets/doc_http_sse_response
+import snippets/doc_http_sse_response.{events}
 import snippets/doc_http_status_module
-import snippets/doc_http_stream_response
-import snippets/doc_http_submodule_imports
-import snippets/doc_http_text_response
+import snippets/doc_http_stream_response.{export_users}
+import snippets/doc_http_submodule_imports.{error_status}
+import snippets/doc_http_text_response.{healthcheck}
 
 pub fn tests() -> TestSuite {
   describe("doc comment snippets for dream/http", [
@@ -63,7 +71,7 @@ pub fn tests() -> TestSuite {
 }
 
 fn user_request(id: String) -> Request {
-  test_request.create_request_with_params(Get, "/users/" <> id, [#("id", id)])
+  create_request_with_params(Get, "/users/" <> id, [#("id", id)])
 }
 
 fn http_module_tests() -> UnitNode {
@@ -111,10 +119,10 @@ fn http_module_tests() -> UnitNode {
     }),
     it("submodule imports map NotFound to 404", fn() {
       // Arrange
-      let http_error = error.NotFound("User not found")
+      let http_error = NotFound("User not found")
 
       // Act
-      let status = doc_http_submodule_imports.error_status(http_error)
+      let status = error_status(http_error)
 
       // Assert
       status
@@ -145,16 +153,10 @@ fn request_module_tests() -> UnitNode {
     }),
     it("method example routes DELETE /users/:id", fn() {
       // Arrange
-      let request = test_request.create_request(Delete, "/users/3")
+      let request = create_request(Delete, "/users/3")
 
       // Act
-      let response =
-        dream.route_request(
-          doc_http_request_methods.user_router(),
-          request,
-          Nil,
-          Nil,
-        )
+      let response = route_request(user_router(), request, Nil, Nil)
 
       // Assert
       response
@@ -165,11 +167,10 @@ fn request_module_tests() -> UnitNode {
     }),
     it("protocol example describes HTTPS", fn() {
       // Arrange
-      let request =
-        Request(..test_request.create_request(Get, "/"), protocol: Https)
+      let request = Request(..create_request(Get, "/"), protocol: Https)
 
       // Act
-      let description = doc_http_request.describe_protocol(request)
+      let description = describe_protocol(request)
 
       // Assert
       description
@@ -179,11 +180,10 @@ fn request_module_tests() -> UnitNode {
     }),
     it("version example describes HTTP/2", fn() {
       // Arrange
-      let request =
-        Request(..test_request.create_request(Get, "/"), version: Http2)
+      let request = Request(..create_request(Get, "/"), version: Http2)
 
       // Act
-      let description = doc_http_request.describe_version(request)
+      let description = describe_version(request)
 
       // Assert
       description
@@ -195,7 +195,7 @@ fn request_module_tests() -> UnitNode {
       // Arrange
       let request =
         Request(
-          ..test_request.create_request(Post, "/users/123"),
+          ..create_request(Post, "/users/123"),
           params: [#("id", "123")],
           body: request.Text("hello"),
         )
@@ -214,7 +214,7 @@ fn request_module_tests() -> UnitNode {
       // Arrange
       let request =
         Request(
-          ..test_request.create_request(Post, "/users/123"),
+          ..create_request(Post, "/users/123"),
           params: [#("id", "123")],
           body: request.Bytes(<<0xFF, 0xD8>>),
         )
@@ -231,13 +231,13 @@ fn request_module_tests() -> UnitNode {
     it("get_body_as_string example returns the streamed body", fn() {
       // Arrange
       let request =
-        test_request.create_streaming_request_from_strings(Post, "/", [
+        create_streaming_request_from_strings(Post, "/", [
           "hello ",
           "world",
         ])
 
       // Act
-      let response = doc_http_request.show_body(request, Nil, Nil)
+      let response = show_body(request, Nil, Nil)
 
       // Assert
       response
@@ -248,10 +248,10 @@ fn request_module_tests() -> UnitNode {
     }),
     it("RequestBody example measures a Text body in bytes", fn() {
       // Arrange
-      let request = test_request.create_request_with_body(Post, "/", "héllo")
+      let request = create_request_with_body(Post, "/", "héllo")
 
       // Act
-      let size = doc_http_request_body.body_size(request)
+      let size = body_size(request)
 
       // Assert
       size
@@ -261,11 +261,10 @@ fn request_module_tests() -> UnitNode {
     }),
     it("RequestBody example measures a Bytes body", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_bytes(Post, "/", <<0xFF, 0xD8, 0xFF>>)
+      let request = create_request_with_bytes(Post, "/", <<0xFF, 0xD8, 0xFF>>)
 
       // Act
-      let size = doc_http_request_body.body_size(request)
+      let size = body_size(request)
 
       // Assert
       size
@@ -276,13 +275,13 @@ fn request_module_tests() -> UnitNode {
     it("RequestBody example adds up the chunks of a Stream body", fn() {
       // Arrange
       let request =
-        test_request.create_streaming_request_from_strings(Post, "/", [
+        create_streaming_request_from_strings(Post, "/", [
           "hello ",
           "world",
         ])
 
       // Act
-      let size = doc_http_request_body.body_size(request)
+      let size = body_size(request)
 
       // Assert
       size
@@ -295,12 +294,12 @@ fn request_module_tests() -> UnitNode {
       let items = [Ok(<<"hello":utf8>>), Error(request.MalformedBody)]
       let broken_request =
         request.Request(
-          ..test_request.create_request(Post, "/"),
-          body: request.Stream(yielder.from_list(items)),
+          ..create_request(Post, "/"),
+          body: request.Stream(from_list(items)),
         )
 
       // Act
-      let size = doc_http_request_body.body_size(broken_request)
+      let size = body_size(broken_request)
 
       // Assert
       size
@@ -313,7 +312,7 @@ fn request_module_tests() -> UnitNode {
       let request = user_request("123")
 
       // Act
-      let parts = doc_http_request.read_user_id(request)
+      let parts = read_user_id(request)
 
       // Assert
       parts
@@ -326,7 +325,7 @@ fn request_module_tests() -> UnitNode {
       let request = user_request("123.json")
 
       // Act
-      let parts = doc_http_request.read_user_id_with_format(request)
+      let parts = read_user_id_with_format(request)
 
       // Assert
       parts
@@ -339,7 +338,7 @@ fn request_module_tests() -> UnitNode {
       let request = user_request("123")
 
       // Act
-      let response = doc_http_request.show_user_by_id(request, Nil, Nil)
+      let response = show_user_by_id(request, Nil, Nil)
 
       // Assert
       response
@@ -353,7 +352,7 @@ fn request_module_tests() -> UnitNode {
       let request = user_request("abc")
 
       // Act
-      let response = doc_http_request.show_user_by_id(request, Nil, Nil)
+      let response = show_user_by_id(request, Nil, Nil)
 
       // Assert
       response
@@ -365,12 +364,12 @@ fn request_module_tests() -> UnitNode {
     it("get_string_param example shows the user", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_params(Get, "/users/john", [
+        create_request_with_params(Get, "/users/john", [
           #("name", "john"),
         ])
 
       // Act
-      let response = doc_http_request.show_user_by_name(request, Nil, Nil)
+      let response = show_user_by_name(request, Nil, Nil)
 
       // Assert
       response
@@ -381,7 +380,7 @@ fn request_module_tests() -> UnitNode {
     }),
     it("request method_to_string example returns POST", fn() {
       // Act
-      let name = doc_http_request_method_to_string.post_name()
+      let name = post_name()
 
       // Assert
       name
@@ -391,7 +390,7 @@ fn request_module_tests() -> UnitNode {
     }),
     it("request parse_method example returns Delete", fn() {
       // Act
-      let method = doc_http_request_parse_method.delete_method()
+      let method = delete_method()
 
       // Assert
       method
@@ -401,7 +400,7 @@ fn request_module_tests() -> UnitNode {
     }),
     it("request get_query_param example decodes the value", fn() {
       // Act
-      let value = doc_http_request_get_query_param.search_term()
+      let value = search_term()
 
       // Assert
       value
@@ -413,12 +412,12 @@ fn request_module_tests() -> UnitNode {
       // Arrange
       let request =
         Request(
-          ..test_request.create_request(Post, "/users"),
+          ..create_request(Post, "/users"),
           content_type: Some("application/json; charset=utf-8"),
         )
 
       // Act
-      let matches = doc_http_request_has_content_type.is_json(request)
+      let matches = is_json(request)
 
       // Assert
       matches
@@ -430,10 +429,10 @@ fn request_module_tests() -> UnitNode {
       "request has_content_type example does not match a request with no content type",
       fn() {
         // Arrange
-        let request = test_request.create_request(Post, "/users")
+        let request = create_request(Post, "/users")
 
         // Act
-        let matches = doc_http_request_has_content_type.is_json(request)
+        let matches = is_json(request)
 
         // Assert
         matches
@@ -444,10 +443,10 @@ fn request_module_tests() -> UnitNode {
     ),
     it("request is_method example matches a POST request", fn() {
       // Arrange
-      let request = test_request.create_request(Post, "/users")
+      let request = create_request(Post, "/users")
 
       // Act
-      let matches = doc_http_request_is_method.is_post(request)
+      let matches = is_post(request)
 
       // Assert
       matches
@@ -457,10 +456,10 @@ fn request_module_tests() -> UnitNode {
     }),
     it("request is_method example does not match a GET request", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/users")
+      let request = create_request(Get, "/users")
 
       // Act
-      let matches = doc_http_request_is_method.is_post(request)
+      let matches = is_post(request)
 
       // Assert
       matches
@@ -470,10 +469,10 @@ fn request_module_tests() -> UnitNode {
     }),
     it("request set_params example sets the id", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/users/42")
+      let request = create_request(Get, "/users/42")
 
       // Act
-      let params = doc_http_request_set_params.with_user_id(request).params
+      let params = with_user_id(request).params
 
       // Assert
       params
@@ -486,9 +485,11 @@ fn request_module_tests() -> UnitNode {
 
 fn stream_bytes(response: Response) -> BitArray {
   case response.body {
-    Stream(stream) -> yielder.fold(stream, <<>>, bit_array.append)
-    Text(text) -> bit_array.from_string(text)
+    Stream(stream) -> fold(stream, <<>>, append)
+    Text(text) -> from_string(text)
     Bytes(bytes) -> bytes
+    File(_) | response.Upgrade(_) ->
+      panic as "Expected a buffered or chunked response"
   }
 }
 
@@ -496,7 +497,7 @@ fn response_module_tests() -> UnitNode {
   group("dream/http/response", [
     it("module example builds a text response", fn() {
       // Act
-      let response = doc_http_response_module.greeting()
+      let response = greeting()
 
       // Assert
       response
@@ -507,10 +508,10 @@ fn response_module_tests() -> UnitNode {
     }),
     it("module example builds a JSON response", fn() {
       // Arrange
-      let user_json = json.object([#("id", json.int(1))])
+      let user_json = object([#("id", int(1))])
 
       // Act
-      let response = doc_http_response_module.user(user_json)
+      let response = user(user_json)
 
       // Assert
       response
@@ -521,7 +522,7 @@ fn response_module_tests() -> UnitNode {
     }),
     it("module example builds an HTML response", fn() {
       // Act
-      let response = doc_http_response_module.welcome_page()
+      let response = welcome_page()
 
       // Assert
       response.content_type
@@ -531,7 +532,7 @@ fn response_module_tests() -> UnitNode {
     }),
     it("module example builds a redirect", fn() {
       // Act
-      let response = doc_http_response_module.login_redirect()
+      let response = login_redirect()
 
       // Assert
       #(response.status, response.headers)
@@ -539,41 +540,44 @@ fn response_module_tests() -> UnitNode {
       |> be_equal(#(303, [Header("Location", "/login")]))
       |> or_fail_with("login_redirect should be a 303 to /login")
     }),
-    it("response body example lists text and bytes bodies", fn() {
-      // Arrange
-      let data = json.object([#("id", json.int(1))])
-      let file_chunks = yielder.from_list([<<"chunk":utf8>>])
+    it(
+      "response body example distinguishes buffered bytes from a file path",
+      fn() {
+        // Arrange
+        let data = object([#("id", int(1))])
+        let file_chunks = from_list([<<"chunk":utf8>>])
 
-      // Act
-      let bodies =
-        doc_http_response_body.response_bodies(data, <<1, 2, 3>>, file_chunks)
+        // Act
+        let bodies = response_bodies(data, <<1, 2, 3>>, file_chunks)
 
-      // Assert
-      list.take(bodies, 3)
-      |> should()
-      |> be_equal([
-        Text("Hello, World!"),
-        Text("{\"id\":1}"),
-        Bytes(<<1, 2, 3>>),
-      ])
-      |> or_fail_with("response_bodies should list the text and bytes bodies")
-    }),
+        // Assert
+        take(bodies, 4)
+        |> should()
+        |> be_equal([
+          Text("Hello, World!"),
+          Text("{\"id\":1}"),
+          Bytes(<<1, 2, 3>>),
+          File("public/sample.pdf"),
+        ])
+        |> or_fail_with("The file body should carry its local path")
+      },
+    ),
     it("response type example: builder and direct construction match", fn() {
       // Arrange
       let user_json = "{\"id\":1}"
 
       // Act
-      let built = doc_http_response_type.with_builder(user_json)
+      let built = with_builder(user_json)
 
       // Assert
       built
       |> should()
-      |> be_equal(doc_http_response_type.by_hand(user_json))
+      |> be_equal(by_hand(user_json))
       |> or_fail_with("with_builder and by_hand should build the same response")
     }),
-    it("text_response example returns OK", fn() {
+    it("create_text_response example returns OK", fn() {
       // Act
-      let response = doc_http_text_response.healthcheck(Nil, Nil, Nil)
+      let response = healthcheck(Nil, Nil, Nil)
 
       // Assert
       response
@@ -582,7 +586,7 @@ fn response_module_tests() -> UnitNode {
       |> be_equal("OK")
       |> or_fail_with("healthcheck should return OK")
     }),
-    it("json_response example returns the user", fn() {
+    it("create_json_response example returns the user", fn() {
       // Act
       let response = doc_http_json_response.show_user(Nil, Nil, Nil)
 
@@ -593,7 +597,7 @@ fn response_module_tests() -> UnitNode {
       |> be_equal("{\"id\":123,\"name\":\"Alice\"}")
       |> or_fail_with("show_user should return Alice as JSON")
     }),
-    it("html_response example returns the page", fn() {
+    it("create_html_response example returns the page", fn() {
       // Act
       let response = doc_http_html_response.index(Nil, Nil, Nil)
 
@@ -606,9 +610,9 @@ fn response_module_tests() -> UnitNode {
       )
       |> or_fail_with("index should return the HTML page")
     }),
-    it("redirect_response example redirects to the post", fn() {
+    it("create_redirect_response example redirects to the post", fn() {
       // Act
-      let response = doc_http_redirect_response.create_post(Nil, Nil, Nil)
+      let response = create_post(Nil, Nil, Nil)
 
       // Assert
       #(response.status, response.headers)
@@ -616,14 +620,14 @@ fn response_module_tests() -> UnitNode {
       |> be_equal(#(303, [Header("Location", "/posts/123")]))
       |> or_fail_with("create_post should be a 303 to /posts/123")
     }),
-    it("empty_response example returns 204", fn() {
+    it("create_empty_response example returns 204", fn() {
       // Arrange
       let request = user_request("5")
       let services =
         doc_http_empty_response.Services(delete_user: fn(_user_id) { Nil })
 
       // Act
-      let response = doc_http_empty_response.delete_user(request, Nil, services)
+      let response = delete_user(request, Nil, services)
 
       // Assert
       #(response.status, response.body)
@@ -631,23 +635,26 @@ fn response_module_tests() -> UnitNode {
       |> be_equal(#(204, Text("")))
       |> or_fail_with("delete_user should return 204 with no body")
     }),
-    it("binary_response example returns 404 when logo.png is missing", fn() {
-      // Act
-      let response = doc_http_binary_response.serve_image(Nil, Nil, Nil)
+    it(
+      "create_binary_response example returns 404 when logo.png is missing",
+      fn() {
+        // Act
+        let response = serve_image(Nil, Nil, Nil)
 
-      // Assert
-      response.status
-      |> should()
-      |> be_equal(404)
-      |> or_fail_with("serve_image should return 404 without logo.png")
-    }),
-    it("stream_response example streams one CSV row for each user", fn() {
+        // Assert
+        response.status
+        |> should()
+        |> be_equal(404)
+        |> or_fail_with("serve_image should return 404 without logo.png")
+      },
+    ),
+    it("create_stream_response example streams one CSV row for each user", fn() {
       // Arrange
       let services =
         doc_http_stream_response.Services(user_names: ["Alice", "Bob"])
 
       // Act
-      let response = doc_http_stream_response.export_users(Nil, Nil, services)
+      let response = export_users(Nil, Nil, services)
 
       // Assert
       stream_bytes(response)
@@ -655,9 +662,9 @@ fn response_module_tests() -> UnitNode {
       |> be_equal(<<"Alice\nBob\n":utf8>>)
       |> or_fail_with("export_users should stream Alice and Bob")
     }),
-    it("sse_response example sets the event stream headers", fn() {
+    it("create_sse_response example sets the event stream headers", fn() {
       // Act
-      let headers = doc_http_sse_response.events().headers
+      let headers = events().headers
 
       // Assert
       headers
@@ -676,7 +683,7 @@ fn header_module_tests() -> UnitNode {
   group("dream/http/header", [
     it("module example gets, sets and adds headers", fn() {
       // Act
-      let result = doc_http_header_module.use_headers()
+      let result = use_headers()
 
       // Assert
       result
@@ -693,7 +700,7 @@ fn header_module_tests() -> UnitNode {
     }),
     it("Header example builds three headers", fn() {
       // Act
-      let headers = doc_http_header_type.response_headers()
+      let headers = response_headers()
 
       // Assert
       headers
@@ -707,7 +714,7 @@ fn header_module_tests() -> UnitNode {
     }),
     it("get_header_name example returns Content-Type", fn() {
       // Act
-      let name = doc_http_header_name.content_type_name()
+      let name = content_type_name()
 
       // Assert
       name
@@ -717,7 +724,7 @@ fn header_module_tests() -> UnitNode {
     }),
     it("get_header_value example returns application/json", fn() {
       // Act
-      let value = doc_http_header_value.content_type_value()
+      let value = content_type_value()
 
       // Assert
       value
@@ -727,7 +734,7 @@ fn header_module_tests() -> UnitNode {
     }),
     it("get_header example ignores case and finds no missing header", fn() {
       // Act
-      let values = doc_http_get_header.look_up_headers()
+      let values = look_up_headers()
 
       // Assert
       values
@@ -737,7 +744,7 @@ fn header_module_tests() -> UnitNode {
     }),
     it("set_header example replaces and adds headers", fn() {
       // Act
-      let headers = doc_http_set_header.replace_and_add()
+      let headers = replace_and_add()
 
       // Assert
       headers
@@ -750,7 +757,7 @@ fn header_module_tests() -> UnitNode {
     }),
     it("add_header example keeps both Set-Cookie headers", fn() {
       // Act
-      let headers = doc_http_add_header.add_cookies()
+      let headers = add_cookies()
 
       // Assert
       headers
@@ -763,7 +770,7 @@ fn header_module_tests() -> UnitNode {
     }),
     it("remove_header example removes X-Debug", fn() {
       // Act
-      let headers = doc_http_remove_header.remove_debug()
+      let headers = remove_debug()
 
       // Assert
       headers

@@ -1,8 +1,10 @@
 //// Tests for dream/dream module.
 
 import dream/context.{AppContext}
-import dream/dream
-import dream/http/cookie
+import dream/dream.{
+  parse_cookie_string, parse_cookies_from_headers, route_request,
+}
+import dream/http/cookie.{create_cookie}
 import dream/http/header.{Header}
 import dream/http/request.{Get}
 import dream/router.{EmptyServices, route, router}
@@ -12,7 +14,7 @@ import dream_test/matchers.{
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
 import fixtures/handler.{id_param_handler, multi_param_handler, test_handler}
-import fixtures/request as test_request
+import fixtures/request.{create_request} as _
 import matchers/extract_body_text.{extract_body_text}
 import matchers/extract_cookie_name.{extract_cookie_name}
 import matchers/extract_cookie_value.{extract_cookie_value}
@@ -38,12 +40,11 @@ fn route_request_tests() -> UnitNode {
       let test_router =
         router()
         |> route(Get, "/test", test_handler, [])
-      let request = test_request.create_request(Get, "/test")
+      let request = create_request(Get, "/test")
       let context = AppContext(request_id: "test-id")
 
       // Act
-      let response =
-        dream.route_request(test_router, request, context, EmptyServices)
+      let response = route_request(test_router, request, context, EmptyServices)
 
       // Assert
       response
@@ -54,12 +55,11 @@ fn route_request_tests() -> UnitNode {
     }),
     it("returns 404 for no matching route", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/nonexistent")
+      let request = create_request(Get, "/nonexistent")
       let context = AppContext(request_id: "test-id")
 
       // Act
-      let response =
-        dream.route_request(router(), request, context, EmptyServices)
+      let response = route_request(router(), request, context, EmptyServices)
 
       // Assert
       response
@@ -70,12 +70,11 @@ fn route_request_tests() -> UnitNode {
     }),
     it("returns 'Route not found' body for no matching route", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/nonexistent")
+      let request = create_request(Get, "/nonexistent")
       let context = AppContext(request_id: "test-id")
 
       // Act
-      let response =
-        dream.route_request(router(), request, context, EmptyServices)
+      let response = route_request(router(), request, context, EmptyServices)
 
       // Assert
       response
@@ -97,7 +96,7 @@ fn parse_cookies_tests() -> UnitNode {
       ]
 
       // Act
-      let result = dream.parse_cookies_from_headers(headers)
+      let result = parse_cookies_from_headers(headers)
 
       // Assert
       result
@@ -110,7 +109,7 @@ fn parse_cookies_tests() -> UnitNode {
       let headers = [Header("Cookie", "session=abc123; theme=dark")]
 
       // Act
-      let result = dream.parse_cookies_from_headers(headers)
+      let result = parse_cookies_from_headers(headers)
 
       // Assert
       result
@@ -124,7 +123,7 @@ fn parse_cookies_tests() -> UnitNode {
       let headers = [Header("Cookie", "session=abc123; theme=dark")]
 
       // Act
-      let result = dream.parse_cookies_from_headers(headers)
+      let result = parse_cookies_from_headers(headers)
 
       // Assert
       result
@@ -141,7 +140,7 @@ fn parse_cookies_tests() -> UnitNode {
       ]
 
       // Act
-      let result = dream.parse_cookies_from_headers(headers)
+      let result = parse_cookies_from_headers(headers)
 
       // Assert
       result
@@ -154,7 +153,7 @@ fn parse_cookies_tests() -> UnitNode {
       let headers = [Header("COOKIE", "session=abc123")]
 
       // Act
-      let result = dream.parse_cookies_from_headers(headers)
+      let result = parse_cookies_from_headers(headers)
 
       // Assert
       result
@@ -168,7 +167,7 @@ fn parse_cookies_tests() -> UnitNode {
         let cookie_string = "session=abc123"
 
         // Act
-        let result = dream.parse_cookie_string(cookie_string)
+        let result = parse_cookie_string(cookie_string)
 
         // Assert
         result
@@ -181,7 +180,7 @@ fn parse_cookies_tests() -> UnitNode {
         let cookie_string = "session=abc123"
 
         // Act
-        let result = dream.parse_cookie_string(cookie_string)
+        let result = parse_cookie_string(cookie_string)
 
         // Assert
         result
@@ -195,7 +194,7 @@ fn parse_cookies_tests() -> UnitNode {
         let cookie_string = "session=abc123"
 
         // Act
-        let result = dream.parse_cookie_string(cookie_string)
+        let result = parse_cookie_string(cookie_string)
 
         // Assert
         result
@@ -209,7 +208,7 @@ fn parse_cookies_tests() -> UnitNode {
         let cookie_string = "session=abc123; theme=dark; lang=en"
 
         // Act
-        let result = dream.parse_cookie_string(cookie_string)
+        let result = parse_cookie_string(cookie_string)
 
         // Assert
         result
@@ -222,7 +221,7 @@ fn parse_cookies_tests() -> UnitNode {
         let cookie_string = "session="
 
         // Act
-        let result = dream.parse_cookie_string(cookie_string)
+        let result = parse_cookie_string(cookie_string)
 
         // Assert
         result
@@ -236,7 +235,7 @@ fn parse_cookies_tests() -> UnitNode {
         let cookie_string = " session = abc123 "
 
         // Act
-        let result = dream.parse_cookie_string(cookie_string)
+        let result = parse_cookie_string(cookie_string)
 
         // Assert
         result
@@ -250,7 +249,7 @@ fn parse_cookies_tests() -> UnitNode {
         let cookie_string = "token=abc=="
 
         // Act
-        let result = dream.parse_cookie_string(cookie_string)
+        let result = parse_cookie_string(cookie_string)
 
         // Assert
         result
@@ -270,12 +269,11 @@ fn handler_flow_tests() -> UnitNode {
       let test_router =
         router()
         |> route(Get, "/users/:id", id_param_handler, [])
-      let request = test_request.create_request(Get, "/users/123")
+      let request = create_request(Get, "/users/123")
       let context = AppContext(request_id: "test-id")
 
       // Act
-      let response =
-        dream.route_request(test_router, request, context, EmptyServices)
+      let response = route_request(test_router, request, context, EmptyServices)
 
       // Assert
       response
@@ -289,12 +287,11 @@ fn handler_flow_tests() -> UnitNode {
       let test_router =
         router()
         |> route(Get, "/users/:id", id_param_handler, [])
-      let request = test_request.create_request(Get, "/users/123")
+      let request = create_request(Get, "/users/123")
       let context = AppContext(request_id: "test-id")
 
       // Act
-      let response =
-        dream.route_request(test_router, request, context, EmptyServices)
+      let response = route_request(test_router, request, context, EmptyServices)
 
       // Assert
       response
@@ -308,12 +305,11 @@ fn handler_flow_tests() -> UnitNode {
       let test_router =
         router()
         |> route(Get, "/users/:user_id/posts/:post_id", multi_param_handler, [])
-      let request = test_request.create_request(Get, "/users/42/posts/99")
+      let request = create_request(Get, "/users/42/posts/99")
       let context = AppContext(request_id: "test-id")
 
       // Act
-      let response =
-        dream.route_request(test_router, request, context, EmptyServices)
+      let response = route_request(test_router, request, context, EmptyServices)
 
       // Assert
       response
@@ -327,12 +323,11 @@ fn handler_flow_tests() -> UnitNode {
       let test_router =
         router()
         |> route(Get, "/users/:id", id_param_handler, [])
-      let request = test_request.create_request(Get, "/users/123")
+      let request = create_request(Get, "/users/123")
       let context = AppContext(request_id: "test-id")
 
       // Act
-      let response =
-        dream.route_request(test_router, request, context, EmptyServices)
+      let response = route_request(test_router, request, context, EmptyServices)
 
       // Assert
       response
@@ -351,14 +346,14 @@ fn cookie_string_tests() -> UnitNode {
       let cookie_string = "theme=dark; flag"
 
       // Act
-      let cookies = dream.parse_cookie_string(cookie_string)
+      let cookies = parse_cookie_string(cookie_string)
 
       // Assert
       cookies
       |> should()
       |> be_equal([
-        cookie.simple_cookie("theme", "dark"),
-        cookie.simple_cookie("flag", ""),
+        create_cookie("theme", "dark"),
+        create_cookie("flag", ""),
       ])
       |> or_fail_with("flag has no = so its value is empty")
     }),

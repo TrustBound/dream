@@ -5,10 +5,12 @@
 
 import dream/context.{type EmptyContext}
 import dream/http/request.{type Request, Get}
-import dream/http/response.{type Response, text_response}
-import dream/http/status
+import dream/http/response.{type Response, create_text_response}
+import dream/http/status.{ok}
 import dream/router.{type EmptyServices, type Router, route}
-import dream/servers/mist/server.{bind, listen, max_body_size, router, server}
+import dream/servers/mist/server.{
+  bind, listen, router, server, set_max_body_size,
+}
 
 pub fn main() {
   let assert Ok(Nil) =
@@ -20,7 +22,7 @@ pub fn create_server() {
   server()
   |> router(create_router())
   // 100MB for buffered routes (default is 10MB)
-  |> max_body_size(100_000_000)
+  |> set_max_body_size(100_000_000)
   |> bind("localhost")
 }
 
@@ -34,5 +36,5 @@ fn index(
   _context: EmptyContext,
   _services: EmptyServices,
 ) -> Response {
-  text_response(status.ok, "Hello")
+  create_text_response(ok, "Hello")
 }

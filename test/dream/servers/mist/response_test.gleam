@@ -1,26 +1,34 @@
 //// Tests for dream/servers/mist/response module.
 
-import dream/http/cookie.{Cookie, Lax, None, secure_cookie, simple_cookie}
+import dream/http/cookie.{Cookie, Lax, None, create_cookie, create_secure_cookie}
 import dream/http/header.{Header}
-import dream/http/response.{Response, Stream, Text}
+import dream/http/response.{File, Response, Stream, Text}
 import dream/servers/mist/response as mist_response
 import dream_test/matchers.{
   be_equal, contain, contain_string, or_fail_with, should,
 }
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
-import fixtures/mist_connection
-import gleam/erlang/process.{type Subject}
-import gleam/http
+import fixtures/mist_connection.{
+  await_transfer, close_connection_socket, close_socket, closed_connection,
+  open_connection, read_file_response, receive_file_chunks,
+  start_accepting_factory, start_refusing_factory, stop_factory, watch_transfer,
+}
+import gleam/bit_array.{concat}
+import gleam/bytes_tree.{from_string}
+import gleam/erlang/process.{type Subject, new_subject, receive, send}
+import gleam/http.{Get}
 import gleam/http/response as http_response
-import gleam/option
-import gleam/yielder
+import gleam/list.{repeat}
+import gleam/option.{Some}
+import gleam/yielder.{type Yielder, empty, repeatedly}
 import matchers/count_mist_headers.{count_mist_headers}
 import matchers/extract_all_mist_header_values.{extract_all_mist_header_values}
 import matchers/extract_mist_header_value.{extract_mist_header_value}
 import matchers/have_mist_header.{have_mist_header}
 import matchers/have_mist_header_containing.{have_mist_header_containing}
-import mist
+import mist.{type Connection, type ResponseData, Bytes}
+import simplifile.{delete, read_bits, write_bits}
 
 // ============================================================================
 // Tests
@@ -31,6 +39,7 @@ pub fn tests() -> TestSuite {
     convert_tests(),
     multiple_set_cookie_tests(),
     cookie_attribute_tests(),
+    file_tests(),
     stream_tests(),
   ])
 }
@@ -45,7 +54,7 @@ fn convert_tests() -> UnitNode {
           body: Text("Hello World"),
           headers: [Header("Content-Type", "text/plain; charset=utf-8")],
           cookies: [],
-          content_type: option.Some("text/plain; charset=utf-8"),
+          content_type: Some("text/plain; charset=utf-8"),
         )
 
       // Act
@@ -85,7 +94,7 @@ fn convert_tests() -> UnitNode {
           body: Text("Hello World"),
           headers: [Header("Content-Type", "text/plain; charset=utf-8")],
           cookies: [],
-          content_type: option.Some("text/plain; charset=utf-8"),
+          content_type: Some("text/plain; charset=utf-8"),
         )
 
       // Act
@@ -99,7 +108,7 @@ fn convert_tests() -> UnitNode {
     }),
     it("converts simple cookie to Set-Cookie header", fn() {
       // Arrange
-      let cookie = simple_cookie("session", "abc123")
+      let cookie = create_cookie("session", "abc123")
       let dream_response =
         Response(
           status: 200,
@@ -120,7 +129,7 @@ fn convert_tests() -> UnitNode {
     }),
     it("preserves other headers when cookie present", fn() {
       // Arrange
-      let cookie = simple_cookie("session", "abc123")
+      let cookie = create_cookie("session", "abc123")
       let dream_response =
         Response(
           status: 200,
@@ -151,7 +160,7 @@ fn convert_tests() -> UnitNode {
             Header("X-API-Version", "v2"),
           ],
           cookies: [],
-          content_type: option.Some("application/json"),
+          content_type: Some("application/json"),
         )
 
       // Act
@@ -185,7 +194,7 @@ fn convert_tests() -> UnitNode {
     }),
     it("includes Secure attribute for secure cookie", fn() {
       // Arrange
-      let cookie = secure_cookie("auth_token", "secret123")
+      let cookie = create_secure_cookie("auth_token", "secret123")
       let dream_response =
         Response(
           status: 200,
@@ -207,7 +216,7 @@ fn convert_tests() -> UnitNode {
     }),
     it("includes HttpOnly attribute for secure cookie", fn() {
       // Arrange
-      let cookie = secure_cookie("auth_token", "secret123")
+      let cookie = create_secure_cookie("auth_token", "secret123")
       let dream_response =
         Response(
           status: 200,
@@ -229,7 +238,7 @@ fn convert_tests() -> UnitNode {
     }),
     it("includes SameSite=Strict attribute for secure cookie", fn() {
       // Arrange
-      let cookie = secure_cookie("auth_token", "secret123")
+      let cookie = create_secure_cookie("auth_token", "secret123")
       let dream_response =
         Response(
           status: 200,
@@ -262,8 +271,8 @@ fn multiple_set_cookie_tests() -> UnitNode {
           body: Text("OK"),
           headers: [],
           cookies: [
-            simple_cookie("session", "abc123"),
-            simple_cookie("theme", "dark"),
+            create_cookie("session", "abc123"),
+            create_cookie("theme", "dark"),
           ],
           content_type: option.None,
         )
@@ -288,8 +297,8 @@ fn multiple_set_cookie_tests() -> UnitNode {
           body: Text("OK"),
           headers: [],
           cookies: [
-            simple_cookie("session", "abc123"),
-            simple_cookie("theme", "dark"),
+            create_cookie("session", "abc123"),
+            create_cookie("theme", "dark"),
           ],
           content_type: option.None,
         )
@@ -311,8 +320,8 @@ fn multiple_set_cookie_tests() -> UnitNode {
           body: Text("OK"),
           headers: [],
           cookies: [
-            simple_cookie("session", "abc123"),
-            simple_cookie("theme", "dark"),
+            create_cookie("session", "abc123"),
+            create_cookie("theme", "dark"),
           ],
           content_type: option.None,
         )
@@ -334,9 +343,9 @@ fn multiple_set_cookie_tests() -> UnitNode {
           body: Text("OK"),
           headers: [],
           cookies: [
-            simple_cookie("a", "1"),
-            simple_cookie("b", "2"),
-            simple_cookie("c", "3"),
+            create_cookie("a", "1"),
+            create_cookie("b", "2"),
+            create_cookie("c", "3"),
           ],
           content_type: option.None,
         )
@@ -360,7 +369,7 @@ fn multiple_set_cookie_tests() -> UnitNode {
             status: 200,
             body: Text("OK"),
             headers: [Header("Set-Cookie", "manual=fromheader; Path=/")],
-            cookies: [simple_cookie("session", "abc123")],
+            cookies: [create_cookie("session", "abc123")],
             content_type: option.None,
           )
 
@@ -383,7 +392,7 @@ fn multiple_set_cookie_tests() -> UnitNode {
             status: 200,
             body: Text("OK"),
             headers: [Header("Set-Cookie", "manual=fromheader; Path=/")],
-            cookies: [simple_cookie("session", "abc123")],
+            cookies: [create_cookie("session", "abc123")],
             content_type: option.None,
           )
 
@@ -409,7 +418,7 @@ fn multiple_set_cookie_tests() -> UnitNode {
             status: 200,
             body: Text("OK"),
             headers: [Header("Set-Cookie", "manual=fromheader; Path=/")],
-            cookies: [simple_cookie("session", "abc123")],
+            cookies: [create_cookie("session", "abc123")],
             content_type: option.None,
           )
 
@@ -457,8 +466,8 @@ fn multiple_set_cookie_tests() -> UnitNode {
           body: Text("OK"),
           headers: [],
           cookies: [
-            simple_cookie("preferences", "lang=en"),
-            secure_cookie("auth_token", "secret123"),
+            create_cookie("preferences", "lang=en"),
+            create_secure_cookie("auth_token", "secret123"),
           ],
           content_type: option.None,
         )
@@ -483,8 +492,8 @@ fn multiple_set_cookie_tests() -> UnitNode {
           body: Text("OK"),
           headers: [],
           cookies: [
-            simple_cookie("preferences", "lang=en"),
-            secure_cookie("auth_token", "secret123"),
+            create_cookie("preferences", "lang=en"),
+            create_secure_cookie("auth_token", "secret123"),
           ],
           content_type: option.None,
         )
@@ -507,8 +516,8 @@ fn multiple_set_cookie_tests() -> UnitNode {
           body: Text("OK"),
           headers: [],
           cookies: [
-            simple_cookie("preferences", "lang=en"),
-            secure_cookie("auth_token", "secret123"),
+            create_cookie("preferences", "lang=en"),
+            create_secure_cookie("auth_token", "secret123"),
           ],
           content_type: option.None,
         )
@@ -533,10 +542,10 @@ fn multiple_set_cookie_tests() -> UnitNode {
             Header("Cache-Control", "no-store"),
           ],
           cookies: [
-            simple_cookie("session", "abc"),
-            simple_cookie("csrf", "token123"),
+            create_cookie("session", "abc"),
+            create_cookie("csrf", "token123"),
           ],
-          content_type: option.Some("text/html"),
+          content_type: Some("text/html"),
         )
 
       // Act
@@ -559,10 +568,10 @@ fn multiple_set_cookie_tests() -> UnitNode {
             Header("Cache-Control", "no-store"),
           ],
           cookies: [
-            simple_cookie("session", "abc"),
-            simple_cookie("csrf", "token123"),
+            create_cookie("session", "abc"),
+            create_cookie("csrf", "token123"),
           ],
-          content_type: option.Some("text/html"),
+          content_type: Some("text/html"),
         )
 
       // Act
@@ -586,10 +595,10 @@ fn multiple_set_cookie_tests() -> UnitNode {
             Header("Cache-Control", "no-store"),
           ],
           cookies: [
-            simple_cookie("session", "abc"),
-            simple_cookie("csrf", "token123"),
+            create_cookie("session", "abc"),
+            create_cookie("csrf", "token123"),
           ],
-          content_type: option.Some("text/html"),
+          content_type: Some("text/html"),
         )
 
       // Act
@@ -612,10 +621,10 @@ fn multiple_set_cookie_tests() -> UnitNode {
             Header("Cache-Control", "no-store"),
           ],
           cookies: [
-            simple_cookie("session", "abc"),
-            simple_cookie("csrf", "token123"),
+            create_cookie("session", "abc"),
+            create_cookie("csrf", "token123"),
           ],
-          content_type: option.Some("text/html"),
+          content_type: Some("text/html"),
         )
 
       // Act
@@ -639,12 +648,12 @@ fn cookie_attribute_tests() -> UnitNode {
           name: "id",
           value: "1",
           expires: option.None,
-          max_age: option.Some(3600),
-          domain: option.Some("example.com"),
-          path: option.Some("/app"),
+          max_age: Some(3600),
+          domain: Some("example.com"),
+          path: Some("/app"),
           secure: False,
           http_only: False,
-          same_site: option.Some(Lax),
+          same_site: Some(Lax),
         )
       let dream_response = response_with_cookie(cookie)
 
@@ -672,7 +681,7 @@ fn cookie_attribute_tests() -> UnitNode {
           path: option.None,
           secure: True,
           http_only: False,
-          same_site: option.Some(None),
+          same_site: Some(None),
         )
       let dream_response = response_with_cookie(cookie)
 
@@ -818,22 +827,140 @@ fn cookie_attribute_tests() -> UnitNode {
   ])
 }
 
+fn file_tests() -> UnitNode {
+  group("file bodies", [
+    it("delivers the original binary bytes with native framing", fn() {
+      // Arrange
+      let path = "examples/static/public/images/logo.png"
+      let assert Ok(expected) = read_bits(path)
+
+      // Act
+      let result = convert(create_file_response(path))
+      let bytes = read_file_response(result.body)
+
+      // Assert
+      #(bytes, result.headers)
+      |> should()
+      |> be_equal(#(Ok(expected), []))
+      |> or_fail_with("The transport owns the framing")
+    }),
+    it("returns 404 when the file has disappeared", fn() {
+      // Arrange
+      let response = create_file_response("build/missing-asset.jpg")
+
+      // Act
+      let result = convert(response)
+
+      // Assert
+      result.status
+      |> should()
+      |> be_equal(404)
+      |> or_fail_with("Missing asset")
+    }),
+    it("returns 404 when a directory cannot be opened as a file", fn() {
+      // Arrange
+      let response = create_file_response("examples/static/public")
+
+      // Act
+      let result = convert(response)
+
+      // Assert
+      result.status |> should() |> be_equal(404) |> or_fail_with("Directory")
+    }),
+    it("sends an empty file without a stream", fn() {
+      // Arrange
+      let path = "build/empty-response.bin"
+      let assert Ok(Nil) = write_bits(path, <<>>)
+
+      // Act
+      let result = convert(create_file_response(path))
+      let assert Ok(Nil) = delete(path)
+
+      // Assert
+      result.body
+      |> should()
+      |> be_equal(Bytes(from_string("")))
+      |> or_fail_with("Empty file")
+    }),
+    it("sends a large file in bounded chunks including its uneven tail", fn() {
+      // Arrange
+      let factory = start_accepting_factory()
+      let #(connection, client) = open_connection(<<>>, factory)
+      watch_transfer(factory, False, connection)
+      let request = mist_connection.request(Get, "/", [], connection)
+      let path = "build/large-response.bin"
+      let contents = create_large_file(path)
+
+      // Act
+      let _response = mist_response.convert(request, create_file_response(path))
+      let bytes = receive_file_chunks(client)
+      let outcome = await_transfer(factory)
+      close_socket(client)
+      stop_factory(factory)
+      let assert Ok(Nil) = delete(path)
+
+      // Assert
+      #(outcome, bytes)
+      |> should()
+      |> be_equal(#("completed", contents))
+      |> or_fail_with("Exact bytes and final chunk")
+    }),
+    it("aborts the transfer if the socket closes after the headers", fn() {
+      // Arrange
+      let factory = start_accepting_factory()
+      let #(connection, client) = open_connection(<<>>, factory)
+      watch_transfer(factory, True, connection)
+      let request = mist_connection.request(Get, "/", [], connection)
+      let path = "build/interrupted-response.bin"
+      let _contents = create_large_file(path)
+
+      // Act
+      let _response = mist_response.convert(request, create_file_response(path))
+      let outcome = await_transfer(factory)
+      close_socket(client)
+      stop_factory(factory)
+      let assert Ok(Nil) = delete(path)
+
+      // Assert
+      outcome
+      |> should()
+      |> contain_string("File transfer failed")
+      |> or_fail_with("A partial transfer must not finish normally")
+    }),
+  ])
+}
+
+fn create_large_file(path) {
+  let contents = concat(repeat(<<255, 0, 10>>, 90_001))
+  let assert Ok(Nil) = write_bits(path, contents)
+  contents
+}
+
+fn create_file_response(path) {
+  Response(
+    200,
+    File(path),
+    [Header("Content-Length", "123"), Header("Transfer-Encoding", "chunked")],
+    [],
+    option.None,
+  )
+}
+
 fn stream_tests() -> UnitNode {
   group("stream bodies", [
     it(
       "convert answers 400 when the chunk process of a stream cannot start",
       fn() {
         // Arrange
-        let factory = mist_connection.start_refusing_factory()
-        let #(connection, client) =
-          mist_connection.open_connection(<<>>, factory)
-        let request = mist_connection.request(connection, http.Get, "/", [])
-        let dream_response = stream_response(yielder.empty())
+        let factory = start_refusing_factory()
+        let #(connection, client) = open_connection(<<>>, factory)
+        let request = mist_connection.request(Get, "/", [], connection)
+        let dream_response = stream_response(empty())
 
         // Act
         let result = mist_response.convert(request, dream_response)
-        mist_connection.close_socket(client)
-        mist_connection.stop_factory(factory)
+        close_socket(client)
+        stop_factory(factory)
 
         // Assert
         result.status
@@ -844,18 +971,18 @@ fn stream_tests() -> UnitNode {
     ),
     it("convert stops reading a stream when a chunk cannot be sent", fn() {
       // Arrange
-      let factory = mist_connection.start_accepting_factory()
-      let #(connection, client) = mist_connection.open_connection(<<>>, factory)
-      let request = mist_connection.request(connection, http.Get, "/", [])
-      let reads = process.new_subject()
+      let factory = start_accepting_factory()
+      let #(connection, client) = open_connection(<<>>, factory)
+      let request = mist_connection.request(Get, "/", [], connection)
+      let reads = new_subject()
       let stream =
-        yielder.repeatedly(fn() { read_after_client_left(connection, reads) })
+        repeatedly(fn() { read_after_client_left(reads, connection) })
 
       // Act
       let _response = mist_response.convert(request, stream_response(stream))
       let read_count = count_reads(reads, 0)
-      mist_connection.close_socket(client)
-      mist_connection.stop_factory(factory)
+      close_socket(client)
+      stop_factory(factory)
 
       // Assert
       read_count
@@ -871,7 +998,7 @@ fn expiring_cookie(seconds_since_epoch: Int) -> cookie.Cookie {
   Cookie(
     name: "id",
     value: "1",
-    expires: option.Some(seconds_since_epoch),
+    expires: Some(seconds_since_epoch),
     max_age: option.None,
     domain: option.None,
     path: option.None,
@@ -891,7 +1018,7 @@ fn response_with_cookie(cookie: cookie.Cookie) -> response.Response {
   )
 }
 
-fn stream_response(stream: yielder.Yielder(BitArray)) -> response.Response {
+fn stream_response(stream: Yielder(BitArray)) -> response.Response {
   Response(
     status: 200,
     body: Stream(stream),
@@ -904,18 +1031,18 @@ fn stream_response(stream: yielder.Yielder(BitArray)) -> response.Response {
 /// Closes the socket, as if the client went away, records one read and
 /// gives a chunk.
 fn read_after_client_left(
-  connection: mist.Connection,
   reads: Subject(Nil),
+  connection: Connection,
 ) -> BitArray {
-  mist_connection.close_connection_socket(connection)
-  process.send(reads, Nil)
+  close_connection_socket(connection)
+  send(reads, Nil)
   <<"chunk":utf8>>
 }
 
 /// Counts reads until none comes for 300 ms. Stops at 5, because a stream
 /// that never stops would read forever.
 fn count_reads(reads: Subject(Nil), count: Int) -> Int {
-  case count >= 5, process.receive(reads, 300) {
+  case count >= 5, receive(reads, 300) {
     True, _ -> count
     False, Ok(Nil) -> count_reads(reads, count + 1)
     False, Error(Nil) -> count
@@ -926,14 +1053,9 @@ fn count_reads(reads: Subject(Nil), count: Int) -> Int {
 /// connection of the request, so a closed connection is enough.
 fn convert(
   dream_response: response.Response,
-) -> http_response.Response(mist.ResponseData) {
+) -> http_response.Response(ResponseData) {
   mist_response.convert(
-    mist_connection.request(
-      mist_connection.closed_connection(<<>>),
-      http.Get,
-      "/",
-      [],
-    ),
+    mist_connection.request(Get, "/", [], closed_connection(<<>>)),
     dream_response,
   )
 }

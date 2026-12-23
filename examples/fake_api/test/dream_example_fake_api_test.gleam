@@ -1,7 +1,9 @@
 import contract_tests
 import dream_test/reporters/bdd
-import dream_test/runner
-import envoy
+import dream_test/runner.{
+  default_timeout_ms, exit_on_failure, results_reporters, run,
+}
+import envoy.{get}
 import news_tests
 import outputs_tests
 
@@ -9,10 +11,10 @@ import outputs_tests
 /// until the first run ends: both runs use the same ports.
 pub fn main() {
   runner.new([news_tests.tests(), contract_tests.tests()])
-  |> runner.results_reporters([bdd.new()])
-  |> runner.exit_on_failure()
-  |> runner.run()
-  run_output_checks(envoy.get("NEWS_HEADLINES_URL"))
+  |> results_reporters([bdd.new()])
+  |> exit_on_failure()
+  |> run()
+  run_output_checks(get("NEWS_HEADLINES_URL"))
 }
 
 /// The output checks compare the reports with the outputs that the guide
@@ -23,10 +25,10 @@ fn run_output_checks(real_service_url: Result(String, Nil)) -> Nil {
     Ok(_url) -> Nil
     Error(Nil) -> {
       runner.new([outputs_tests.tests()])
-      |> runner.default_timeout_ms(30_000)
-      |> runner.results_reporters([bdd.new()])
-      |> runner.exit_on_failure()
-      |> runner.run()
+      |> default_timeout_ms(30_000)
+      |> results_reporters([bdd.new()])
+      |> exit_on_failure()
+      |> run()
       Nil
     }
   }

@@ -41,7 +41,7 @@ framework with `describe`/`it` blocks and chainable assertions.
 #### Test a function <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_testing_structure.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream/http/error.{InternalServerError}
+import dream/http/error.{InternalServerError, error_to_status_code}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
@@ -54,7 +54,7 @@ pub fn tests() -> TestSuite {
         let database_error = InternalServerError("Database connection failed")
 
         // Act
-        let result = error.to_status_code(database_error)
+        let result = error_to_status_code(database_error)
 
         // Assert
         result
@@ -77,7 +77,7 @@ Tests are registered in `test/dream_test.gleam`:
 import dream/context_test
 import dream/router_test
 import dream_test/reporters/bdd
-import dream_test/runner
+import dream_test/runner.{results_reporters, run}
 
 // ... other test modules
 
@@ -87,8 +87,8 @@ pub fn main() {
     router_test.tests(),
     // ... other modules
   ])
-  |> runner.results_reporters([bdd.new()])
-  |> runner.run()
+  |> results_reporters([bdd.new()])
+  |> run()
 }
 ```
 
@@ -100,11 +100,11 @@ The tests run the example above, so it leaves that call out.
 
 ### Assertions
 
-#### Assert values <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_testing_assertions.gleam#L3-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Assert values <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_testing_assertions.gleam#L3-L52"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream/http/error.{NotFound}
-import dream/http/params
+import dream/http/error.{NotFound, error_to_status_code}
+import dream/http/params.{require_int}
 import dream/http/request.{Get}
 import dream_test/matchers.{
   be_empty, be_equal, be_error, be_false, be_none, be_ok, be_some, be_true,
@@ -112,28 +112,39 @@ import dream_test/matchers.{
 }
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
-import fixtures/request as test_request
-import gleam/int
-import gleam/option.{Some}
+import fixtures/request.{create_request_with_params} as _
+import gleam/int.{is_even, parse}
+import gleam/option.{Some, from_result}
 
 pub fn tests() -> TestSuite {
   describe("assertions", [
     it("checks one value", fn() {
       // All assertions follow the pattern:
       // value |> should() |> matcher() |> or_fail_with("message")
-      error.to_status_code(NotFound("User not found"))
+
+      // Act
+      let actual_value = error_to_status_code(NotFound("User not found"))
+
+      // Assert
+      actual_value
       |> should()
       |> be_equal(404)
       |> or_fail_with("Expected 404")
     }),
     it("checks a value inside a result", fn() {
+      // Arrange
       let request =
-        test_request.create_request_with_params(Get, "/users/42", [
+        create_request_with_params(Get, "/users/42", [
           #("id", "42"),
         ])
 
       // Matchers can be chained:
-      params.require_int(request, "id")
+
+      // Act
+      let actual_value = require_int(request, "id")
+
+      // Assert
+      actual_value
       |> should()
       |> be_ok()
       |> be_equal(42)
@@ -199,24 +210,24 @@ and more). `handler.gleam` holds controllers for router tests
 #### Use request and handler fixtures <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_testing_fixtures.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream/context
-import dream/dream
+import dream/context.{new_context}
+import dream/dream.{route_request}
 import dream/http/request.{Get}
 import dream/http/response.{type Response}
 import dream/router.{EmptyServices, route, router}
 import fixtures/handler.{id_param_handler, test_handler}
-import fixtures/request as test_request
+import fixtures/request.{create_request} as _
 
 pub fn show_home() -> Response {
-  let request = test_request.create_request(Get, "/")
+  let request = create_request(Get, "/")
 
   router()
   |> route(method: Get, path: "/", controller: test_handler, middleware: [])
-  |> dream.route_request(request, context.new_context("test"), EmptyServices)
+  |> route_request(request, new_context("test"), EmptyServices)
 }
 
 pub fn show_user() -> Response {
-  let request = test_request.create_request(Get, "/users/42")
+  let request = create_request(Get, "/users/42")
 
   router()
   |> route(
@@ -225,7 +236,7 @@ pub fn show_user() -> Response {
     controller: id_param_handler,
     middleware: [],
   )
-  |> dream.route_request(request, context.new_context("test"), EmptyServices)
+  |> route_request(request, new_context("test"), EmptyServices)
 }
 ```
 
@@ -234,7 +245,7 @@ pub fn show_user() -> Response {
 #### Run code before and after each test <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_testing_hooks.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream/http/error.{BadRequest, NotFound}
+import dream/http/error.{BadRequest, NotFound, error_to_status_code}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{after_each, before_each, describe, it}
@@ -250,13 +261,22 @@ pub fn tests() -> TestSuite {
       Ok(Nil)
     }),
     it("answers a missing resource with 404", fn() {
-      error.to_status_code(NotFound("User not found"))
+      // Act
+      let actual_value = error_to_status_code(NotFound("User not found"))
+
+      // Assert
+      actual_value
       |> should()
       |> be_equal(404)
       |> or_fail_with("Expected 404")
     }),
     it("answers a bad request with 400", fn() {
-      error.to_status_code(BadRequest("Invalid email format"))
+      // Act
+      let actual_value =
+        error_to_status_code(BadRequest("Invalid email format"))
+
+      // Assert
+      actual_value
       |> should()
       |> be_equal(400)
       |> or_fail_with("Expected 400")
@@ -272,29 +292,33 @@ the tests in a `describe` or a `group`.
 
 Located in `test/benchmarks/`:
 
-#### Time router lookups <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_testing_benchmark.gleam#L3-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Time router lookups <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_testing_benchmark.gleam#L3-L30"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/context.{type AppContext}
 import dream/http/request.{type Request, Get}
-import dream/router.{type EmptyServices, type Router}
+import dream/router.{type EmptyServices, type Router, find_route, route}
 import dream_test/suite.{type TestSuite}
 import dream_test/types.{AssertionOk}
 import dream_test/unit.{describe, it}
 import fixtures/handler.{test_handler}
-import fixtures/request as test_request
-import gleam/float
-import gleam/int
-import gleam/io
+import fixtures/request.{create_request} as _
+import gleam/float.{to_precision}
+import gleam/int.{to_float}
+import gleam/io.{println}
 
 pub fn tests() -> TestSuite {
   describe("router speed", [
     it("finds a route among 100 routes", fn() {
+      // Arrange
       let resource_router = build_router(100)
-      let request = test_request.create_request(Get, "/resources/99")
+      let request = create_request(Get, "/resources/99")
       let elapsed = time_lookups(resource_router, request, 10_000)
 
-      io.println("[BENCH] 100-routes: " <> format_result(elapsed, 10_000))
+      // Act
+      println("[BENCH] 100-routes: " <> format_result(elapsed, 10_000))
+
+      // Assert
       Ok(AssertionOk)
     }),
   ])
@@ -438,22 +462,33 @@ Leave function names, constructors, error values and internal steps out of the n
 
 ### One Assertion Per Test
 
-#### Focused tests and a test with two assertions <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_testing_standards.gleam#L24-L68"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Focused tests and a test with two assertions <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_testing_standards.gleam#L25-L85"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-// ✅ Good - focused tests
 pub fn focused_tests() -> UnitNode {
   group("finding a route", [
     it("finds the route of an exact path", fn() {
-      let request = test_request.create_request(Get, "/users")
-      find_route(create_user_router(), request)
+      // Arrange
+      let request = create_request(Get, "/users")
+
+      // Act
+      let actual_value = find_route(create_user_router(), request)
+
+      // Assert
+      actual_value
       |> should()
       |> be_some()
       |> or_fail_with("Expected a route for /users")
     }),
     it("reads the parameters of a path", fn() {
-      let request = test_request.create_request(Get, "/users/42")
-      find_route(create_user_router(), request)
+      // Arrange
+      let request = create_request(Get, "/users/42")
+
+      // Act
+      let actual_value = find_route(create_user_router(), request)
+
+      // Assert
+      actual_value
       |> should()
       |> be_some()
       |> extract_route_params()
@@ -466,13 +501,16 @@ pub fn focused_tests() -> UnitNode {
 // ❌ Bad - multiple assertions
 pub fn unfocused_test() -> UnitNode {
   it("finds a route and reads its parameters", fn() {
+    // Arrange
     // Two things being tested
-    let request = test_request.create_request(Get, "/users/42")
+    let request = create_request(Get, "/users/42")
     let route_found =
       find_route(create_user_router(), request)
       |> should()
       |> be_some()
       |> or_fail_with("Expected a route for /users/42")
+
+    // Act
     let params_extracted =
       find_route(create_user_router(), request)
       |> should()
@@ -480,6 +518,8 @@ pub fn unfocused_test() -> UnitNode {
       |> extract_route_params()
       |> be_equal([#("id", "42")])
       |> or_fail_with("Expected the id param")
+
+    // Assert
     case route_found {
       Ok(AssertionOk) -> params_extracted
       _failure -> route_found
@@ -490,35 +530,14 @@ pub fn unfocused_test() -> UnitNode {
 
 ### No Nested Cases
 
-#### A nested case and a helper function <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_testing_standards.gleam#L70-L97"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Match a response and delegate body extraction <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_testing_standards.gleam#L87-L93"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-// ❌ Bad
-pub fn extract_text(result: MatchResult(Response)) -> MatchResult(String) {
-  case result {
-    MatchFailed(failure) -> MatchFailed(failure)
-    MatchOk(response) -> {
-      case response.body {
-        // Nested!
-        Text(text) -> MatchOk(text)
-        _non_text_body -> non_text_body_failure()
-      }
-    }
-  }
-}
-
 // ✅ Good
 pub fn extract_body_text(result: MatchResult(Response)) -> MatchResult(String) {
   case result {
     MatchFailed(failure) -> MatchFailed(failure)
     MatchOk(response) -> extract_from_body(response.body)
-  }
-}
-
-fn extract_from_body(body: ResponseBody) -> MatchResult(String) {
-  case body {
-    Text(text) -> MatchOk(text)
-    _non_text_body -> non_text_body_failure()
   }
 }
 ```
@@ -527,29 +546,24 @@ fn extract_from_body(body: ResponseBody) -> MatchResult(String) {
 
 Never discard errors:
 
-#### A discarded error and a handled error <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_testing_standards.gleam#L99-L114"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Preserve the error and answer a bad request <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_testing_standards.gleam#L96-L106"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-// ❌ Bad
-pub fn get_user_id(request: Request) -> Int {
-  case require_int(request, "id") {
-    Ok(id) -> id
-    // Error details lost
-    Error(_) -> 0
-  }
+pub fn get_user_id(request: Request) -> Result(Int, Error) {
+  require_int(request, "id")
 }
 
 // ✅ Good
 pub fn show_user(request: Request) -> Response {
   case require_int(request, "id") {
-    Ok(id) -> text_response(200, "User " <> int.to_string(id))
-    Error(reason) -> text_response(400, error.get_error_message(reason))
+    Ok(id) -> create_text_response(200, "User " <> to_string(id))
+    Error(reason) -> create_text_response(400, get_error_message(reason))
   }
 }
 ```
 
-`get_user_id` returns `0` when the id is missing or is not an integer, so the
-caller cannot tell a bad request from user 0, and the reason is gone.
+`get_user_id` returns a typed error for a missing or invalid id.
+This lets the caller distinguish an invalid request from user 0.
 `show_user` sends the reason back in a 400 response.
 
 ## Coverage
@@ -581,7 +595,7 @@ Five jobs on every PR:
 
 ### PostgreSQL Service
 
-#### The PostgreSQL service <a href="https://github.com/TrustBound/dream/blob/3.0.0/.github/workflows/ci.yml#L138-L149"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The PostgreSQL service <a href="https://github.com/TrustBound/dream/blob/3.0.0/.github/workflows/ci.yml#L175-L186"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```yaml
     services:
@@ -600,7 +614,7 @@ Five jobs on every PR:
 
 ### Environment
 
-#### The environment of the integration job <a href="https://github.com/TrustBound/dream/blob/3.0.0/.github/workflows/ci.yml#L190-L193"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The environment of the integration job <a href="https://github.com/TrustBound/dream/blob/3.0.0/.github/workflows/ci.yml#L227-L230"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```yaml
         env:
@@ -664,3 +678,18 @@ lsof -i:3000
 - [dream_test documentation](https://hexdocs.pm/dream_test/3.0.0/)
 - [Cucumber Elixir](https://hexdocs.pm/cucumber/)
 - [GitHub Actions](https://docs.github.com/en/actions)
+
+
+## Test the example applications
+
+From the checkout root, run `make test-example-contracts` for every example,
+or `sh scripts/check-example-contracts.sh database tasks` for selected apps.
+Use an Erlang and Gleam installation matching the README, plus Docker for
+the database and search examples. Keep the ports on the example servers
+free. The runner starts its own PostgreSQL on loopback ports 5435 and 5437
+and OpenSearch on 9200, then stops just those containers when it exits.
+
+The runner executes each example in turn. A server that blocks on listen
+or exits on invalid configuration runs in its own VM. The HTTP checks
+start an actual listener and observe its response. Run the HTTP/1.1 and
+HTTP/2 scenarios separately with the integration targets.

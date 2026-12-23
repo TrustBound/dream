@@ -31,6 +31,10 @@ You need Dream, and a certificate and key as PEM files. Read [Build your first D
 ### The HTTPS start of the simple example <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/test/tls_main.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
+//// Starts the example over HTTPS, for the HTTP/2 run of the integration
+//// tests. It is the same server as `main`, plus `tls()` with the test
+//// certificate that `integration/run-scenarios.sh` writes.
+
 import dream/servers/mist/server.{bind, listen, router, server, tls}
 import router.{create_router}
 
@@ -77,14 +81,14 @@ Pass the paths to your certificate and key (PEM files) to `server.tls()`.
 ### Serve HTTPS <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/server_tls.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream/http.{ok, text_response}
+//// Doc comment example: dream/servers/mist/tls
+////
+//// A server that serves HTTPS, with HTTP/2 for clients that ask for it.
+
+import dream/http/api.{create_text_response, ok}
 import dream/http/request.{Get}
 import dream/router.{route}
-import dream/servers/mist/server.{listen_with_handle, router, server, tls}
-
-fn index(_request, _context, _services) {
-  text_response(ok, "Hello over HTTPS")
-}
+import dream/servers/mist/server.{router, server, start_with_handle, tls}
 
 pub fn start(certfile: String, keyfile: String, port: Int) {
   server()
@@ -93,11 +97,15 @@ pub fn start(certfile: String, keyfile: String, port: Int) {
     |> route(method: Get, path: "/", controller: index, middleware: []),
   )
   |> tls(certfile:, keyfile:)
-  |> listen_with_handle(port)
+  |> start_with_handle(port)
+}
+
+fn index(_request, _context, _services) {
+  create_text_response(ok, "Hello over HTTPS")
 }
 ```
 
-You can call `server.tls()` before or after the other settings. If a file does not exist, `listen()` and `listen_with_handle()` return `Error(InitFailed("TLS file not found: <path>"))`.
+You can call `server.tls()` before or after the other settings. If a file does not exist, `listen()` and `start_with_handle()` return `Error(InitFailed("TLS file not found: <path>"))`.
 
 
 ## Step 2: Check which protocol you get
@@ -142,7 +150,7 @@ To use HTTP/2 between the proxy and Dream as well:
 
 ## When the certificate is missing
 
-Dream checks that both files exist before it opens the port. `listen` and `listen_with_handle` return the error. In `main`, `let assert Ok(Nil) =` then stops the program. The `simple` example's plain HTTP run has no test certificate yet, so starting `tls_main` there shows the error:
+Dream checks that both files exist before it opens the port. `listen` and `start_with_handle` return the error. In `main`, `let assert Ok(Nil) =` then stops the program. The `simple` example's plain HTTP run has no test certificate yet, so starting `tls_main` there shows the error:
 
 ### Start tls_main with no certificate <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/test/integration/readme.sh#L62"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -167,7 +175,7 @@ The path in the message is the path you gave, relative to the folder the server 
 
 ## Test your code
 
-Start the HTTPS server with `listen_with_handle` in a test, and you get the start error as a value. This test gives the server of Step 1 a certificate path that doesn't exist:
+Start the HTTPS server with `start_with_handle` in a test, and you get the start error as a value. This test gives the server of Step 1 a certificate path that doesn't exist:
 
 ### Test the start error <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/guide_http2_test.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -182,23 +190,22 @@ Start the HTTPS server with `listen_with_handle` in a test, and you get the star
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/otp/actor
-import gleam/result
-import snippets/server_tls
+import gleam/otp/actor.{InitFailed}
+import gleam/result.{map}
+import snippets/server_tls.{start}
 
 pub fn tests() -> TestSuite {
   describe("server_tls.start", [
     it("names the certificate file that is missing", fn() {
       // Act
-      let started =
-        server_tls.start("priv/missing-cert.pem", "priv/missing-key.pem", 0)
+      let started = start("priv/missing-cert.pem", "priv/missing-key.pem", 0)
 
       // Assert
       started
-      |> result.map(fn(_handle) { Nil })
+      |> map(fn(_handle) { Nil })
       |> should
       |> be_equal(
-        Error(actor.InitFailed("TLS file not found: priv/missing-cert.pem")),
+        Error(InitFailed("TLS file not found: priv/missing-cert.pem")),
       )
       |> or_fail_with("a missing certificate should give InitFailed")
     }),

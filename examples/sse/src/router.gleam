@@ -1,44 +1,50 @@
-import controllers/sse_controller
-import dream/controllers/static
-import dream/http/request.{Get}
-import dream/http/response
-import dream/http/status
-import dream/router.{route, router}
-import middleware
+//// Routes for the sse application.
 
+import controllers/sse_controller.{handle_events, handle_named_events}
+import dream/controllers/static.{default_config, serve}
+import dream/http/request.{Get}
+import dream/http/response.{create_text_response}
+import dream/http/status.{ok}
+import dream/router.{route, router}
+import middleware.{add_security_headers, authorize_request, cors}
+
+/// Register the sse routes and their middleware in dispatch order.
+///
+/// ```gleam
+/// import router.{create}
+///
+/// pub fn application_routes() {
+///   create()
+/// }
+/// ```
 pub fn create() {
   router()
-  |> route(
-    Get,
-    "/health",
-    fn(_, _, _) { response.text_response(status.ok, "ok") },
-    [],
-  )
+  |> route(Get, "/health", fn(_, _, _) { create_text_response(ok, "ok") }, [])
   |> route(
     Get,
     "/client.js",
     fn(request, context, services) {
-      static.serve(
+      serve(
         request: request,
         context: context,
         services: services,
         root: "./assets",
         filepath: "client.js",
-        config: static.default_config(),
+        config: default_config(),
       )
     },
     [],
   )
-  |> route(Get, "/events", sse_controller.handle_events, [])
-  |> route(Get, "/events/named", sse_controller.handle_named_events, [])
-  |> route(Get, "/events/cors", sse_controller.handle_events, [
-    middleware.cors,
+  |> route(Get, "/events", handle_events, [])
+  |> route(Get, "/events/named", handle_named_events, [])
+  |> route(Get, "/events/cors", handle_events, [
+    cors,
   ])
-  |> route(Get, "/events/rejected", sse_controller.handle_events, [
-    middleware.reject_unauthorized,
+  |> route(Get, "/events/rejected", handle_events, [
+    authorize_request,
   ])
-  |> route(Get, "/events/stacked", sse_controller.handle_events, [
-    middleware.cors,
-    middleware.security_headers,
+  |> route(Get, "/events/stacked", handle_events, [
+    cors,
+    add_security_headers,
   ])
 }

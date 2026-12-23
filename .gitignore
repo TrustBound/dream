@@ -37,3 +37,10 @@ node_modules/
 # Temporary POC files
 tmp/
 
+
+**/.env
+**/.env.*
+!**/.env.example
+**/*.key
+**/*.p12
+**/*.pem

@@ -8,14 +8,17 @@
 //// example.
 
 import dream_test/matchers.{be_equal, or_fail_with, should}
-import dream_test/reporters/bdd
-import dream_test/runner
+import dream_test/reporters/bdd.{format}
+import dream_test/runner.{new, run, silent}
 import dream_test/suite.{type TestSuite}
-import dream_test/types.{type TestResult, TestResult}
+import dream_test/types.{
+  type TestResult, TestResult, report_hook_failures, report_reporter_crashes,
+  report_tests, run_report,
+}
 import dream_test/unit.{type UnitNode, describe, it}
-import gleam/list
-import gleam/string
-import simplifile
+import gleam/list.{drop_while, filter, map}
+import gleam/string.{join, split, starts_with, trim_start}
+import simplifile.{describe_error, read}
 import snippets/guide_api_patterns_test
 import snippets/guide_database_api_test
 import snippets/guide_deployment_test
@@ -98,27 +101,25 @@ fn report_test(name: String, suite: fn() -> TestSuite) -> UnitNode {
 /// The report of a suite as the bdd reporter formats it, with no times
 fn report_of(suite: TestSuite) -> String {
   let report =
-    runner.new([suite])
-    |> runner.silent()
-    |> runner.run()
-  let tests = list.map(types.report_tests(report), without_duration)
+    new([suite])
+    |> silent()
+    |> run()
+  let tests = map(report_tests(report), without_duration)
 
-  types.run_report(
+  run_report(
     tests: tests,
-    hook_failures: types.report_hook_failures(report),
-    reporter_crashes: types.report_reporter_crashes(report),
+    hook_failures: report_hook_failures(report),
+    reporter_crashes: report_reporter_crashes(report),
   )
-  |> bdd.format()
+  |> format()
   |> without_run_alone_lines()
 }
 
 fn without_run_alone_lines(report: String) -> String {
   report
-  |> string.split("\n")
-  |> list.filter(fn(line) {
-    !string.starts_with(string.trim_start(line), "Run it alone: ")
-  })
-  |> string.join("\n")
+  |> split("\n")
+  |> filter(fn(line) { !starts_with(trim_start(line), "Run it alone: ") })
+  |> join("\n")
 }
 
 fn without_duration(result: TestResult) -> TestResult {
@@ -126,22 +127,23 @@ fn without_duration(result: TestResult) -> TestResult {
 }
 
 fn expected(name: String) -> String {
-  case simplifile.read("test/outputs/" <> name <> ".txt") {
+  case read("test/outputs/" <> name <> ".txt") {
     Ok(text) -> text
-    Error(_) -> "test/outputs/" <> name <> ".txt is missing"
+    Error(reason) ->
+      "test/outputs/" <> name <> ".txt " <> describe_error(reason)
   }
 }
 
 /// The lines of a Gleam file after its module comment
 fn code_of(path: String) -> String {
-  case simplifile.read(path) {
+  case read(path) {
     Ok(text) -> drop_module_comment(text)
-    Error(_) -> path <> " is missing"
+    Error(reason) -> path <> " " <> describe_error(reason)
   }
 }
 
 fn drop_module_comment(text: String) -> String {
-  string.split(text, "\n")
-  |> list.drop_while(fn(line) { string.starts_with(line, "////") })
-  |> string.join("\n")
+  split(text, "\n")
+  |> drop_while(fn(line) { starts_with(line, "////") })
+  |> join("\n")
 }

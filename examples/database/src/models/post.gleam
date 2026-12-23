@@ -7,45 +7,77 @@ import dream/http/error.{type Error, InternalServerError, NotFound}
 import dream_errors
 import dream_postgres/error.{type PostgresError} as _
 import dream_postgres/pool.{type Connection}
-import gleam/dynamic/decode
+import gleam/dynamic/decode.{type Decoder, field, string, success}
 import gleam/list
-import gleam/option.{Some}
-import gleam/result
-import gleam/time/timestamp
-import sql
+import gleam/option.{Some, unwrap}
+import gleam/result.{map, map_error}
+import gleam/time/timestamp.{system_time}
+import sql.{create_post, find_posts, get_post}
 import types/post.{type Post, Post}
 
 /// List all posts for a user
-pub fn list(db: Connection, user_id: Int) -> Result(List(Post), Error) {
-  sql.list_posts(db, user_id)
-  |> result.map(list.map(_, row_to_post))
-  |> result.map_error(to_http_error)
+///
+/// ```gleam
+/// import models/post.{list}
+///
+/// pub fn load_example(database) {
+///   list(1, database)
+/// }
+/// ```
+pub fn list(user_id: Int, database: Connection) -> Result(List(Post), Error) {
+  find_posts(user_id, database)
+  |> map(list.map(_, row_to_post))
+  |> map_error(error_to_http_error)
 }
 
 /// Get a single post by ID
-pub fn get(db: Connection, id: Int) -> Result(Post, Error) {
-  sql.get_post(db, id)
-  |> result.map(row_to_post)
-  |> result.map_error(to_http_error)
+///
+/// ```gleam
+/// import models/post.{get}
+///
+/// pub fn load_example(database) {
+///   get(7, database)
+/// }
+/// ```
+pub fn get(id: Int, database: Connection) -> Result(Post, Error) {
+  get_post(id, database)
+  |> map(row_to_post)
+  |> map_error(error_to_http_error)
 }
 
 /// Create a new post
+///
+/// ```gleam
+/// import models/post.{create}
+///
+/// pub fn preview(database) {
+///   create(1, "Write the guide", "Read the plan", database)
+/// }
+/// ```
 pub fn create(
-  db: Connection,
   user_id: Int,
   title: String,
   content: String,
+  database: Connection,
 ) -> Result(Post, Error) {
-  sql.create_post(db, user_id, title, Some(content))
-  |> result.map(row_to_post)
-  |> result.map_error(to_http_error)
+  create_post(user_id, title, Some(content), database)
+  |> map(row_to_post)
+  |> map_error(error_to_http_error)
 }
 
 /// Decoder for post create requests
-pub fn decoder() -> decode.Decoder(#(String, String)) {
-  use title <- decode.field("title", decode.string)
-  use content <- decode.field("content", decode.string)
-  decode.success(#(title, content))
+///
+/// ```gleam
+/// import models/post.{decoder}
+///
+/// pub fn preview() {
+///   decoder()
+/// }
+/// ```
+pub fn decoder() -> Decoder(#(String, String)) {
+  use title <- field("title", string)
+  use content <- field("content", string)
+  success(#(title, content))
 }
 
 // Private helpers - all named functions
@@ -56,12 +88,12 @@ fn row_to_post(row: sql.Post) -> Post {
     user_id: row.user_id,
     title: row.title,
     content: row.content,
-    created_at: option.unwrap(row.created_at, timestamp.system_time()),
+    created_at: unwrap(row.created_at, system_time()),
   )
 }
 
 /// A query that finds no row is a 404. Every other failure is a 500.
-fn to_http_error(error: dream_errors.Error(PostgresError)) -> Error {
+fn error_to_http_error(error: dream_errors.Error(PostgresError)) -> Error {
   case error {
     dream_errors.NotFound(..) -> NotFound("Post not found")
     _ -> InternalServerError("Database error")

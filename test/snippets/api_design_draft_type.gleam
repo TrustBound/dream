@@ -1,6 +1,22 @@
 //// API design rule 8: a reminder with no time has its own type, so
 //// `add_reminder` cannot take one.
 
+pub type Topic(message) {
+  Topic(name: String)
+}
+
+pub type ReminderDraft(message) {
+  ReminderDraft(name: String, topic: Topic(message))
+}
+
+pub type Reminder(message) {
+  Reminder(draft: ReminderDraft(message), hour: Int, minute: Int)
+}
+
+pub type Config {
+  Config(reminder_names: List(String))
+}
+
 pub fn reminder(
   name name: String,
   to topic: Topic(message),
@@ -18,20 +34,4 @@ pub fn daily_at(
 
 pub fn add_reminder(config: Config, reminder: Reminder(message)) -> Config {
   Config(reminder_names: [reminder.draft.name, ..config.reminder_names])
-}
-
-pub type Topic(message) {
-  Topic(name: String)
-}
-
-pub type ReminderDraft(message) {
-  ReminderDraft(name: String, topic: Topic(message))
-}
-
-pub type Reminder(message) {
-  Reminder(draft: ReminderDraft(message), hour: Int, minute: Int)
-}
-
-pub type Config {
-  Config(reminder_names: List(String))
 }

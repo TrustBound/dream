@@ -9,20 +9,21 @@
 ////
 //// Extract and convert path parameters from routes:
 ////
-//// ### Read a path parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_path.gleam#L1-L13"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Read a path parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_path.gleam#L2-L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
-//// import dream/http/response.{type Response, json_response}
+//// import dream/http/response.{type Response, create_json_response}
 //// import dream/http/status.{bad_request, ok}
 //// import dream/http/transaction.{type Request, get_int_param}
-//// import gleam/json
+//// import gleam/json.{int, object, string, to_string}
 ////
 //// pub fn show_user(request: Request, _context, _services) -> Response {
 ////   let result = get_int_param(request, "id")
 ////
 ////   case result {
-////     Ok(id) -> json_response(ok, user_to_json(id))
-////     Error(message) -> json_response(bad_request, error_json(message))
+////     Ok(id) -> create_json_response(ok, user_to_json(id))
+////     Error(reason) ->
+////       create_json_response(bad_request, error_json(get_error_message(reason)))
 ////   }
 //// }
 //// ```
@@ -31,11 +32,11 @@
 ////
 //// PathParam automatically detects format extensions:
 ////
-//// ### Detect the format <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_format.gleam#L1-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Detect the format <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_format.gleam#L2-L18"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// import dream/http/transaction.{type PathParam, type Request, get_param}
-//// import gleam/option
+//// import gleam/option.{unwrap}
 ////
 //// pub fn describe_id(request: Request) -> String {
 ////   // Request to /users/123.json
@@ -48,24 +49,25 @@
 ////       // param.as_int is Ok(123)
 ////       use_param_data(param)
 ////     }
-////     Error(message) -> handle_param_error(message)
+////     Error(reason) -> handle_param_error(get_error_message(reason))
 ////   }
 //// }
 //// ```
 ////
 //// Use this for content negotiation without query strings.
 
+import dream/http/error.{type Error, BadRequest}
 import dream/http/request
-import dream/internal/path_parameter
+import dream/internal/routing/path_parameter.{find}
 import gleam/float
 import gleam/http
 import gleam/int
-import gleam/list
-import gleam/option
+import gleam/list.{filter}
+import gleam/option.{type Option, Some}
 import gleam/result
-import gleam/string
-import gleam/uri
-import gleam/yielder
+import gleam/string.{contains, lowercase, replace, split, split_once}
+import gleam/uri.{percent_decode}
+import gleam/yielder.{type Yielder}
 
 /// HTTP request methods
 ///
@@ -73,57 +75,77 @@ import gleam/yielder
 /// `Other`, with its name exactly as the client sent it. Method names are
 /// case-sensitive (RFC 9110, section 9.1).
 pub type Method {
+  /// Submit data for the target resource to process.
   Post
+  /// Retrieve a representation of the resource.
   Get
+  /// Create or replace the resource at the requested address.
   Put
+  /// Request removal of the target resource.
   Delete
+  /// Apply a partial change to the target resource.
   Patch
+  /// Ask which operations the resource supports.
   Options
+  /// Retrieve the response headers without a response body.
   Head
+  /// Establish a tunnel to the requested destination.
   Connect
+  /// Request a diagnostic loopback of the incoming message.
   Trace
+  /// Preserve the exact spelling of an unrecognized method.
   Other(String)
 }
 
 /// HTTP header type
 pub type Header {
+  /// One name and value pair. Multiple entries can share a name.
   Header(name: String, value: String)
 }
 
 /// SameSite cookie attribute
 pub type SameSite {
+  /// Restrict the cookie to same-site requests.
   Strict
+  /// Send the cookie for same-site requests and eligible top-level navigations.
   Lax
+  /// Allow cross-site cookie use. Browsers also require the Secure attribute.
   None
 }
 
 /// HTTP cookie type
 pub type Cookie {
+  /// A named cookie with its value and browser delivery policy.
   Cookie(
     name: String,
     value: String,
-    expires: option.Option(Int),
+    expires: Option(Int),
     // Unix timestamp
-    max_age: option.Option(Int),
+    max_age: Option(Int),
     // Seconds
-    domain: option.Option(String),
-    path: option.Option(String),
+    domain: Option(String),
+    path: Option(String),
     secure: Bool,
     http_only: Bool,
-    same_site: option.Option(SameSite),
+    same_site: Option(SameSite),
   )
 }
 
 /// HTTP protocol type
 pub type Protocol {
+  /// Use the unencrypted HTTP scheme.
   Http
+  /// Use HTTP over TLS.
   Https
 }
 
 /// HTTP version type
 pub type Version {
+  /// Exchange HTTP/1 messages on the connection.
   Http1
+  /// Exchange multiplexed HTTP/2 streams.
   Http2
+  /// Identify requests using HTTP/3 over QUIC.
   Http3
 }
 
@@ -134,9 +156,12 @@ pub type Version {
 /// - `Bytes` for images, PDFs, files
 /// - `Stream` for large files, AI responses, real-time data
 pub type ResponseBody {
+  /// The body is already decoded as UTF-8 text.
   Text(String)
+  /// Keep binary data intact without attempting to decode it.
   Bytes(BitArray)
-  Stream(yielder.Yielder(BitArray))
+  /// Consume the body one chunk at a time.
+  Stream(Yielder(BitArray))
 }
 
 /// HTTP request type
@@ -147,6 +172,7 @@ pub type ResponseBody {
 /// named `Text`, `Bytes` and `Stream`, and one module cannot define the same
 /// constructor name twice.
 pub type Request {
+  /// The incoming method, target, headers, body and routing information.
   Request(
     method: Method,
     protocol: Protocol,
@@ -156,14 +182,14 @@ pub type Request {
     // Raw query string
     params: List(#(String, String)),
     // Path parameters extracted from route pattern
-    host: option.Option(String),
-    port: option.Option(Int),
-    remote_address: option.Option(String),
+    host: Option(String),
+    port: Option(Int),
+    remote_address: Option(String),
     body: request.RequestBody,
     headers: List(Header),
     cookies: List(Cookie),
-    content_type: option.Option(String),
-    content_length: option.Option(Int),
+    content_type: Option(String),
+    content_length: Option(Int),
   )
 }
 
@@ -176,10 +202,11 @@ pub type Request {
 ///
 /// This makes content negotiation and type conversion trivial.
 pub type PathParam {
+  /// A captured route value with its raw spelling and parsed representation.
   PathParam(
     raw: String,
     value: String,
-    format: option.Option(String),
+    format: Option(String),
     as_int: Result(Int, Nil),
     as_float: Result(Float, Nil),
   )
@@ -190,12 +217,13 @@ pub type PathParam {
 /// The status field is an Int (HTTP status code like 200, 404, 500).
 /// For JSON encoding utilities, use dream_json.
 pub type Response {
+  /// The status, body and metadata returned to the client.
   Response(
     status: Int,
     body: ResponseBody,
     headers: List(Header),
     cookies: List(Cookie),
-    content_type: option.Option(String),
+    content_type: Option(String),
   )
 }
 
@@ -208,6 +236,8 @@ pub type Response {
 /// ### Get the cookie name <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_cookie_name.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.get_cookie_name`.
+///
 /// import dream/http/transaction.{get_cookie_name, simple_cookie}
 ///
 /// pub fn theme_cookie_name() -> String {
@@ -228,6 +258,8 @@ pub fn get_cookie_name(cookie: Cookie) -> String {
 /// ### Get the cookie value <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_cookie_value.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.get_cookie_value`.
+///
 /// import dream/http/transaction.{get_cookie_value, simple_cookie}
 ///
 /// pub fn theme_cookie_value() -> String {
@@ -243,7 +275,7 @@ pub fn get_cookie_value(cookie: Cookie) -> String {
 
 /// Create a simple cookie with just name and value
 ///
-/// Creates an unsecured cookie with no expiration. Use `secure_cookie()` for
+/// Creates an unsecured cookie with no expiration. Use `create_secure_cookie()` for
 /// sensitive data like sessions or authentication tokens.
 ///
 /// ## Example
@@ -251,6 +283,8 @@ pub fn get_cookie_value(cookie: Cookie) -> String {
 /// ### Create a simple cookie <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_simple_cookie.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.simple_cookie`.
+///
 /// import dream/http/transaction.{type Cookie, simple_cookie}
 ///
 /// pub fn theme_cookie() -> Cookie {
@@ -283,6 +317,8 @@ pub fn simple_cookie(name: String, value: String) -> Cookie {
 /// ### Create a secure cookie <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_secure_cookie.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.secure_cookie`.
+///
 /// import dream/http/transaction.{type Cookie, secure_cookie}
 ///
 /// pub fn session_cookie() -> Cookie {
@@ -300,7 +336,7 @@ pub fn secure_cookie(name: String, value: String) -> Cookie {
     path: option.None,
     secure: True,
     http_only: True,
-    same_site: option.Some(Strict),
+    same_site: Some(Strict),
   )
 }
 
@@ -313,6 +349,8 @@ pub fn secure_cookie(name: String, value: String) -> Cookie {
 /// ### Get the header name <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_header_name.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.get_header_name`.
+///
 /// import dream/http/transaction.{Header, get_header_name}
 ///
 /// pub fn content_type_name() -> String {
@@ -334,6 +372,8 @@ pub fn get_header_name(header: Header) -> String {
 /// ### Get the header value <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_header_value.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.get_header_value`.
+///
 /// import dream/http/transaction.{Header, get_header_value}
 ///
 /// pub fn content_type_value() -> String {
@@ -355,6 +395,8 @@ pub fn get_header_value(header: Header) -> String {
 /// ### Find a header <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_get_header.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.get_header`.
+///
 /// import dream/http/transaction.{Header, get_header}
 /// import gleam/option.{type Option}
 ///
@@ -364,30 +406,9 @@ pub fn get_header_value(header: Header) -> String {
 ///   get_header(headers, "content-type")
 /// }
 /// ```
-pub fn get_header(
-  headers: List(Header),
-  name: String,
-) -> option.Option(String) {
-  let normalized_name = string.lowercase(name)
+pub fn get_header(headers: List(Header), name: String) -> Option(String) {
+  let normalized_name = lowercase(name)
   get_header_recursive(headers, normalized_name)
-}
-
-/// Recursively search for a header by normalized name
-fn get_header_recursive(
-  headers: List(Header),
-  normalized_name: String,
-) -> option.Option(String) {
-  case headers {
-    [] -> option.None
-    [Header(name, value), ..rest] -> {
-      let header_normalized = string.lowercase(name)
-      let matches = header_normalized == normalized_name
-      case matches {
-        True -> option.Some(value)
-        False -> get_header_recursive(rest, normalized_name)
-      }
-    }
-  }
 }
 
 /// Set or replace a header
@@ -400,6 +421,8 @@ fn get_header_recursive(
 /// ### Set headers <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_set_header.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.set_header`.
+///
 /// import dream/http/transaction.{type Header, type Response, set_header}
 ///
 /// pub fn cache_headers(response: Response) -> List(Header) {
@@ -413,14 +436,9 @@ pub fn set_header(
   name: String,
   value: String,
 ) -> List(Header) {
-  let normalized_name = string.lowercase(name)
-  let filtered = list.filter(headers, header_name_mismatch(normalized_name))
+  let normalized_name = lowercase(name)
+  let filtered = filter(headers, is_header_name_mismatch(_, normalized_name))
   [Header(name, value), ..filtered]
-}
-
-/// Check if a header's name doesn't match the normalized name
-fn header_name_mismatch(normalized_name: String) -> fn(Header) -> Bool {
-  fn(header) { string.lowercase(get_header_name(header)) != normalized_name }
 }
 
 /// Add a header without removing existing ones with the same name
@@ -430,6 +448,8 @@ fn header_name_mismatch(normalized_name: String) -> fn(Header) -> Bool {
 /// ### Add headers with the same name <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_add_header.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.add_header`.
+///
 /// import dream/http/transaction.{type Header, add_header}
 ///
 /// pub fn set_cookie_headers() -> List(Header) {
@@ -455,6 +475,8 @@ pub fn add_header(
 /// ### Remove a header <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_remove_header.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.remove_header`.
+///
 /// import dream/http/transaction.{type Header, Header, remove_header}
 ///
 /// pub fn public_headers() -> List(Header) {
@@ -467,8 +489,8 @@ pub fn add_header(
 /// }
 /// ```
 pub fn remove_header(headers: List(Header), name: String) -> List(Header) {
-  let normalized_name = string.lowercase(name)
-  list.filter(headers, header_name_mismatch(normalized_name))
+  let normalized_name = lowercase(name)
+  filter(headers, is_header_name_mismatch(_, normalized_name))
 }
 
 // Cookie utilities
@@ -480,6 +502,8 @@ pub fn remove_header(headers: List(Header), name: String) -> List(Header) {
 /// ### Find a cookie <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_get_cookie.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.get_cookie`.
+///
 /// import dream/http/transaction.{
 ///   type Cookie, get_cookie, secure_cookie, simple_cookie,
 /// }
@@ -494,30 +518,9 @@ pub fn remove_header(headers: List(Header), name: String) -> List(Header) {
 ///   get_cookie(cookies, "SESSION_ID")
 /// }
 /// ```
-pub fn get_cookie(
-  cookies: List(Cookie),
-  name: String,
-) -> option.Option(Cookie) {
-  let normalized_name = string.lowercase(name)
+pub fn get_cookie(cookies: List(Cookie), name: String) -> Option(Cookie) {
+  let normalized_name = lowercase(name)
   get_cookie_recursive(cookies, normalized_name)
-}
-
-/// Recursively search for a cookie by normalized name
-fn get_cookie_recursive(
-  cookies: List(Cookie),
-  normalized_name: String,
-) -> option.Option(Cookie) {
-  case cookies {
-    [] -> option.None
-    [cookie, ..rest] -> {
-      let cookie_normalized = string.lowercase(get_cookie_name(cookie))
-      let matches = cookie_normalized == normalized_name
-      case matches {
-        True -> option.Some(cookie)
-        False -> get_cookie_recursive(rest, normalized_name)
-      }
-    }
-  }
 }
 
 /// Get a cookie value by name
@@ -527,6 +530,8 @@ fn get_cookie_recursive(
 /// ### Read a cookie value <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_get_cookie_value.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.get_cookie_value_by_name`.
+///
 /// import dream/http/transaction.{get_cookie_value_by_name, simple_cookie}
 /// import gleam/option.{type Option}
 ///
@@ -539,9 +544,9 @@ fn get_cookie_recursive(
 pub fn get_cookie_value_by_name(
   cookies: List(Cookie),
   name: String,
-) -> option.Option(String) {
+) -> Option(String) {
   case get_cookie(cookies, name) {
-    option.Some(cookie) -> option.Some(get_cookie_value(cookie))
+    Some(cookie) -> Some(get_cookie_value(cookie))
     option.None -> option.None
   }
 }
@@ -553,6 +558,8 @@ pub fn get_cookie_value_by_name(
 /// ### Replace a cookie <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_set_cookie.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.set_cookie`.
+///
 /// import dream/http/transaction.{type Cookie, set_cookie, simple_cookie}
 ///
 /// pub fn dark_theme() -> List(Cookie) {
@@ -562,8 +569,8 @@ pub fn get_cookie_value_by_name(
 /// }
 /// ```
 pub fn set_cookie(cookies: List(Cookie), cookie: Cookie) -> List(Cookie) {
-  let normalized_name = string.lowercase(get_cookie_name(cookie))
-  let filtered = list.filter(cookies, cookie_name_mismatch(normalized_name))
+  let normalized_name = lowercase(get_cookie_name(cookie))
+  let filtered = filter(cookies, is_cookie_name_mismatch(_, normalized_name))
   [cookie, ..filtered]
 }
 
@@ -574,6 +581,8 @@ pub fn set_cookie(cookies: List(Cookie), cookie: Cookie) -> List(Cookie) {
 /// ### Remove a cookie <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_remove_cookie.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.remove_cookie`.
+///
 /// import dream/http/transaction.{type Cookie, remove_cookie, simple_cookie}
 ///
 /// pub fn without_theme() -> List(Cookie) {
@@ -583,19 +592,8 @@ pub fn set_cookie(cookies: List(Cookie), cookie: Cookie) -> List(Cookie) {
 /// }
 /// ```
 pub fn remove_cookie(cookies: List(Cookie), name: String) -> List(Cookie) {
-  let normalized_name = string.lowercase(name)
-  list.filter(cookies, cookie_name_mismatch(normalized_name))
-}
-
-/// Check if a cookie's name doesn't match the normalized name
-/// Returns a function that can be used with list.filter
-fn cookie_name_mismatch(normalized_name: String) -> fn(Cookie) -> Bool {
-  check_cookie_name_mismatch(normalized_name)
-}
-
-/// Check if a cookie's name doesn't match the normalized name
-fn check_cookie_name_mismatch(normalized_name: String) -> fn(Cookie) -> Bool {
-  fn(cookie) { string.lowercase(get_cookie_name(cookie)) != normalized_name }
+  let normalized_name = lowercase(name)
+  filter(cookies, is_cookie_name_mismatch(_, normalized_name))
 }
 
 // Method conversion utilities
@@ -610,6 +608,8 @@ fn check_cookie_name_mismatch(normalized_name: String) -> fn(Cookie) -> Bool {
 /// ### Get the method name <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_method_to_string.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.method_to_string`.
+///
 /// import dream/http/transaction.{Post, method_to_string}
 ///
 /// pub fn post_name() -> String {
@@ -643,6 +643,8 @@ pub fn method_to_string(method: Method) -> String {
 /// ### Parse a method name <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_parse_method.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.parse_method`.
+///
 /// import dream/http/transaction.{type Method, parse_method}
 /// import gleam/option.{type Option}
 ///
@@ -651,27 +653,18 @@ pub fn method_to_string(method: Method) -> String {
 ///   parse_method("delete")
 /// }
 /// ```
-pub fn parse_method(method_name: String) -> option.Option(Method) {
-  case string.lowercase(method_name) {
-    "get" -> option.Some(Get)
-    "post" -> option.Some(Post)
-    "put" -> option.Some(Put)
-    "delete" -> option.Some(Delete)
-    "patch" -> option.Some(Patch)
-    "options" -> option.Some(Options)
-    "head" -> option.Some(Head)
-    "connect" -> option.Some(Connect)
-    "trace" -> option.Some(Trace)
+pub fn parse_method(method_name: String) -> Option(Method) {
+  case lowercase(method_name) {
+    "get" -> Some(Get)
+    "post" -> Some(Post)
+    "put" -> Some(Put)
+    "delete" -> Some(Delete)
+    "patch" -> Some(Patch)
+    "options" -> Some(Options)
+    "head" -> Some(Head)
+    "connect" -> Some(Connect)
+    "trace" -> Some(Trace)
     _ -> parse_other_method(method_name)
-  }
-}
-
-/// A valid method token that is no standard method name becomes `Other` with
-/// the exact name. gleam/http checks the token rules of RFC 9110.
-fn parse_other_method(method_name: String) -> option.Option(Method) {
-  case http.parse_method(method_name) {
-    Ok(_token) -> option.Some(Other(method_name))
-    Error(Nil) -> option.None
   }
 }
 
@@ -687,6 +680,8 @@ fn parse_other_method(method_name: String) -> option.Option(Method) {
 /// ### Read a query parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_get_query_param.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.get_query_param`.
+///
 /// import dream/http/transaction.{get_query_param}
 /// import gleam/option.{type Option}
 ///
@@ -696,66 +691,8 @@ fn parse_other_method(method_name: String) -> option.Option(Method) {
 ///   get_query_param(query, "q")
 /// }
 /// ```
-pub fn get_query_param(query: String, name: String) -> option.Option(String) {
-  get_query_param_recursive(string.split(query, "&"), name)
-}
-
-fn get_query_param_recursive(
-  params: List(String),
-  name: String,
-) -> option.Option(String) {
-  case params {
-    [] -> option.None
-    [param, ..rest] -> {
-      let result = parse_query_pair(param, name)
-      case result {
-        option.Some(_) -> result
-        option.None -> get_query_param_recursive(rest, name)
-      }
-    }
-  }
-}
-
-fn parse_query_pair(param: String, name: String) -> option.Option(String) {
-  case string.split_once(param, "=") {
-    Ok(#(key, value)) -> {
-      // Split at the first "=" only, then decode both key and value
-      let decoded_key = decode_url_component(key)
-      let decoded_value = decode_url_component(value)
-      match_query_key(decoded_key, name, decoded_value)
-    }
-    Error(Nil) -> {
-      // Parameter with no value (empty string)
-      let decoded_key = decode_url_component(param)
-      match_query_key(decoded_key, name, "")
-    }
-  }
-}
-
-fn match_query_key(
-  key: String,
-  name: String,
-  value: String,
-) -> option.Option(String) {
-  case key == name {
-    True -> option.Some(value)
-    False -> option.None
-  }
-}
-
-/// Decode a URL-encoded component (key or value)
-///
-/// Handles percent-encoded sequences (e.g., %20, %26) and plus signs (+ → space)
-/// Falls back to original string if decoding fails
-fn decode_url_component(component: String) -> String {
-  // Replace + with space (form encoding convention)
-  let with_spaces = string.replace(component, "+", " ")
-
-  // Decode percent-encoded sequences
-  case uri.percent_decode(with_spaces) {
-    Ok(decoded) -> decoded
-    Error(_) -> with_spaces
-  }
+pub fn get_query_param(query: String, name: String) -> Option(String) {
+  get_query_param_recursive(split(query, "&"), name)
 }
 
 /// Check if request has a specific content type
@@ -765,6 +702,8 @@ fn decode_url_component(component: String) -> String {
 /// ### Check for JSON <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_has_content_type.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.has_content_type`.
+///
 /// import dream/http/transaction.{type Request, has_content_type}
 ///
 /// pub fn is_json(request: Request) -> Bool {
@@ -774,8 +713,7 @@ fn decode_url_component(component: String) -> String {
 /// ```
 pub fn has_content_type(request: Request, content_type: String) -> Bool {
   case request.content_type {
-    option.Some(actual_content_type) ->
-      string.contains(actual_content_type, content_type)
+    Some(actual_content_type) -> contains(actual_content_type, content_type)
     option.None -> False
   }
 }
@@ -787,6 +725,8 @@ pub fn has_content_type(request: Request, content_type: String) -> Bool {
 /// ### Check for POST <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_is_method.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.is_method`.
+///
 /// import dream/http/transaction.{type Request, Post, is_method}
 ///
 /// pub fn is_post(request: Request) -> Bool {
@@ -798,37 +738,19 @@ pub fn is_method(request: Request, method: Method) -> Bool {
   request.method == method
 }
 
-/// Parse a path parameter string into PathParam with format detection
-fn parse_path_param(raw: String) -> PathParam {
-  // Split on last dot to extract format extension
-  let parts = string.split(raw, ".")
-  let #(value, format) = case parts {
-    [base_value, extension] -> #(base_value, option.Some(extension))
-    _ -> #(raw, option.None)
-  }
-
-  PathParam(
-    raw: raw,
-    value: value,
-    format: format,
-    as_int: int.parse(value),
-    as_float: float.parse(value),
-  )
-}
-
 /// Extract a path parameter by name
 ///
 /// Returns a `PathParam` with automatic type conversion and format detection.
 /// If the parameter doesn't exist, returns
-/// `Error("Missing required path parameter: <name>")`.
+/// `Error(BadRequest("Missing required path parameter: <name>"))`.
 ///
 /// For common cases, use `get_int_param()` or `get_string_param()` instead,
-/// which return `Result(Int, String)` or `Result(String, String)` with
+/// which return `Result(Int, Error)` or `Result(String, Error)` with
 /// custom error messages.
 ///
 /// ## Examples
 ///
-/// ### Read a parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_params.gleam#L11-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read a parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_params.gleam#L12-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn read_id(
@@ -839,12 +761,12 @@ fn parse_path_param(raw: String) -> PathParam {
 ///   case get_param(request, "id") {
 ///     // #("123", Ok(123))
 ///     Ok(param) -> Ok(#(param.value, param.as_int))
-///     Error(message) -> Error(message)
+///     Error(reason) -> Error(get_error_message(reason))
 ///   }
 /// }
 /// ```
 ///
-/// ### Read a parameter with a format <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_params.gleam#L23-L33"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read a parameter with a format <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_params.gleam#L24-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn read_id_with_format(
@@ -855,36 +777,37 @@ fn parse_path_param(raw: String) -> PathParam {
 ///   case get_param(request, "id") {
 ///     // #("123", Some("json"), Ok(123))
 ///     Ok(param) -> Ok(#(param.value, param.format, param.as_int))
-///     Error(message) -> Error(message)
+///     Error(reason) -> Error(get_error_message(reason))
 ///   }
 /// }
 /// ```
 ///
-/// ### Read an integer parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_params.gleam#L35-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read an integer parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_params.gleam#L36-L43"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn show(request: Request) -> Response {
 ///   // For simple integer extraction, use get_int_param:
 ///   case get_int_param(request, "id") {
 ///     Ok(id) -> show_user(id)
-///     Error(message) -> json_response(status.bad_request, error_json(message))
+///     Error(reason) ->
+///       create_json_response(bad_request, error_json(get_error_message(reason)))
 ///   }
 /// }
 /// ```
-pub fn get_param(request: Request, name: String) -> Result(PathParam, String) {
-  path_parameter.find(request.params, name)
+pub fn get_param(request: Request, name: String) -> Result(PathParam, Error) {
+  find(request.params, name)
   |> result.map(parse_path_param)
 }
 
 /// Extract a path parameter as an integer
 ///
-/// Returns `Error("Missing required path parameter: <name>")` when the route
+/// Returns `Error(BadRequest("Missing required path parameter: <name>"))` when the route
 /// has no such parameter, the same message as `get_param`, and
-/// `Error("<name> must be an integer")` when the value is not an integer.
+/// `Error(BadRequest("<name> must be an integer"))` when the value is not an integer.
 ///
 /// ## Examples
 ///
-/// ### Show a user by ID <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_params.gleam#L43-L50"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Show a user by ID <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_params.gleam#L45-L53"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn show_by_id(request: Request) -> Response {
@@ -892,32 +815,26 @@ pub fn get_param(request: Request, name: String) -> Result(PathParam, String) {
 ///   // Request: /users/123
 ///   case get_int_param(request, "id") {
 ///     Ok(id) -> show_user(id)
-///     Error(message) -> json_response(status.bad_request, error_json(message))
+///     Error(reason) ->
+///       create_json_response(bad_request, error_json(get_error_message(reason)))
 ///   }
 /// }
 /// ```
-pub fn get_int_param(request: Request, name: String) -> Result(Int, String) {
+pub fn get_int_param(request: Request, name: String) -> Result(Int, Error) {
   case get_param(request, name) {
     Ok(param) -> param_to_int(param, name)
-    Error(message) -> Error(message)
-  }
-}
-
-fn param_to_int(param: PathParam, name: String) -> Result(Int, String) {
-  case param.as_int {
-    Ok(id) -> Ok(id)
-    Error(_) -> Error(name <> " must be an integer")
+    Error(reason) -> Error(reason)
   }
 }
 
 /// Extract a path parameter as a string
 ///
-/// Returns `Error("Missing required path parameter: <name>")` when the route
+/// Returns `Error(BadRequest("Missing required path parameter: <name>"))` when the route
 /// has no such parameter, the same message as `get_param`.
 ///
 /// ## Examples
 ///
-/// ### Show a user by name <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_params.gleam#L52-L59"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Show a user by name <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_params.gleam#L55-L63"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn show_by_name(request: Request) -> Response {
@@ -925,22 +842,19 @@ fn param_to_int(param: PathParam, name: String) -> Result(Int, String) {
 ///   // Request: /users/john
 ///   case get_string_param(request, "name") {
 ///     Ok(name) -> show_user_by_name(name)
-///     Error(message) -> json_response(status.bad_request, error_json(message))
+///     Error(reason) ->
+///       create_json_response(bad_request, error_json(get_error_message(reason)))
 ///   }
 /// }
 /// ```
 pub fn get_string_param(
   request: Request,
   name: String,
-) -> Result(String, String) {
+) -> Result(String, Error) {
   case get_param(request, name) {
-    Ok(param) -> param_to_string(param, name)
-    Error(message) -> Error(message)
+    Ok(param) -> param_to_string(param)
+    Error(reason) -> Error(reason)
   }
-}
-
-fn param_to_string(param: PathParam, _name: String) -> Result(String, String) {
-  Ok(param.value)
 }
 
 /// Create a new request with updated params
@@ -950,6 +864,8 @@ fn param_to_string(param: PathParam, _name: String) -> Result(String, String) {
 /// ### Set the path parameters <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_transaction_set_params.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `transaction.set_params`.
+///
 /// import dream/http/transaction.{type Request, set_params}
 ///
 /// pub fn with_user_id(request: Request) -> Request {
@@ -962,4 +878,152 @@ pub fn set_params(
   new_params: List(#(String, String)),
 ) -> Request {
   Request(..request, params: new_params)
+}
+
+/// Recursively search for a header by normalized name
+fn get_header_recursive(
+  headers: List(Header),
+  normalized_name: String,
+) -> Option(String) {
+  case headers {
+    [] -> option.None
+    [Header(name, value), ..rest] -> {
+      let header_normalized = lowercase(name)
+      let matches = header_normalized == normalized_name
+      find_header_match(matches, value, rest, normalized_name)
+    }
+  }
+}
+
+/// Check if a header's name doesn't match the normalized name
+fn is_header_name_mismatch(header: Header, normalized_name: String) -> Bool {
+  lowercase(get_header_name(header)) != normalized_name
+}
+
+fn get_cookie_recursive(
+  cookies: List(Cookie),
+  normalized_name: String,
+) -> Option(Cookie) {
+  case cookies {
+    [] -> option.None
+    [cookie, ..rest] -> {
+      let cookie_normalized = lowercase(get_cookie_name(cookie))
+      let matches = cookie_normalized == normalized_name
+      find_cookie_match(matches, cookie, rest, normalized_name)
+    }
+  }
+}
+
+/// Check if a cookie's name doesn't match the normalized name
+/// Returns a function that can be used with list.filter
+fn is_cookie_name_mismatch(cookie: Cookie, normalized_name: String) -> Bool {
+  lowercase(get_cookie_name(cookie)) != normalized_name
+}
+
+fn parse_other_method(method_name: String) -> Option(Method) {
+  case http.parse_method(method_name) {
+    Ok(_token) -> Some(Other(method_name))
+    Error(Nil) -> option.None
+  }
+}
+
+fn get_query_param_recursive(
+  params: List(String),
+  name: String,
+) -> Option(String) {
+  case params {
+    [] -> option.None
+    [param, ..rest] -> {
+      let result = parse_query_pair(param, name)
+      find_query_value(result, rest, name)
+    }
+  }
+}
+
+fn parse_query_pair(param: String, name: String) -> Option(String) {
+  case split_once(param, "=") {
+    Ok(#(key, value)) -> {
+      // Split at the first "=" only, then decode both key and value
+      let decoded_key = parse_url_component(key)
+      let decoded_value = parse_url_component(value)
+      match_query_key(decoded_key, name, decoded_value)
+    }
+    Error(Nil) -> {
+      // Parameter with no value (empty string)
+      let decoded_key = parse_url_component(param)
+      match_query_key(decoded_key, name, "")
+    }
+  }
+}
+
+fn match_query_key(key: String, name: String, value: String) -> Option(String) {
+  case key == name {
+    True -> Some(value)
+    False -> option.None
+  }
+}
+
+/// Decode a URL-encoded component (key or value)
+///
+/// Handles percent-encoded sequences (e.g., %20, %26) and plus signs (+ → space)
+/// Falls back to original string if decoding fails
+fn parse_url_component(component: String) -> String {
+  // Replace + with space (form encoding convention)
+  let with_spaces = replace(component, "+", " ")
+
+  // Decode percent-encoded sequences
+  case percent_decode(with_spaces) {
+    Ok(decoded) -> decoded
+    Error(Nil) -> with_spaces
+  }
+}
+
+/// Parse a path parameter string into PathParam with format detection
+fn parse_path_param(raw: String) -> PathParam {
+  // Split on last dot to extract format extension
+  let parts = split(raw, ".")
+  let #(value, format) = case parts {
+    [base_value, extension] -> #(base_value, Some(extension))
+    _ -> #(raw, option.None)
+  }
+
+  PathParam(
+    raw: raw,
+    value: value,
+    format: format,
+    as_int: int.parse(value),
+    as_float: float.parse(value),
+  )
+}
+
+fn param_to_int(param: PathParam, name: String) -> Result(Int, Error) {
+  case param.as_int {
+    Ok(id) -> Ok(id)
+    Error(Nil) -> Error(BadRequest(name <> " must be an integer"))
+  }
+}
+
+fn param_to_string(param: PathParam) -> Result(String, Error) {
+  Ok(param.value)
+}
+
+fn find_header_match(matches, value, rest, normalized_name: String) {
+  case matches {
+    True -> Some(value)
+    False -> get_header_recursive(rest, normalized_name)
+  }
+}
+
+fn find_cookie_match(matches, cookie, rest, normalized_name: String) {
+  case matches {
+    True -> Some(cookie)
+    False -> get_cookie_recursive(rest, normalized_name)
+  }
+}
+
+fn find_query_value(result, rest, name: String) {
+  case result {
+    Some(_) -> result
+    option.None -> get_query_param_recursive(rest, name)
+  }
 }

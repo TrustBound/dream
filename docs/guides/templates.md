@@ -39,16 +39,16 @@ tar -xzf "$FOLDER/$ARCHIVE" -C "$FOLDER" matcha
 
 On another system, take the archive for it from the same release page. The `multi_format` example needs PostgreSQL on port 5435: run `make setup-integration-dbs` in the root of the Dream repository, then `make run` in `examples/multi_format`. It listens on port 3000.
 
-Dream doesn't need Matcha. Any way of making a `String` of HTML works with `html_response`, and you can serve a front end built with React or Vue as static files instead.
+Dream doesn't need Matcha. Any way of making a `String` of HTML works with `create_html_response`, and you can serve a front end built with React or Vue as static files instead.
 
 ## Which format and which layer to use
 
 | The client | Format | Builder |
 |:---|:---|:---|
-| A browser asking for a page | Full HTML | `html_response` with a page in a layout |
-| HTMX swapping part of a page | An HTML fragment | `html_response` with a component |
-| A script or a mobile app | JSON | `json_response` |
-| A spreadsheet | CSV | `text_response`, or `stream_response` for a big export |
+| A browser asking for a page | Full HTML | `create_html_response` with a page in a layout |
+| HTMX swapping part of a page | An HTML fragment | `create_html_response` with a component |
+| A script or a mobile app | JSON | `create_json_response` |
+| A spreadsheet | CSV | `create_text_response`, or `create_stream_response` for a big export |
 
 | The markup | Layer | Kind of file |
 |:---|:---|:---|
@@ -74,7 +74,7 @@ In practice you will usually add a small Makefile target. These are the targets 
 
 ```makefile
 matcha:
-	@matcha && gleam format src
+	@python3 ../../scripts/format_templates.py src && gleam format src
 
 build: matcha
 	@gleam build
@@ -104,7 +104,7 @@ prebuilt Matcha binary and just use it via this Makefile target.
 
 ```gleam
 pub fn greet(name: String) -> String {
-  hello.render(name: name)
+  render(name: name)
 }
 ```
 
@@ -191,7 +191,7 @@ The component below imports the generated element modules as `badge`, `button`, 
 
 ```gleam
 pub fn task_card(task: Task) -> String {
-  let task_id = int.to_string(task.id)
+  let task_id = to_string(task.id)
 
   // Compose elements
   let checkbox_html =
@@ -221,8 +221,8 @@ pub fn task_card(task: Task) -> String {
 }
 
 pub fn task_list(tasks: List(Task)) -> String {
-  list.map(tasks, task_card)
-  |> string.concat
+  map(tasks, task_card)
+  |> concat
 }
 
 fn checked_attribute(completed: Bool) -> String {
@@ -237,8 +237,8 @@ fn htmx_attributes(task_id: String) -> String {
 }
 
 fn render_tags(tags: List(Tag)) -> String {
-  list.map(tags, fn(tag) { badge.render(label: tag.name) })
-  |> string.concat
+  map(tags, fn(tag) { badge.render(label: tag.name) })
+  |> concat
 }
 ```
 
@@ -275,7 +275,7 @@ pub fn index_page(tasks: List(Task)) -> String {
   let task_form = form_components.task_form()
 
   // Page composes components
-  index.render(task_form:, task_list:)
+  render(task_form:, task_list:)
 }
 ```
 
@@ -317,19 +317,18 @@ pub fn build_page(title: String, content: String) -> String {
 
 Here's how all layers work together:
 
-#### The view layer <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/templates_guide_views.gleam#L8-L18"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The view layer <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/templates_guide_views.gleam#L9-L18"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-// View layer (views/task_view.gleam)
 pub fn index_page(tasks: List(Task)) -> String {
   // Components compose elements
   let task_list = task_components.task_list(tasks)
 
   // Pages compose components
-  let content = index.render(task_form: "", task_list:)
+  let content = render(task_form: "", task_list:)
 
   // Layouts wrap pages
-  layout_components.build_page("Tasks", content)
+  build_page("Tasks", content)
 }
 ```
 
@@ -374,44 +373,76 @@ This layered approach provides:
 
 The `multi_format` example has one `show` controller for `/products/:id`. The router puts the extension of the last segment in `PathParam.format`, so `/products/1.json` gives the id `1` and the format `json`:
 
-### One controller, four formats <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/multi_format/src/controllers/products_controller.gleam#L33-L69"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### One controller, four formats <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/multi_format/src/controllers/products_controller.gleam#L26-L94"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Show single product - supports .json, .htmx, .csv extensions
+///
+/// ```gleam
+/// import controllers/products_controller.{show}
+///
+/// pub fn handle_request(request, context, services) {
+///   show(request, context, services)
+/// }
+/// ```
 pub fn show(
   request: Request,
   _context: AppContext,
   services: Services,
 ) -> Response {
   let result = {
-    use param <- result.try(result.map_error(
-      get_param(request, "id"),
-      map_param_error,
-    ))
+    use param <- result.try(get_param(request, "id"))
     use id <- result.try(parse_int_param(param))
     let format = param.format
-    let db = services.database.connection
-    use product <- result.try(product_operations.get_product(db, id))
+    let database = services.database.connection
+    use product <- result.try(get_product(id, database))
     Ok(#(product, format))
   }
 
   case result {
     Ok(#(product, format)) -> respond_with_format(product, format)
-    Error(err) -> response_helpers.handle_error(err)
+    Error(failure) -> handle_error(failure)
   }
 }
 
-fn respond_with_format(
-  product: Product,
-  format: option.Option(String),
+/// List products - demonstrates streaming for CSV
+///
+/// ```gleam
+/// import controllers/products_controller.{index}
+///
+/// pub fn handle_request(request, context, services) {
+///   index(request, context, services)
+/// }
+/// ```
+pub fn index(
+  request: Request,
+  _context: AppContext,
+  services: Services,
 ) -> Response {
+  let result = {
+    let database = services.database.connection
+    find_products(database)
+  }
+
+  case result {
+    Ok(products) -> respond_with_format_from_path(products, request.path)
+    Error(failure) -> handle_error(failure)
+  }
+}
+
+fn parse_int_param(param: PathParam) -> Result(Int, Error) {
+  case param.as_int {
+    Ok(i) -> Ok(i)
+    Error(_) -> Error(BadRequest("id must be an integer"))
+  }
+}
+
+fn respond_with_format(product: Product, format: Option(String)) -> Response {
   case format {
-    option.Some("json") ->
-      json_response(status.ok, product_view.to_json(product))
-    option.Some("htmx") ->
-      html_response(status.ok, product_view.to_htmx(product))
-    option.Some("csv") -> text_response(status.ok, product_view.to_csv(product))
-    _ -> html_response(status.ok, product_view.to_html(product))
+    Some("json") -> create_json_response(ok, record_to_json(product))
+    Some("htmx") -> create_html_response(ok, record_to_htmx(product))
+    Some("csv") -> create_text_response(ok, records_to_csv(product))
+    _ -> create_html_response(ok, record_to_html(product))
   }
 }
 ```
@@ -451,7 +482,7 @@ The view module has one function for each format, and the controller only picks 
 
 Use a helper function to switch formats based on the request. `detect_format` is in [Step 4](#step-4-pick-the-format-from-the-request).
 
-#### The show controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/multiple_formats_guide_tasks.gleam#L22-L49"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The show controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/multiple_formats_guide_tasks.gleam#L23-L60"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn show(
@@ -470,16 +501,26 @@ pub fn show(
   }
 }
 
+// /tasks/1.json and /tasks/1.html: Dream puts the extension in
+// PathParam.format
+pub fn detect_format(request: Request) -> String {
+  case get_param(request, "id") {
+    Ok(PathParam(format: Some(format), ..)) -> format
+    Ok(_) | Error(BadRequest(_)) -> detect_format_from_headers(request)
+    Error(reason) -> handle_format_error(request, reason)
+  }
+}
+
 fn respond_with_format(task: Task, format: String) -> Response {
   case format {
     // HTMX request asking for just the card partial
-    "htmx" -> html_response(ok, task_view.card(task))
+    "htmx" -> create_html_response(ok, card(task))
 
     // Full HTML page
-    "html" -> html_response(ok, task_view.page(task))
+    "html" -> create_html_response(ok, page(task))
 
     // Default to JSON
-    _ -> json_response(ok, task_view.to_json(task))
+    _ -> create_json_response(ok, to_json(task))
   }
 }
 ```
@@ -488,28 +529,27 @@ fn respond_with_format(task: Task, format: String) -> Response {
 
 Your view module handles the different presentations. For HTML rendering, we use a layered template composition approach that keeps markup consistent and reusable.
 
-#### The task view <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/multiple_formats_guide_task_view.gleam#L8-L27"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The task view <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/multiple_formats_guide_task_view.gleam#L9-L27"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-// JSON representation
 pub fn to_json(task: Task) -> String {
-  json.object([
-    #("id", json.int(task.id)),
-    #("title", json.string(task.title)),
+  object([
+    #("id", int(task.id)),
+    #("title", string(task.title)),
   ])
-  |> json.to_string()
+  |> to_string()
 }
 
 // HTML Partial (for HTMX or including in other pages)
 pub fn card(task: Task) -> String {
   // Components compose elements into reusable pieces
-  task_components.task_card(task)
+  task_card(task)
 }
 
 // Full HTML Page
 pub fn page(task: Task) -> String {
   // Layouts wrap components with consistent structure
-  layout_components.build_page(task.title, card(task))
+  build_page(task.title, card(task))
 }
 ```
 
@@ -553,15 +593,27 @@ You can detect the desired format via:
 2.  **Accept Header:** `Accept: application/json`
 3.  **Custom Header:** `HX-Request: true` (common with HTMX)
 
-#### Format from the extension or the headers <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/multiple_formats_guide_tasks.gleam#L51-L66"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Format from the extension or the headers <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/multiple_formats_guide_tasks.gleam#L41-L68"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-// /tasks/1.json and /tasks/1.html: Dream puts the extension in
-// PathParam.format
 pub fn detect_format(request: Request) -> String {
   case get_param(request, "id") {
     Ok(PathParam(format: Some(format), ..)) -> format
-    _ -> detect_format_from_headers(request)
+    Ok(_) | Error(BadRequest(_)) -> detect_format_from_headers(request)
+    Error(reason) -> handle_format_error(request, reason)
+  }
+}
+
+fn respond_with_format(task: Task, format: String) -> Response {
+  case format {
+    // HTMX request asking for just the card partial
+    "htmx" -> create_html_response(ok, card(task))
+
+    // Full HTML page
+    "html" -> create_html_response(ok, page(task))
+
+    // Default to JSON
+    _ -> create_json_response(ok, to_json(task))
   }
 }
 
@@ -629,28 +681,8 @@ import dream/http/request.{type Request, Get, Http, Http1, Request}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/option
+import gleam/option.{None}
 import snippets/multiple_formats_guide_tasks.{detect_format}
-
-// A request for /tasks/:id, with the id segment as the router gives it
-fn task_request(id_segment: String, headers: List(Header)) -> Request {
-  Request(
-    method: Get,
-    protocol: Http,
-    version: Http1,
-    path: "/tasks/" <> id_segment,
-    query: "",
-    params: [#("id", id_segment)],
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
-    body: request.Text(""),
-    headers: headers,
-    cookies: [],
-    content_type: option.None,
-    content_length: option.None,
-  )
-}
 
 pub fn tests() -> TestSuite {
   describe("detect_format", [
@@ -694,6 +726,26 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("no extension and no header should give json")
     }),
   ])
+}
+
+// A request for /tasks/:id, with the id segment as the router gives it
+fn task_request(id_segment: String, headers: List(Header)) -> Request {
+  Request(
+    method: Get,
+    protocol: Http,
+    version: Http1,
+    path: "/tasks/" <> id_segment,
+    query: "",
+    params: [#("id", id_segment)],
+    host: None,
+    port: None,
+    remote_address: None,
+    body: request.Text(""),
+    headers: headers,
+    cookies: [],
+    content_type: None,
+    content_length: None,
+  )
 }
 ```
 

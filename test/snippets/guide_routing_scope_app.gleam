@@ -3,12 +3,13 @@
 //// The member controllers take a MemberContext, which holds the signed-in
 //// user. The sign-in check is a stand-in that reads an X-User header.
 
+import dream/http/error.{get_error_message}
 import dream/http/header.{Header, get_header}
 import dream/http/request.{type Request, Get, get_param}
-import dream/http/response.{type Response, Response, text_response}
-import dream/http/status
+import dream/http/response.{type Response, Response, create_text_response}
+import dream/http/status.{bad_request, ok, unauthorized}
 import dream/router.{type EmptyServices, type Router, route, router, scope}
-import gleam/option
+import gleam/option.{None, Some}
 
 pub type Context {
   Context(request_id: String)
@@ -27,13 +28,13 @@ pub fn require_member(
 ) -> Response {
   // A stand-in for a real sign-in check, such as a session lookup
   case get_header(request.headers, "X-User") {
-    option.Some(user_name) ->
+    Some(user_name) ->
       next(
         request,
         MemberContext(request_id: context.request_id, user_name: user_name),
         services,
       )
-    option.None -> text_response(status.unauthorized, "Sign in first")
+    None -> create_text_response(unauthorized, "Sign in first")
   }
 }
 
@@ -56,7 +57,7 @@ pub fn show_profile(
   context: MemberContext,
   _services: EmptyServices,
 ) -> Response {
-  text_response(status.ok, "Profile of " <> context.user_name)
+  create_text_response(ok, "Profile of " <> context.user_name)
 }
 
 pub fn show_team(
@@ -66,11 +67,12 @@ pub fn show_team(
 ) -> Response {
   case get_param(request, "team_id") {
     Ok(team) ->
-      text_response(
-        status.ok,
+      create_text_response(
+        ok,
         "Team " <> team.value <> " of " <> context.user_name,
       )
-    Error(message) -> text_response(status.bad_request, message)
+    Error(reason) ->
+      create_text_response(bad_request, get_error_message(reason))
   }
 }
 
@@ -79,7 +81,13 @@ pub fn show_about(
   _context: Context,
   _services: EmptyServices,
 ) -> Response {
-  text_response(status.ok, "About us")
+  create_text_response(ok, "About us")
+}
+
+pub fn create_router() -> Router(Context, EmptyServices) {
+  router()
+  |> scope(path: "/members", with: require_member, routes: member_routes())
+  |> scope(path: "", with: cache_for_a_minute, routes: public_routes())
 }
 
 fn member_routes() -> Router(MemberContext, EmptyServices) {
@@ -96,10 +104,4 @@ fn member_routes() -> Router(MemberContext, EmptyServices) {
 fn public_routes() -> Router(Context, EmptyServices) {
   router()
   |> route(method: Get, path: "/about", controller: show_about, middleware: [])
-}
-
-pub fn create_router() -> Router(Context, EmptyServices) {
-  router()
-  |> scope(path: "/members", with: require_member, routes: member_routes())
-  |> scope(path: "", with: cache_for_a_minute, routes: public_routes())
 }

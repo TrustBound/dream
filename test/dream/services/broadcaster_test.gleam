@@ -1,11 +1,18 @@
 //// Tests for dream/services/broadcaster subscriber cleanup.
 
-import dream/services/broadcaster.{type Broadcaster}
+import dream/services/broadcaster.{
+  type Broadcaster, type CountError, channel_to_selector, count_subscribers,
+  publish, start_broadcaster, subscribe, unsubscribe,
+}
 import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/erlang/process
-import gleam/result
+import gleam/erlang/process.{
+  type Down, monitor, new_selector, select_specific_monitor, selector_receive,
+  spawn_unlinked,
+}
+import gleam/otp/actor.{type StartError}
+import gleam/result.{map_error, replace_error, try}
 
 /// How long a test waits for one message before it fails.
 const receive_timeout_milliseconds = 1000
@@ -16,6 +23,12 @@ const receive_timeout_milliseconds = 1000
 /// asks again until the count is the expected count.
 const count_attempts = 1000
 
+type ProbeError {
+  StartFailed(StartError)
+  CountFailed(CountError)
+  ReceiveTimeout
+}
+
 pub fn tests() -> TestSuite {
   describe("dream/services/broadcaster", [
     it("unsubscribes a channel that is not the newest subscriber", fn() {
@@ -24,11 +37,11 @@ pub fn tests() -> TestSuite {
 
       // Act
       let count = {
-        use chat_bus <- result.try(started)
-        let first_channel = broadcaster.subscribe(chat_bus)
-        let _second_channel = broadcaster.subscribe(chat_bus)
-        broadcaster.unsubscribe(chat_bus, first_channel)
-        broadcaster.count_subscribers(chat_bus)
+        use chat_bus <- try(started)
+        let first_channel = subscribe(chat_bus)
+        let _second_channel = subscribe(chat_bus)
+        unsubscribe(chat_bus, first_channel)
+        count_subscribers(chat_bus) |> map_error(CountFailed)
       }
 
       // Assert
@@ -43,8 +56,8 @@ pub fn tests() -> TestSuite {
 
       // Act
       let count = {
-        use chat_bus <- result.try(started)
-        use Nil <- result.try(run_subscriber_until_stopped(chat_bus, 1))
+        use chat_bus <- try(started)
+        use Nil <- try(run_subscriber_until_stopped(chat_bus, 1))
         wait_for_subscriber_count(chat_bus, 0, count_attempts)
       }
 
@@ -61,10 +74,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let count = {
-        use chat_bus <- result.try(started)
-        let channel = broadcaster.subscribe(chat_bus)
-        broadcaster.unsubscribe(chat_bus, channel)
-        broadcaster.count_subscribers(chat_bus)
+        use chat_bus <- try(started)
+        let channel = subscribe(chat_bus)
+        unsubscribe(chat_bus, channel)
+        count_subscribers(chat_bus) |> map_error(CountFailed)
       }
 
       // Assert
@@ -80,17 +93,14 @@ pub fn tests() -> TestSuite {
 
       // Act
       let received = {
-        use chat_bus <- result.try(started)
-        let channel = broadcaster.subscribe(chat_bus)
-        use Nil <- result.try(run_subscriber_until_stopped(chat_bus, 1))
-        use _count <- result.try(wait_for_subscriber_count(
-          chat_bus,
-          1,
-          count_attempts,
-        ))
-        broadcaster.publish(chat_bus, "hello")
-        broadcaster.channel_to_selector(channel)
-        |> process.selector_receive(receive_timeout_milliseconds)
+        use chat_bus <- try(started)
+        let channel = subscribe(chat_bus)
+        use Nil <- try(run_subscriber_until_stopped(chat_bus, 1))
+        use _count <- try(wait_for_subscriber_count(chat_bus, 1, count_attempts))
+        publish(chat_bus, "hello")
+        channel_to_selector(channel)
+        |> selector_receive(receive_timeout_milliseconds)
+        |> replace_error(ReceiveTimeout)
       }
 
       // Assert
@@ -106,8 +116,8 @@ pub fn tests() -> TestSuite {
 
       // Act
       let count = {
-        use chat_bus <- result.try(started)
-        use Nil <- result.try(run_subscriber_until_stopped(chat_bus, 2))
+        use chat_bus <- try(started)
+        use Nil <- try(run_subscriber_until_stopped(chat_bus, 2))
         wait_for_subscriber_count(chat_bus, 0, count_attempts)
       }
 
@@ -121,9 +131,9 @@ pub fn tests() -> TestSuite {
   ])
 }
 
-fn start_test_broadcaster() -> Result(Broadcaster(String), Nil) {
-  broadcaster.start_broadcaster()
-  |> result.replace_error(Nil)
+fn start_test_broadcaster() -> Result(Broadcaster(String), ProbeError) {
+  start_broadcaster()
+  |> map_error(StartFailed)
 }
 
 /// Start a process that subscribes `subscription_count` times, waits until the
@@ -132,26 +142,27 @@ fn start_test_broadcaster() -> Result(Broadcaster(String), Nil) {
 fn run_subscriber_until_stopped(
   chat_bus: Broadcaster(String),
   subscription_count: Int,
-) -> Result(Nil, Nil) {
+) -> Result(Nil, ProbeError) {
   let subscriber_pid =
-    process.spawn_unlinked(fn() {
+    spawn_unlinked(fn() {
       subscribe_times(chat_bus, subscription_count)
-      broadcaster.count_subscribers(chat_bus)
+      count_subscribers(chat_bus)
     })
-  let subscriber_monitor = process.monitor(subscriber_pid)
-  process.new_selector()
-  |> process.select_specific_monitor(subscriber_monitor, discard_down)
-  |> process.selector_receive(receive_timeout_milliseconds)
+  let subscriber_monitor = monitor(subscriber_pid)
+  new_selector()
+  |> select_specific_monitor(subscriber_monitor, discard_down)
+  |> selector_receive(receive_timeout_milliseconds)
+  |> replace_error(ReceiveTimeout)
 }
 
-fn discard_down(_down: process.Down) -> Nil {
+fn discard_down(_down: Down) -> Nil {
   Nil
 }
 
 fn subscribe_times(chat_bus: Broadcaster(String), remaining: Int) -> Nil {
   case remaining > 0 {
     True -> {
-      broadcaster.subscribe(chat_bus)
+      subscribe(chat_bus)
       subscribe_times(chat_bus, remaining - 1)
     }
     False -> Nil
@@ -162,11 +173,15 @@ fn wait_for_subscriber_count(
   chat_bus: Broadcaster(String),
   expected: Int,
   attempts_remaining: Int,
-) -> Result(Int, Nil) {
-  use count <- result.try(broadcaster.count_subscribers(chat_bus))
-  case count == expected || attempts_remaining <= 1 {
+) -> Result(Int, ProbeError) {
+  use count <- try(count_subscribers(chat_bus) |> map_error(CountFailed))
+  case is_settled(count, expected, attempts_remaining) {
     True -> Ok(count)
     False ->
       wait_for_subscriber_count(chat_bus, expected, attempts_remaining - 1)
   }
+}
+
+fn is_settled(count: Int, expected: Int, attempts_remaining: Int) -> Bool {
+  count == expected || attempts_remaining <= 1
 }

@@ -2,19 +2,33 @@
 ////
 //// Common helpers for handling responses in controllers.
 
-import dream/http.{type Error, type Response}
-import dream/http/error
-import views/errors
+import dream/http/api.{type Error, type Response}
+import dream/http/error.{
+  BadRequest, Conflict, Forbidden, InternalServerError, NotFound, Unauthorized,
+  UnprocessableContent,
+}
+import views/errors.{
+  conflict, create_bad_request, create_not_found, create_unprocessable_content,
+  forbidden, internal_error, unauthorized,
+}
 
 /// Handle Dream errors and convert to appropriate HTTP responses
-pub fn handle_error(err: Error) -> Response {
-  case err {
-    error.BadRequest(msg) -> errors.bad_request(msg)
-    error.Unauthorized(msg) -> errors.unauthorized(msg)
-    error.Forbidden(msg) -> errors.forbidden(msg)
-    error.NotFound(msg) -> errors.not_found(msg)
-    error.Conflict(msg) -> errors.conflict(msg)
-    error.UnprocessableContent(msg) -> errors.unprocessable_content(msg)
-    error.InternalServerError(_msg) -> errors.internal_error()
+///
+/// ```gleam
+/// import utilities/response_helpers.{handle_error}
+///
+/// pub fn preview(failure) {
+///   handle_error(failure)
+/// }
+/// ```
+pub fn handle_error(failure: Error) -> Response {
+  case failure {
+    BadRequest(message) -> create_bad_request(message)
+    Unauthorized(message) -> unauthorized(message)
+    Forbidden(message) -> forbidden(message)
+    NotFound(message) -> create_not_found(message)
+    Conflict(message) -> conflict(message)
+    UnprocessableContent(message) -> create_unprocessable_content(message)
+    InternalServerError(_message) -> internal_error()
   }
 }

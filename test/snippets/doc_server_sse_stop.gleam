@@ -2,9 +2,12 @@
 
 import dream/http/request.{type Request}
 import dream/http/response.{type Response}
-import dream/servers/mist/sse
-import gleam/erlang/process.{type Selector, type Subject}
-import gleam/int
+import dream/servers/mist/sse.{
+  type Action, type SSEConnection, EventWriteFailed, create_continuation, event,
+  handle_event, stop_connection, upgrade_to_sse,
+}
+import gleam/erlang/process.{type Selector, type Subject, send}
+import gleam/int.{to_string}
 import gleam/option.{type Option, None}
 
 pub type Tick {
@@ -16,7 +19,7 @@ pub type Countdown {
 }
 
 pub fn countdown(request: Request, _context, _services) -> Response {
-  sse.upgrade_to_sse(
+  upgrade_to_sse(
     request,
     dependencies: Nil,
     on_init: start_countdown,
@@ -28,34 +31,32 @@ fn start_countdown(
   subject: Subject(Tick),
   _dependencies: Nil,
 ) -> #(Countdown, Option(Selector(Tick))) {
-  process.send(subject, Tick)
+  send(subject, Tick)
   #(Countdown(subject: subject, count: 3), None)
 }
 
 fn count_down(
   countdown: Countdown,
   _message: Tick,
-  connection: sse.SSEConnection,
+  connection: SSEConnection,
   _dependencies: Nil,
-) -> sse.Action(Countdown, Tick) {
+) -> Action(Countdown, Tick) {
   case countdown.count {
     // Stop after "1": the actor ends and the server closes the stream
-    0 -> sse.stop_connection()
+    0 -> stop_connection()
     _ -> send_count(countdown, connection)
   }
 }
 
 fn send_count(
   countdown: Countdown,
-  connection: sse.SSEConnection,
-) -> sse.Action(Countdown, Tick) {
-  case sse.send_event(connection, sse.event(int.to_string(countdown.count))) {
+  connection: SSEConnection,
+) -> Action(Countdown, Tick) {
+  case handle_event(connection, event(to_string(countdown.count))) {
     Ok(Nil) -> {
-      process.send(countdown.subject, Tick)
-      sse.continue_connection(
-        Countdown(..countdown, count: countdown.count - 1),
-      )
+      send(countdown.subject, Tick)
+      create_continuation(Countdown(..countdown, count: countdown.count - 1))
     }
-    Error(Nil) -> sse.stop_connection()
+    Error(EventWriteFailed) -> stop_connection()
   }
 }

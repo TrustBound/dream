@@ -2,12 +2,15 @@
 
 import dream/http/request.{type Request}
 import dream/http/response.{type Response}
-import dream/servers/mist/websocket
+import dream/servers/mist/websocket.{
+  type Action, type Connection, type Message, TextMessage, create_continuation,
+  start_websocket, stop_connection,
+}
 import gleam/erlang/process.{type Selector}
 import gleam/option.{type Option, None}
 
 pub fn conversation(request: Request, _context, _services) -> Response {
-  websocket.upgrade_websocket(
+  start_websocket(
     request,
     dependencies: Nil,
     on_init: start,
@@ -17,22 +20,22 @@ pub fn conversation(request: Request, _context, _services) -> Response {
 }
 
 fn start(
-  _connection: websocket.Connection,
   _dependencies: Nil,
+  _connection: Connection,
 ) -> #(Nil, Option(Selector(Nil))) {
   #(Nil, None)
 }
 
 fn handle_message(
   state: Nil,
-  message: websocket.Message(Nil),
-  _connection: websocket.Connection,
+  message: Message(Nil),
   _dependencies: Nil,
-) -> websocket.Action(Nil, Nil) {
+  _connection: Connection,
+) -> Action(Nil, Nil) {
   case message {
     // The client sent "bye": stop the loop, and the server closes the socket
-    websocket.TextMessage("bye") -> websocket.stop_connection()
-    _ -> websocket.continue_connection(state)
+    TextMessage("bye") -> stop_connection()
+    _ -> create_continuation(state)
   }
 }
 

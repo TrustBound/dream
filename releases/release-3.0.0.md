@@ -8,6 +8,11 @@ It is a major version because a request body now has one type, `RequestBody`, fo
 
 ## Key Highlights
 
+- File responses serve binary assets directly from disk. Add a branch for `File(path)` in response matches.
+- `dream/http/error.shared_error_to_response` translates all Dream Errors 2 failures. A retry returns 503 and includes a known delay in `Retry-After`.
+
+- Review the [API migration table](../docs/guides/upgrading-to-3.md#update-imports-and-handle-failures) before updating controllers. The HTTP convenience import moves to `dream/http/api`. The server uses the final middleware response for upgrades, and typed errors preserve the underlying cause.
+
 - **HTTP/2 works for real workloads**: Requests with bodies, large uploads, large responses, file responses, server-sent events and streamed responses all work over HTTP/2
 - **HTTPS with `server.tls()`**: Browsers and other clients agree on HTTP/2 during the TLS handshake. Over plain HTTP, clients get HTTP/2 with prior knowledge
 - **Faster and lighter under load**: HTTP/2 throughput is level with Bandit or ahead of it on the same machine, and memory under load is much lower, most of all on macOS
@@ -54,14 +59,10 @@ The full list, one line per change, is in the [changelog of the server package](
 ////
 //// A server that serves HTTPS, with HTTP/2 for clients that ask for it.
 
-import dream/http.{ok, text_response}
+import dream/http/api.{create_text_response, ok}
 import dream/http/request.{Get}
 import dream/router.{route}
-import dream/servers/mist/server.{listen_with_handle, router, server, tls}
-
-fn index(_request, _context, _services) {
-  text_response(ok, "Hello over HTTPS")
-}
+import dream/servers/mist/server.{router, server, start_with_handle, tls}
 
 pub fn start(certfile: String, keyfile: String, port: Int) {
   server()
@@ -70,7 +71,11 @@ pub fn start(certfile: String, keyfile: String, port: Int) {
     |> route(method: Get, path: "/", controller: index, middleware: []),
   )
   |> tls(certfile:, keyfile:)
-  |> listen_with_handle(port)
+  |> start_with_handle(port)
+}
+
+fn index(_request, _context, _services) {
+  create_text_response(ok, "Hello over HTTPS")
 }
 ```
 
@@ -122,18 +127,21 @@ Both keep the upstream module names (`mist`, `glisten`). They are named for what
 
 ### Streaming Uses Chunked Responses
 
-Dream's streaming adapter now uses the server's actor-based chunked responses. Dream's public streaming API (`stream_response`, `sse_response`, `ResponseBody.Stream`) is unchanged.
+Dream's streaming adapter now uses the server's actor-based chunked responses. Dream's public streaming API (`create_stream_response`, `create_sse_response`, `ResponseBody.Stream`) is unchanged.
 
 ### One Request Body Type
 
 `Request.body` is now a `RequestBody`, and the `Request.stream` field is gone.
 
-#### The `RequestBody` type <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/http/request.gleam#L261-L275"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The `RequestBody` type <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/http/request.gleam#L276-L294"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type RequestBody {
+  /// The body is already decoded as UTF-8 text.
   Text(String)
+  /// Keep binary data intact without attempting to decode it.
   Bytes(BitArray)
+  /// Consume the body one chunk at a time.
   Stream(Yielder(Result(BitArray, BodyReadError)))
 }
 
@@ -144,11 +152,12 @@ pub type RequestBody {
 /// the body, no data came in the read timeout, or the chunked framing was
 /// not valid. The server does not tell these cases apart.
 pub type BodyReadError {
+  /// Invalid chunk framing or a stream that ended before the last chunk.
   MalformedBody
 }
 ```
 
-On a route made with `route`, a body that is valid UTF-8 arrives as `Text`, and any other body arrives as `Bytes` with the exact bytes. On a route made with `stream_route`, the body arrives as `Stream`. Each item of the stream is `Ok(chunk)`, or `Error(MalformedBody)` when a read from the connection fails. After an `Error` item the stream ends. In Dream 2, a body that was not valid UTF-8, such as a PNG upload, reached the controller as `""` with no error. New helpers: `require_json(request, decoder)` and `body_as_string(request)`. The Migration Guide shows each change.
+On a route made with `route`, a body that is valid UTF-8 arrives as `Text`, and any other body arrives as `Bytes` with the exact bytes. On a route made with `route_stream`, the body arrives as `Stream`. Each item of the stream is `Ok(chunk)`, or `Error(MalformedBody)` when a read from the connection fails. After an `Error` item the stream ends. In Dream 2, a body that was not valid UTF-8, such as a PNG upload, reached the controller as `""` with no error. New helpers: `require_json(request, decoder)` and `body_as_string(request)`. The Migration Guide shows each change.
 
 ### Broadcaster Removes Stopped Subscribers
 
@@ -174,7 +183,7 @@ Every Gleam code block in the guides, the READMEs, the doc comments and SECURITY
 
 Every other code block is proven too. A shell command is a line of a script that CI or a test runs, such as `scripts/check.sh` or the `test/integration/start.sh` and `readme.sh` of an example. Shown output is a file that a test compares with the real output: the integration run of each example runs the requests of its README against the running server and compares what they print. A Dockerfile, a Compose file, a Makefile, a migration, a query, a template or a script is a copy of the real file that a test or CI uses. The new `examples/deployment` has the Dockerfile and the Compose file of the deployment guide, and `make test-docker` builds and starts them. A block that nothing can run, such as a folder tree, a diagram or a command against your own accounts, is marked as an illustration. Proving the blocks found and fixed wrong commands: `make run` of `streaming_capabilities` did not start, the deployment guide ran migrations with Squirrel and built with Gleam 1.6.2, and several READMEs named ports, scripts and outputs that did not exist.
 
-The snippet check finds 770 code blocks and 1 diff block in 100 files, proves 75 file blocks, 150 command blocks and 130 output blocks, and counts 40 illustrations, with no problems.
+The snippet check finds 819 code blocks and 1 diff block in 103 files, proves 75 file blocks, 150 command blocks and 130 output blocks, and counts 40 illustrations, with no problems.
 
 The snippet check moved to the [`dream_snippets`](https://github.com/TrustBound/dream_snippets) package.
 
@@ -229,7 +238,7 @@ A cookie with `expires: Some(1700000000)` was sent as `Expires=1700000000`, whic
 
 ### Broken Streamed Uploads Give the Controller an Error
 
-On a `stream_route`, when the client sent part of the body and the connection broke, the stream ended as if the body was complete, so a controller could store a truncated upload. The stream now gives one `Error(MalformedBody)` item at the failed read, and then ends. Nothing is thrown and nothing is logged: the controller gets the `Error` item and owns the answer, for example to delete the partial file and answer 400. Because each item is a `Result`, a controller that uses an item as bytes does not compile until it handles the `Error`.
+On a `route_stream`, when the client sent part of the body and the connection broke, the stream ended as if the body was complete, so a controller could store a truncated upload. The stream now gives one `Error(MalformedBody)` item at the failed read, and then ends. Nothing is thrown and nothing is logged: the controller gets the `Error` item and owns the answer, for example to delete the partial file and answer 400. Because each item is a `Result`, a controller that uses an item as bytes does not compile until it handles the `Error`.
 
 ### Every Method Keeps Its Name
 
@@ -245,7 +254,7 @@ The `static` directory listing wrote file names and the request path into the HT
 
 ### A Body Over the Size Limit Gets 413
 
-A buffered body over `max_body_size` got `400 Bad Request` with an empty body, the same answer as a body that could not be read. It now gets `413 Content Too Large` (RFC 9110, section 15.5.14) with the plain-text body `Request body too large`. A request whose `content-length` is over the limit gets the 413 before the server reads the body. A chunked HTTP/1.1 body had no limit at all: the server read it to its end and gave it to the controller. The server now stops reading it when it grows over the limit, and Dream answers 413. A body that stops early or has malformed chunks still gets `400`, now with the plain-text body `Request body could not be read`, like the `404 Route not found` answer.
+A buffered body over `set_max_body_size` got `400 Bad Request` with an empty body, the same answer as a body that could not be read. It now gets `413 Content Too Large` (RFC 9110, section 15.5.14) with the plain-text body `Request body too large`. A request whose `content-length` is over the limit gets the 413 before the server reads the body. A chunked HTTP/1.1 body had no limit at all: the server read it to its end and gave it to the controller. The server now stops reading it when it grows over the limit, and Dream answers 413. A body that stops early or has malformed chunks still gets `400`, now with the plain-text body `Request body could not be read`, like the `404 Route not found` answer.
 
 ### A Known Path With Another Method Gets 405
 
@@ -253,7 +262,7 @@ A request whose path matches a route, but with a method that no route of that pa
 
 ### A Body the Server Did Not Read Is Never Read as a Request
 
-Over HTTP/1.1, when Dream answered without reading the request body (a `404`, a `413` for a body over the limit, or a `stream_route` controller that did not read the stream), the server kept the connection and read the body as the next request. A client could hide a second request in the body, and the server answered it (request smuggling). `dream_http_server` 2.0.0 closes the connection after such an answer and sends `connection: close`. A request with no body, and a body that Dream read to its end, keep the connection as before.
+Over HTTP/1.1, when Dream answered without reading the request body (a `404`, a `413` for a body over the limit, or a `route_stream` controller that did not read the stream), the server kept the connection and read the body as the next request. A client could hide a second request in the body, and the server answered it (request smuggling). `dream_http_server` 2.0.0 closes the connection after such an answer and sends `connection: close`. A request with no body, and a body that Dream read to its end, keep the connection as before.
 
 ### One Message for a Missing Path Parameter
 
@@ -267,11 +276,12 @@ Over HTTP/1.1, when Dream answered without reading the request body (a `404`, a 
 
 ## Testing
 
-- Dream's own tests use `dream_test` 3.0.0: 1162 run, 0 failed, in about 22 seconds (Apple M1 Max, OTP 29, Gleam 1.19.2, with other tests running on the machine)
-- `gleam test` measures the line coverage of `src/` and fails below 100%. It is 1138 of 1138 lines (100%)
+- All 1,275 core tests passed on a Mac13,1 with Gleam 1.19.2 and OTP 29 with Dream Test 3.1.0. The isolated Dream Test 4 candidate passed the same suite.
+- `gleam test` measures the line coverage of `src/` and fails below 100%. Both runs covered all 1,209 executable lines, including the Erlang modules.
+- The earlier 257 example checks passed across 21 projects. The static example now passes 14 checks on each of HTTP/1.1 and HTTP/2, including byte comparisons for the PNG, JPEG, PDF and TrueType font. Run `make test-example-contracts` to exercise them with disposable PostgreSQL and OpenSearch services.
 - `dream_http_server` 2.1.0: 134 run, 0 failed, on Gleam 1.19.2 with OTP 29. Each of its fixes has a test that fails without the fix
 - `dream_socket_server` 1.0.1: 7 run, 0 failed
-- Through a real Dream server, a request whose body holds a second request gets exactly one answer, and then the server closes the connection: after a `404`, a `405`, a `413` for a `content-length` over the limit, a `413` for a chunked body over the limit, and a `stream_route` controller that does not read the body. A body that the controller reads, and then a real second request, get two answers on one connection
+- Through a real Dream server, a request whose body holds a second request gets exactly one answer, and then the server closes the connection: after a `404`, a `405`, a `413` for a `content-length` over the limit, a `413` for a chunked body over the limit, and a `route_stream` controller that does not read the body. A body that the controller reads, and then a real second request, get two answers on one connection
 - Integration tests: eleven examples run, ten of them twice, over HTTP/1.1 and over HTTP/2 with TLS, through `dream_http_client`. Each run also runs the commands of the example's README and compares their output. `make test-tasks` runs the `tasks` example: 26 scenarios over each protocol and 26 Cypress tests pass, in about 90 seconds. `make test-docker` builds the image of `examples/deployment` with no network, so it asks Hex for nothing, starts it, and checks that the app stops on `SIGTERM` with exit status 0 (about 0.2 seconds). It takes about 29 seconds (Apple M1 Max)
 
 ## Upgrading

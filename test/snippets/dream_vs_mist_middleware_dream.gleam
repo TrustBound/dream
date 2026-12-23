@@ -3,16 +3,16 @@
 //// The auth middleware runs only on the route that lists it, and it passes
 //// the user to the controller in the context.
 
-import dream/http.{
-  type Request, type Response, created, ok, text_response, unauthorized,
+import dream/http/api.{
+  type Request, type Response, create_text_response, created, ok, unauthorized,
 }
 import dream/http/header.{get_header}
 import dream/http/request.{Get, Post}
 import dream/router.{type Router, route}
 import dream/servers/mist/server.{context, listen, router, server, services}
-import gleam/list
-import gleam/option.{type Option, None, Some}
-import gleam/result
+import gleam/list.{key_find}
+import gleam/option.{type Option, None, Some, to_result}
+import gleam/result.{try}
 
 pub type User {
   User(name: String)
@@ -37,15 +37,8 @@ pub fn auth_middleware(
       let enriched_context = Context(..context, user: Some(user))
       next(request, enriched_context, services)
     }
-    Error(Nil) -> text_response(unauthorized, "Unauthorized")
+    Error(Nil) -> create_text_response(unauthorized, "Unauthorized")
   }
-}
-
-fn authenticate(request: Request, services: Services) -> Result(User, Nil) {
-  use token <- result.try(
-    get_header(request.headers, "Authorization") |> option.to_result(Nil),
-  )
-  list.key_find(services.users_by_token, token)
 }
 
 pub fn show_home(
@@ -53,7 +46,7 @@ pub fn show_home(
   _context: Context,
   _services: Services,
 ) -> Response {
-  text_response(ok, "Welcome")
+  create_text_response(ok, "Welcome")
 }
 
 pub fn create_post(
@@ -62,8 +55,8 @@ pub fn create_post(
   _services: Services,
 ) -> Response {
   case context.user {
-    Some(user) -> text_response(created, "Post created by " <> user.name)
-    None -> text_response(unauthorized, "Unauthorized")
+    Some(user) -> create_text_response(created, "Post created by " <> user.name)
+    None -> create_text_response(unauthorized, "Unauthorized")
   }
 }
 
@@ -88,4 +81,11 @@ pub fn main() {
     |> services(initialize_services())
     |> router(create_router())
     |> listen(3000)
+}
+
+fn authenticate(request: Request, services: Services) -> Result(User, Nil) {
+  use token <- try(
+    get_header(request.headers, "Authorization") |> to_result(Nil),
+  )
+  key_find(services.users_by_token, token)
 }

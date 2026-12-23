@@ -1,6 +1,6 @@
 //// Example for the doc of `cookie.secure_cookie`.
 
-import dream/http/cookie.{type Cookie}
+import dream/http/cookie.{type Cookie, create_secure_cookie}
 
 pub fn login_cookies(
   session_id: String,
@@ -9,10 +9,10 @@ pub fn login_cookies(
 ) -> List(Cookie) {
   [
     // Session cookie
-    cookie.secure_cookie("session_id", session_id),
+    create_secure_cookie("session_id", session_id),
     // Authentication token
-    cookie.secure_cookie("auth_token", jwt_token),
+    create_secure_cookie("auth_token", jwt_token),
     // CSRF token
-    cookie.secure_cookie("csrf_token", csrf_token),
+    create_secure_cookie("csrf_token", csrf_token),
   ]
 }

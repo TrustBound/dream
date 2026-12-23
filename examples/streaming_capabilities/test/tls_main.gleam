@@ -3,22 +3,22 @@
 //// certificate that `integration/run-scenarios.sh` writes.
 
 import dream/servers/mist/server.{bind, listen, router, server, services, tls}
-import dream_mock_server/server as mock_server
-import gleam/io
-import router as app_router
-import services
+import dream_mock_server/server.{start} as _
+import gleam/io.{println}
+import router.{create}
+import services.{new}
 
 pub fn main() {
   // Start mock server for proxy endpoint
-  let assert Ok(_mock_server) = mock_server.start(9876)
+  let assert Ok(_mock_server) = start(9876)
 
   // Initialize services (empty for now)
-  let services_instance = services.new()
+  let services_instance = new()
 
   // Create router
-  let router_instance = app_router.create()
+  let router_instance = create()
 
-  io.println("Starting streaming capabilities server on port 3000...")
+  println("Starting streaming capabilities server on port 3000...")
 
   let assert Ok(Nil) =
     server()

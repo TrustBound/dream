@@ -2,11 +2,11 @@
 //// them, and the text of a response.
 
 import dream/context.{EmptyContext}
-import dream/dream
+import dream/dream.{route_request}
 import dream/http/request.{type Method, type Request, Http, Http1, Request}
 import dream/http/response.{type Response, Text}
 import dream/router.{type Router}
-import gleam/option
+import gleam/option.{None, Some}
 
 /// Sends `method path` with `body` through `app_router`, with `services`.
 pub fn send(
@@ -16,12 +16,7 @@ pub fn send(
   path: String,
   body: String,
 ) -> Response {
-  dream.route_request(
-    app_router,
-    request(method, path, body),
-    EmptyContext,
-    services,
-  )
+  route_request(app_router, request(method, path, body), EmptyContext, services)
 }
 
 /// The body of a response as text: an empty text for a body that is not
@@ -41,13 +36,13 @@ fn request(method: Method, path: String, body: String) -> Request {
     path:,
     query: "",
     params: [],
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
+    host: None,
+    port: None,
+    remote_address: None,
     body: request.Text(body),
     headers: [],
     cookies: [],
-    content_type: option.Some("application/json"),
-    content_length: option.None,
+    content_type: Some("application/json"),
+    content_length: None,
   )
 }

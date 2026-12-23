@@ -4,16 +4,19 @@
 //// with the user's name, as shown in the root README.
 
 import dream/http/request.{type Request, get_query_param}
-import dream/servers/mist/websocket
+import dream/servers/mist/websocket.{
+  type Action, type Connection, type Message, TextMessage, create_continuation,
+  handle_text_send, start_websocket,
+}
 import gleam/erlang/process.{type Selector}
-import gleam/option.{type Option, None}
+import gleam/option.{type Option, None, unwrap}
 
 pub type Dependencies {
   Dependencies(user_name: String)
 }
 
 pub fn chat(request, _context, _services) {
-  websocket.upgrade_websocket(
+  start_websocket(
     request,
     dependencies: make_dependencies(request),
     on_init: handle_init,
@@ -25,29 +28,29 @@ pub fn chat(request, _context, _services) {
 fn make_dependencies(request: Request) -> Dependencies {
   let user_name =
     get_query_param(request.query, "user")
-    |> option.unwrap("guest")
+    |> unwrap("guest")
   Dependencies(user_name:)
 }
 
 fn handle_init(
-  _connection: websocket.Connection,
   _deps: Dependencies,
+  _connection: Connection,
 ) -> #(Nil, Option(Selector(Nil))) {
   #(Nil, None)
 }
 
 fn handle_message(
   state: Nil,
-  message: websocket.Message(Nil),
-  connection: websocket.Connection,
+  message: Message(Nil),
   deps: Dependencies,
-) -> websocket.Action(Nil, Nil) {
+  connection: Connection,
+) -> Action(Nil, Nil) {
   case message {
-    websocket.TextMessage(text) -> {
-      let _ = websocket.send_text(connection, deps.user_name <> ": " <> text)
-      websocket.continue_connection(state)
+    TextMessage(text) -> {
+      let _ = handle_text_send(deps.user_name <> ": " <> text, connection)
+      create_continuation(state)
     }
-    _ -> websocket.continue_connection(state)
+    _ -> create_continuation(state)
   }
 }
 

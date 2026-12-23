@@ -1,49 +1,64 @@
 //// Tests for the snippets shown in the doc comments of `dream/dream`,
-//// `dream/context`, `dream/router`, `dream/router/parser`,
-//// `dream/router/trie` and `dream/controllers/static`. Each snippet is in
+//// `dream/context`, `dream/router`, `dream/routing/parser`,
+//// `dream/routing/trie` and `dream/controllers/static`. Each snippet is in
 //// test/snippets/doc_core_*.gleam.
 
 import dream/context.{AppContext, EmptyContext}
-import dream/controllers/static
-import dream/dream
-import dream/http/cookie.{simple_cookie}
+import dream/controllers/static.{type Config}
+import dream/dream.{
+  RisksUnderstood, Tls, get_bind_interface, get_context, get_max_body_size,
+  get_server, route_request,
+}
+import dream/http/cookie.{create_cookie}
 import dream/http/header.{type Header, Header}
 import dream/http/request.{type Method, type Request, Delete, Get, Post, Request}
-import dream/http/response.{type Response, text_response}
+import dream/http/response.{type Response, create_text_response}
 import dream/router.{find_route}
-import dream/router/trie.{ExtensionPattern, Literal, Match, MultiWildcard, Param}
+import dream/routing/trie.{
+  ExtensionPattern, Literal, Match, MultiWildcard, Param, lookup,
+}
 import dream/servers/mist/server.{context, router, server}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
-import fixtures/request as test_request
-import gleam/list
-import gleam/option.{None, Some}
+import fixtures/request.{create_request, create_request_with_params} as _
+import gleam/list.{filter_map}
+import gleam/option.{None, Some, map}
 import matchers/extract_body_text.{extract_body_text}
 import matchers/extract_response_status.{extract_response_status}
-import snippets/doc_core_context_custom
-import snippets/doc_core_context_middleware
-import snippets/doc_core_context_new_context
-import snippets/doc_core_dream
+import snippets/doc_core_context_custom.{Session, empty_session}
+import snippets/doc_core_context_middleware.{
+  type Services, Database, Services, User, auth_middleware,
+}
+import snippets/doc_core_context_new_context.{request_context}
+import snippets/doc_core_dream.{
+  bind_status, configured_context, configured_max_body_size, configured_services,
+  cookie_string_cookies, my_router, my_services, raw_server, request_cookies,
+}
 import snippets/doc_core_dream_builder
 import snippets/doc_core_dream_execute_route
-import snippets/doc_core_dream_get_shutdown_timeout
-import snippets/doc_core_dream_get_tls
-import snippets/doc_core_dream_set_shutdown_timeout
-import snippets/doc_core_dream_set_tls
+import snippets/doc_core_dream_get_shutdown_timeout.{default_shutdown_timeout}
+import snippets/doc_core_dream_get_tls.{plain_http_tls}
+import snippets/doc_core_dream_set_shutdown_timeout.{ten_seconds}
+import snippets/doc_core_dream_set_tls.{tls_files}
 import snippets/doc_core_dream_type
-import snippets/doc_core_parser
-import snippets/doc_core_router
-import snippets/doc_core_router_basic
+import snippets/doc_core_parser.{
+  brace_extensions, module_examples, parse_pattern_examples,
+}
+import snippets/doc_core_router.{
+  add_routes, add_upload_routes, admin_router, find_user_params, item_methods,
+  parameter_router,
+}
+import snippets/doc_core_router_basic.{create_router}
 import snippets/doc_core_router_build_controller_chain
-import snippets/doc_core_router_wrong
-import snippets/doc_core_static
-import snippets/doc_core_static_default_config
-import snippets/doc_core_static_serve
-import snippets/doc_core_static_with_custom_404
-import snippets/doc_core_static_with_directory_listing
-import snippets/doc_core_static_without_index
-import snippets/doc_core_trie
+import snippets/doc_core_router_wrong.{user_router}
+import snippets/doc_core_static.{asset_router, serve_assets}
+import snippets/doc_core_static_default_config.{asset_config}
+import snippets/doc_core_static_serve.{serve_public}
+import snippets/doc_core_static_with_custom_404.{download}
+import snippets/doc_core_static_with_directory_listing.{listing_config}
+import snippets/doc_core_static_without_index.{no_index_config}
+import snippets/doc_core_trie.{find_user}
 
 pub fn tests() -> TestSuite {
   describe("doc comment snippets for the core modules", [
@@ -57,16 +72,11 @@ pub fn tests() -> TestSuite {
 }
 
 fn send(router_value, method: Method, path: String) -> Response {
-  dream.route_request(
-    router_value,
-    test_request.create_request(method, path),
-    Nil,
-    Nil,
-  )
+  route_request(router_value, create_request(method, path), Nil, Nil)
 }
 
 fn middleware_names(headers: List(Header)) -> List(String) {
-  list.filter_map(headers, middleware_name)
+  filter_map(headers, middleware_name)
 }
 
 fn middleware_name(header: Header) -> Result(String, Nil) {
@@ -77,7 +87,7 @@ fn middleware_name(header: Header) -> Result(String, Nil) {
 }
 
 fn request_with_authorization(token: String) -> Request {
-  Request(..test_request.create_request(Get, "/profile"), headers: [
+  Request(..create_request(Get, "/profile"), headers: [
     Header("Authorization", token),
   ])
 }
@@ -85,21 +95,19 @@ fn request_with_authorization(token: String) -> Request {
 fn show_user_name(
   _request: Request,
   context: doc_core_context_middleware.MyContext,
-  _services: doc_core_context_middleware.Services,
+  _services: Services,
 ) -> Response {
   case context.user {
-    Some(user) -> text_response(200, user.name)
-    None -> text_response(200, "No user")
+    Some(user) -> create_text_response(200, user.name)
+    None -> create_text_response(200, "No user")
   }
 }
 
-fn middleware_services() -> doc_core_context_middleware.Services {
-  doc_core_context_middleware.Services(
-    database: doc_core_context_middleware.Database(
-      valid_token: "token-123",
-      token_user: doc_core_context_middleware.User(name: "Ada"),
-    ),
-  )
+fn middleware_services() -> Services {
+  Services(database: Database(
+    valid_token: "token-123",
+    token_user: User(name: "Ada"),
+  ))
 }
 
 fn middleware_context() -> doc_core_context_middleware.MyContext {
@@ -113,7 +121,7 @@ fn dream_module_tests() -> UnitNode {
       let app = doc_core_dream_type.create_server()
 
       // Act
-      let context = dream.get_context(app)
+      let context = get_context(app)
 
       // Assert
       context
@@ -128,7 +136,7 @@ fn dream_module_tests() -> UnitNode {
       let app = doc_core_dream_builder.create_server()
 
       // Act
-      let size = dream.get_max_body_size(app)
+      let size = get_max_body_size(app)
 
       // Assert
       size
@@ -141,7 +149,7 @@ fn dream_module_tests() -> UnitNode {
       let app = doc_core_dream_builder.create_server()
 
       // Act
-      let interface = dream.get_bind_interface(app)
+      let interface = get_bind_interface(app)
 
       // Assert
       interface
@@ -154,17 +162,17 @@ fn dream_module_tests() -> UnitNode {
       let app = server()
 
       // Act
-      let mist_server = doc_core_dream.raw_server(app)
+      let mist_server = raw_server(app)
 
       // Assert
       mist_server
       |> should()
-      |> be_equal(dream.get_server(app, risks_understood: dream.RisksUnderstood))
+      |> be_equal(get_server(app, risks_understood: RisksUnderstood))
       |> or_fail_with("raw_server should return the app's Mist builder")
     }),
     it("get_router example returns the router", fn() {
       // Arrange
-      let expected = doc_core_dream.my_router()
+      let expected = my_router()
 
       // Act
       let configured_router = doc_core_dream.configured_router()
@@ -180,7 +188,7 @@ fn dream_module_tests() -> UnitNode {
       let expected = doc_core_dream.MyContext(user: None)
 
       // Act
-      let context = doc_core_dream.configured_context()
+      let context = configured_context()
 
       // Assert
       context
@@ -190,10 +198,10 @@ fn dream_module_tests() -> UnitNode {
     }),
     it("get_services example returns the services", fn() {
       // Arrange
-      let expected = doc_core_dream.my_services()
+      let expected = my_services()
 
       // Act
-      let services = doc_core_dream.configured_services()
+      let services = configured_services()
 
       // Assert
       services
@@ -206,7 +214,7 @@ fn dream_module_tests() -> UnitNode {
       let expected = 5_000_000
 
       // Act
-      let size = doc_core_dream.configured_max_body_size()
+      let size = configured_max_body_size()
 
       // Assert
       size
@@ -219,7 +227,7 @@ fn dream_module_tests() -> UnitNode {
       let expected = "Will bind to 0.0.0.0"
 
       // Act
-      let status = doc_core_dream.bind_status()
+      let status = bind_status()
 
       // Assert
       status
@@ -229,16 +237,11 @@ fn dream_module_tests() -> UnitNode {
     }),
     it("route_request example routes GET / to the home controller", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
 
       // Act
       let response =
-        doc_core_dream.handle(
-          doc_core_dream.my_router(),
-          request,
-          Nil,
-          doc_core_dream.my_services(),
-        )
+        doc_core_dream.handle(my_router(), request, Nil, my_services())
 
       // Assert
       response
@@ -250,12 +253,12 @@ fn dream_module_tests() -> UnitNode {
     it("parse_cookies_from_headers example returns two cookies", fn() {
       // Arrange
       let expected = [
-        simple_cookie("session", "abc123"),
-        simple_cookie("theme", "dark"),
+        create_cookie("session", "abc123"),
+        create_cookie("theme", "dark"),
       ]
 
       // Act
-      let cookies = doc_core_dream.request_cookies()
+      let cookies = request_cookies()
 
       // Assert
       cookies
@@ -266,13 +269,13 @@ fn dream_module_tests() -> UnitNode {
     it("parse_cookie_string example returns three cookies", fn() {
       // Arrange
       let expected = [
-        simple_cookie("session", "abc123"),
-        simple_cookie("theme", "dark"),
-        simple_cookie("lang", "en"),
+        create_cookie("session", "abc123"),
+        create_cookie("theme", "dark"),
+        create_cookie("lang", "en"),
       ]
 
       // Act
-      let cookies = doc_core_dream.cookie_string_cookies()
+      let cookies = cookie_string_cookies()
 
       // Assert
       cookies
@@ -282,17 +285,17 @@ fn dream_module_tests() -> UnitNode {
     }),
     it("set_tls example reads back the certificate and key files", fn() {
       // Act
-      let tls = doc_core_dream_set_tls.tls_files()
+      let tls = tls_files()
 
       // Assert
       tls
       |> should()
-      |> be_equal(Some(dream.Tls(certfile: "cert.pem", keyfile: "key.pem")))
+      |> be_equal(Some(Tls(certfile: "cert.pem", keyfile: "key.pem")))
       |> or_fail_with("the TLS files should be cert.pem and key.pem")
     }),
     it("get_tls example returns None for plain HTTP", fn() {
       // Act
-      let tls = doc_core_dream_get_tls.plain_http_tls()
+      let tls = plain_http_tls()
 
       // Assert
       tls
@@ -302,7 +305,7 @@ fn dream_module_tests() -> UnitNode {
     }),
     it("set_shutdown_timeout example reads back 10 seconds", fn() {
       // Act
-      let timeout = doc_core_dream_set_shutdown_timeout.ten_seconds()
+      let timeout = ten_seconds()
 
       // Assert
       timeout
@@ -312,8 +315,7 @@ fn dream_module_tests() -> UnitNode {
     }),
     it("get_shutdown_timeout example returns the 30 second default", fn() {
       // Act
-      let timeout =
-        doc_core_dream_get_shutdown_timeout.default_shutdown_timeout()
+      let timeout = default_shutdown_timeout()
 
       // Assert
       timeout
@@ -321,9 +323,9 @@ fn dream_module_tests() -> UnitNode {
       |> be_equal(30_000)
       |> or_fail_with("a new server should wait at most 30_000 ms")
     }),
-    it("execute_route example runs the matched controller", fn() {
+    it("run_route example runs the matched controller", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/users/7")
+      let request = create_request(Get, "/users/7")
 
       // Act
       let response = doc_core_dream_execute_route.handle(request)
@@ -335,9 +337,9 @@ fn dream_module_tests() -> UnitNode {
       |> be_equal("User 7")
       |> or_fail_with("the body should be User 7")
     }),
-    it("execute_route example returns 404 when no route matches", fn() {
+    it("run_route example returns 404 when no route matches", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/teams")
+      let request = create_request(Get, "/teams")
 
       // Act
       let response = doc_core_dream_execute_route.handle(request)
@@ -361,7 +363,7 @@ fn context_module_tests() -> UnitNode {
       let app = server() |> router(router.router())
 
       // Act
-      let context = dream.get_context(app)
+      let context = get_context(app)
 
       // Assert
       context
@@ -374,7 +376,7 @@ fn context_module_tests() -> UnitNode {
       let app = server() |> context(EmptyContext)
 
       // Act
-      let context = dream.get_context(app)
+      let context = get_context(app)
 
       // Assert
       context
@@ -387,7 +389,7 @@ fn context_module_tests() -> UnitNode {
       let app = server() |> context(AppContext(request_id: ""))
 
       // Act
-      let context = dream.get_context(app)
+      let context = get_context(app)
 
       // Assert
       context
@@ -403,18 +405,18 @@ fn context_module_tests() -> UnitNode {
           doc_core_context_custom.MyContext(
             request_id: "",
             user: None,
-            session: doc_core_context_custom.empty_session(),
+            session: empty_session(),
             permissions: [],
           ),
         )
 
       // Act
-      let context = dream.get_context(app)
+      let context = get_context(app)
 
       // Assert
       context.session
       |> should()
-      |> be_equal(doc_core_context_custom.Session(values: []))
+      |> be_equal(Session(values: []))
       |> or_fail_with("the session should be Session(values: [])")
     }),
     it("auth middleware puts the user in the context", fn() {
@@ -423,7 +425,7 @@ fn context_module_tests() -> UnitNode {
 
       // Act
       let response =
-        doc_core_context_middleware.auth_middleware(
+        auth_middleware(
           request,
           middleware_context(),
           middleware_services(),
@@ -439,11 +441,11 @@ fn context_module_tests() -> UnitNode {
     }),
     it("auth middleware without a token returns 401", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/profile")
+      let request = create_request(Get, "/profile")
 
       // Act
       let response =
-        doc_core_context_middleware.auth_middleware(
+        auth_middleware(
           request,
           middleware_context(),
           middleware_services(),
@@ -459,7 +461,7 @@ fn context_module_tests() -> UnitNode {
     }),
     it("new_context example sets the request ID", fn() {
       // Act
-      let context = doc_core_context_new_context.request_context()
+      let context = request_context()
 
       // Assert
       context
@@ -474,7 +476,7 @@ fn router_module_tests() -> UnitNode {
   group("dream/router", [
     it("basic routing sends GET /users/123 to show_user", fn() {
       // Arrange
-      let app_router = doc_core_router_basic.create_router()
+      let app_router = create_router()
 
       // Act
       let response = send(app_router, Get, "/users/123")
@@ -488,7 +490,7 @@ fn router_module_tests() -> UnitNode {
     }),
     it("parameter remapping reads id on /users/123", fn() {
       // Arrange
-      let app_router = doc_core_router.parameter_router()
+      let app_router = parameter_router()
 
       // Act
       let response = send(app_router, Get, "/users/123")
@@ -502,7 +504,7 @@ fn router_module_tests() -> UnitNode {
     }),
     it("parameter remapping reads user_id on /users/123/posts", fn() {
       // Arrange
-      let app_router = doc_core_router.parameter_router()
+      let app_router = parameter_router()
 
       // Act
       let response = send(app_router, Get, "/users/123/posts")
@@ -516,7 +518,7 @@ fn router_module_tests() -> UnitNode {
     }),
     it("middleware run auth outside logging", fn() {
       // Arrange
-      let app_router = doc_core_router.admin_router()
+      let app_router = admin_router()
 
       // Act
       let response = send(app_router, Get, "/admin/users")
@@ -529,7 +531,7 @@ fn router_module_tests() -> UnitNode {
     }),
     it("wrong parameter name returns 400", fn() {
       // Arrange
-      let app_router = doc_core_router_wrong.user_router()
+      let app_router = user_router()
 
       // Act
       let response = send(app_router, Get, "/users/42")
@@ -557,7 +559,7 @@ fn router_module_tests() -> UnitNode {
     }),
     it("route example wildcard captures the asset path", fn() {
       // Arrange
-      let app_router = doc_core_router.add_routes(router.router())
+      let app_router = add_routes(router.router())
 
       // Act
       let response = send(app_router, Get, "/assets/css/app.css")
@@ -569,15 +571,15 @@ fn router_module_tests() -> UnitNode {
       |> be_equal("Asset css/app.css")
       |> or_fail_with("GET /assets/css/app.css should return Asset css/app.css")
     }),
-    it("stream_route example makes a streaming route", fn() {
+    it("route_stream example makes a streaming route", fn() {
       // Arrange
-      let app_router = doc_core_router.add_upload_routes(router.router())
-      let request = test_request.create_request(Post, "/upload")
+      let app_router = add_upload_routes(router.router())
+      let request = create_request(Post, "/upload")
 
       // Act
       let streaming =
         find_route(app_router, request)
-        |> option.map(fn(found) { { found.0 }.streaming })
+        |> map(fn(found) { { found.0 }.streaming })
 
       // Assert
       streaming
@@ -587,10 +589,10 @@ fn router_module_tests() -> UnitNode {
     }),
     it("find_route example returns the id parameter", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/users/123")
+      let request = create_request(Get, "/users/123")
 
       // Act
-      let params = doc_core_router.find_user_params(router.router(), request)
+      let params = find_user_params(router.router(), request)
 
       // Assert
       params
@@ -600,10 +602,10 @@ fn router_module_tests() -> UnitNode {
     }),
     it("get_allowed_methods example gives the methods of the path", fn() {
       // Arrange
-      let request = test_request.create_request(Post, "/items/7")
+      let request = create_request(Post, "/items/7")
 
       // Act
-      let methods = doc_core_router.item_methods(request)
+      let methods = item_methods(request)
 
       // Assert
       methods
@@ -613,10 +615,10 @@ fn router_module_tests() -> UnitNode {
     }),
     it("get_allowed_methods example gives no methods for an unknown path", fn() {
       // Arrange
-      let request = test_request.create_request(Post, "/users")
+      let request = create_request(Post, "/users")
 
       // Act
-      let methods = doc_core_router.item_methods(request)
+      let methods = item_methods(request)
 
       // Assert
       methods
@@ -628,7 +630,7 @@ fn router_module_tests() -> UnitNode {
       "build_controller_chain example runs the first middleware outermost",
       fn() {
         // Arrange
-        let request = test_request.create_request(Get, "/")
+        let request = create_request(Get, "/")
 
         // Act
         let response = doc_core_router_build_controller_chain.handle(request)
@@ -648,7 +650,7 @@ fn static_module_tests() -> UnitNode {
   group("dream/controllers/static", [
     it("asset router returns 404 for a file that is not there", fn() {
       // Arrange
-      let app_router = doc_core_static.asset_router()
+      let app_router = asset_router()
 
       // Act
       let response = send(app_router, Get, "/assets/missing.css")
@@ -662,10 +664,10 @@ fn static_module_tests() -> UnitNode {
     }),
     it("serve_assets without a path parameter returns a JSON error", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/assets")
+      let request = create_request(Get, "/assets")
 
       // Act
-      let response = doc_core_static.serve_assets(request, Nil, Nil)
+      let response = serve_assets(request, Nil, Nil)
 
       // Assert
       response
@@ -676,10 +678,10 @@ fn static_module_tests() -> UnitNode {
     }),
     it("serve_public without a filepath parameter returns a JSON error", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/public")
+      let request = create_request(Get, "/public")
 
       // Act
-      let response = doc_core_static_serve.serve_public(request, Nil, Nil)
+      let response = serve_public(request, Nil, Nil)
 
       // Assert
       response
@@ -691,12 +693,12 @@ fn static_module_tests() -> UnitNode {
     it("serve_public refuses a path that leaves the root", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_params(Get, "/public/../secret", [
+        create_request_with_params(Get, "/public/../secret", [
           #("filepath", "../secret"),
         ])
 
       // Act
-      let response = doc_core_static_serve.serve_public(request, Nil, Nil)
+      let response = serve_public(request, Nil, Nil)
 
       // Assert
       response
@@ -707,7 +709,7 @@ fn static_module_tests() -> UnitNode {
     }),
     it("default_config example serves index files and has no listing", fn() {
       // Act
-      let flags = config_flags(doc_core_static_default_config.asset_config())
+      let flags = config_flags(asset_config())
 
       // Assert
       flags
@@ -715,10 +717,9 @@ fn static_module_tests() -> UnitNode {
       |> be_equal(#(True, False))
       |> or_fail_with("index should be on and listing off")
     }),
-    it("with_directory_listing example allows a directory listing", fn() {
+    it("set_directory_listing example allows a directory listing", fn() {
       // Act
-      let flags =
-        config_flags(doc_core_static_with_directory_listing.listing_config())
+      let flags = config_flags(listing_config())
 
       // Assert
       flags
@@ -726,9 +727,9 @@ fn static_module_tests() -> UnitNode {
       |> be_equal(#(True, True))
       |> or_fail_with("index and listing should be on")
     }),
-    it("without_index example turns off index files", fn() {
+    it("remove_index example turns off index files", fn() {
       // Act
-      let flags = config_flags(doc_core_static_without_index.no_index_config())
+      let flags = config_flags(no_index_config())
 
       // Assert
       flags
@@ -740,11 +741,10 @@ fn static_module_tests() -> UnitNode {
       "with_custom_404 example uses the custom handler for a missing file",
       fn() {
         // Arrange
-        let request = test_request.create_request(Get, "/downloads/report.pdf")
+        let request = create_request(Get, "/downloads/report.pdf")
 
         // Act
-        let response =
-          doc_core_static_with_custom_404.download(request, "report.pdf")
+        let response = download(request, "report.pdf")
 
         // Assert
         response
@@ -758,7 +758,7 @@ fn static_module_tests() -> UnitNode {
 }
 
 fn parser_module_tests() -> UnitNode {
-  group("dream/router/parser", [
+  group("dream/routing/parser", [
     it("module examples parse to the documented segments", fn() {
       // Arrange
       let expected = [
@@ -768,7 +768,7 @@ fn parser_module_tests() -> UnitNode {
       ]
 
       // Act
-      let segments = doc_core_parser.module_examples()
+      let segments = module_examples()
 
       // Assert
       segments
@@ -786,7 +786,7 @@ fn parser_module_tests() -> UnitNode {
       ]
 
       // Act
-      let segments = doc_core_parser.parse_pattern_examples()
+      let segments = parse_pattern_examples()
 
       // Assert
       segments
@@ -802,7 +802,7 @@ fn parser_module_tests() -> UnitNode {
       ]
 
       // Act
-      let segments = doc_core_parser.brace_extensions()
+      let segments = brace_extensions()
 
       // Assert
       segments
@@ -814,13 +814,13 @@ fn parser_module_tests() -> UnitNode {
 }
 
 fn trie_module_tests() -> UnitNode {
-  group("dream/router/trie", [
+  group("dream/routing/trie", [
     it("new example finds GET users", fn() {
       // Arrange
       let users_trie = doc_core_trie.users_trie("list users")
 
       // Act
-      let result = trie.lookup(users_trie, "GET", ["users"])
+      let result = lookup(users_trie, "GET", ["users"])
 
       // Assert
       result
@@ -833,7 +833,7 @@ fn trie_module_tests() -> UnitNode {
       let user_trie = doc_core_trie.user_trie("show user", "create user")
 
       // Act
-      let result = trie.lookup(user_trie, "POST", ["users"])
+      let result = lookup(user_trie, "POST", ["users"])
 
       // Assert
       result
@@ -846,7 +846,7 @@ fn trie_module_tests() -> UnitNode {
       let user_trie = doc_core_trie.user_trie("show user", "create user")
 
       // Act
-      let result = doc_core_trie.find_user(user_trie)
+      let result = find_user(user_trie)
 
       // Assert
       result
@@ -858,6 +858,6 @@ fn trie_module_tests() -> UnitNode {
 }
 
 /// The serve_index and allow_directory_listing flags of a static config.
-fn config_flags(config: static.Config(Nil, Nil)) -> #(Bool, Bool) {
+fn config_flags(config: Config(Nil, Nil)) -> #(Bool, Bool) {
   #(config.serve_index, config.allow_directory_listing)
 }

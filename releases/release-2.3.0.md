@@ -162,3 +162,7 @@ Test categories:
 ---
 
 **Full Changelog:** [CHANGELOG.md](https://github.com/TrustBound/dream/blob/main/CHANGELOG.md)
+
+## What's New
+
+Dream uses `dream_test` to run its tests.

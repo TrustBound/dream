@@ -1,4 +1,4 @@
-import dream/http/header.{Header}
+import dream/http/header.{Header, get_header}
 
 pub fn look_up_headers() {
   let headers = [
@@ -6,11 +6,11 @@ pub fn look_up_headers() {
     Header("Cache-Control", "max-age=3600"),
   ]
 
-  let content_type = header.get_header(headers, "content-type")
+  let content_type = get_header(headers, "content-type")
   // Some("application/json")
-  let cache_control = header.get_header(headers, "CACHE-CONTROL")
+  let cache_control = get_header(headers, "CACHE-CONTROL")
   // Some("max-age=3600")
-  let missing = header.get_header(headers, "X-Missing")
+  let missing = get_header(headers, "X-Missing")
   // None
 
   #(content_type, cache_control, missing)

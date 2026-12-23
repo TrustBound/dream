@@ -1,6 +1,6 @@
-import dream/http/response
-import dream/http/status
-import gleam/yielder
+import dream/http/response.{create_stream_response}
+import dream/http/status.{ok}
+import gleam/yielder.{from_list, map}
 
 pub type Services {
   Services(user_names: List(String))
@@ -9,11 +9,11 @@ pub type Services {
 pub fn export_users(_request, _context, services: Services) {
   let user_stream =
     services.user_names
-    |> yielder.from_list
-    |> yielder.map(user_to_csv_row)
-    |> yielder.map(fn(row) { <<row:utf8>> })
+    |> from_list
+    |> map(user_to_csv_row)
+    |> map(fn(row) { <<row:utf8>> })
 
-  response.stream_response(status.ok, user_stream, "text/csv")
+  create_stream_response(ok, user_stream, "text/csv")
 }
 
 fn user_to_csv_row(name: String) -> String {

@@ -1,9 +1,9 @@
 //// An API reference doc comment in the right tone. Shown in
 //// docs/contributing/tone-guide.md.
 
-import gleam/list
+import gleam/list.{reverse, strict_zip}
 import gleam/option.{type Option, None, Some}
-import gleam/string
+import gleam/string.{split}
 
 /// Match a path against a pattern and extract parameters.
 ///
@@ -27,9 +27,9 @@ pub fn match_path(
   pattern: String,
   path: String,
 ) -> Option(List(#(String, String))) {
-  let pattern_segments = string.split(pattern, "/")
-  let path_segments = string.split(path, "/")
-  case list.strict_zip(pattern_segments, path_segments) {
+  let pattern_segments = split(pattern, "/")
+  let path_segments = split(path, "/")
+  case strict_zip(pattern_segments, path_segments) {
     Ok(segment_pairs) -> collect_params(segment_pairs, [])
     Error(Nil) -> None
   }
@@ -40,7 +40,7 @@ fn collect_params(
   params: List(#(String, String)),
 ) -> Option(List(#(String, String))) {
   case segment_pairs {
-    [] -> Some(list.reverse(params))
+    [] -> Some(reverse(params))
     [#(":" <> name, value), ..rest] ->
       collect_params(rest, [#(name, value), ..params])
     [#(pattern_segment, path_segment), ..rest]

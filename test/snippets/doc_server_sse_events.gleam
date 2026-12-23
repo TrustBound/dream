@@ -1,30 +1,32 @@
 //// Doc comment examples: building events with dream/servers/mist/sse
 
-import dream/servers/mist/sse
-
-pub fn greeting_event() -> sse.Event {
-  sse.event("hello world")
-  |> sse.event_name("greeting")
-  |> sse.event_id("1")
-  |> sse.event_retry(5000)
+import dream/servers/mist/sse.{
+  type Event, set_event_id, set_event_name, set_event_retry,
 }
 
-pub fn count_event() -> sse.Event {
+pub fn greeting_event() -> Event {
+  sse.event("hello world")
+  |> set_event_name("greeting")
+  |> set_event_id("1")
+  |> set_event_retry(5000)
+}
+
+pub fn count_event() -> Event {
   let event = sse.event("{\"count\": 42}")
   event
 }
 
-pub fn named_event() -> sse.Event {
+pub fn named_event() -> Event {
   sse.event("payload")
-  |> sse.event_name("tick")
+  |> set_event_name("tick")
 }
 
-pub fn numbered_event() -> sse.Event {
+pub fn numbered_event() -> Event {
   sse.event("payload")
-  |> sse.event_id("42")
+  |> set_event_id("42")
 }
 
-pub fn retry_event() -> sse.Event {
+pub fn retry_event() -> Event {
   sse.event("payload")
-  |> sse.event_retry(5000)
+  |> set_event_retry(5000)
 }

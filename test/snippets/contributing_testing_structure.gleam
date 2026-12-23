@@ -1,4 +1,4 @@
-import dream/http/error.{InternalServerError}
+import dream/http/error.{InternalServerError, error_to_status_code}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
@@ -11,7 +11,7 @@ pub fn tests() -> TestSuite {
         let database_error = InternalServerError("Database connection failed")
 
         // Act
-        let result = error.to_status_code(database_error)
+        let result = error_to_status_code(database_error)
 
         // Assert
         result

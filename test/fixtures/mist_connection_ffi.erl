@@ -1,4 +1,7 @@
 -module(mist_connection_ffi).
+%% Process entry points for spawn and spawn_monitor.
+-export([register_factory/3, start_sink/1]).
+-export([read_file_response/1, receive_file_chunks/1, watch_transfer/3, await_transfer/1]).
 -export([closed_connection/1, open_connection/2, ipv6_connection/0,
          ipv4_mapped_connection/0,
          start_refusing_factory/0, start_accepting_factory/0, stop_factory/1,
@@ -68,17 +71,12 @@ ipv4_mapped_connection() ->
 %% A registered process that answers every supervisor:start_child/2 call
 %% with an error, like a factory supervisor that cannot start a child.
 start_refusing_factory() ->
-    start_factory(fun(_Arguments) -> {error, start_refused} end).
+    start_factory(fun refuse_start/1).
 
 %% A registered process that answers supervisor:start_child/2 like the
 %% factory supervisor of mist: it calls the start function it gets.
 start_accepting_factory() ->
-    start_factory(fun([Start]) ->
-        case Start() of
-            {ok, {started, Pid, Data}} -> {ok, Pid, Data};
-            {error, Reason} -> {error, Reason}
-        end
-    end).
+    start_factory(fun accept_start/1).
 
 stop_factory(Name) ->
     case whereis(Name) of
@@ -105,17 +103,32 @@ close_connection_socket(Connection) ->
 start_factory(Answer) ->
     Name = unregistered_name(),
     Parent = self(),
-    Pid = spawn(fun() ->
-        true = register(Name, self()),
-        Parent ! {self(), registered},
-        factory_loop(Answer)
-    end),
+    Pid = spawn(?MODULE, register_factory, [Name, Parent, Answer]),
     receive
         {Pid, registered} -> Name
     end.
 
 factory_loop(Answer) ->
     receive
+        {watch_transfer, Parent, Socket, Disconnect} ->
+            process_flag(trap_exit, true),
+            receive
+                {'$gen_call', From, {start_child, Arguments}} ->
+                    %% The response head has been sent. Simulate a socket
+                    %% failing before the actor sends the first body chunk.
+                    case Disconnect of
+                        true -> ok = gen_tcp:close(Socket);
+                        false -> ok
+                    end,
+                    {ok, Actor, _} = Started = Answer(Arguments),
+                    Ref = monitor(process, Actor),
+                    gen:reply(From, Started),
+                    receive
+                        {'DOWN', Ref, process, Actor, Reason} ->
+                            Parent ! {transfer_result, self(), Reason}
+                    end,
+                    factory_loop(Answer)
+            end;
         {'$gen_call', From, {start_child, Arguments}} ->
             gen:reply(From, Answer(Arguments)),
             factory_loop(Answer);
@@ -137,7 +150,7 @@ socket_pair(Family, Address) ->
 %% stops when the process that made the connection stops.
 connection(Data, Socket, FactoryName) ->
     Owner = self(),
-    Sink = spawn(fun() -> sink(erlang:monitor(process, Owner)) end),
+    Sink = spawn(?MODULE, start_sink, [Owner]),
     ChunkProcess = {subject, Sink, make_ref()},
     {connection, {initial, Data}, Socket, tcp, FactoryName, ?READ_TIMEOUT_MS,
      ChunkProcess}.
@@ -151,3 +164,61 @@ sink(Monitor) ->
 unregistered_name() ->
     list_to_atom("dream_test_factory_" ++
                  integer_to_list(erlang:unique_integer([positive]))).
+
+refuse_start(_Arguments) ->
+    {error, start_refused}.
+
+accept_start([Start]) ->
+    case Start() of
+            {ok, {started, Pid, Data}} -> {ok, Pid, Data};
+            {error, Reason} -> {error, Reason}
+        end.
+
+register_factory(Name, Parent, Answer) ->
+    true = register(Name, self()),
+        Parent ! {self(), registered},
+        factory_loop(Answer).
+
+start_sink(Owner) ->
+    sink(erlang:monitor(process, Owner)).
+
+%% Read the public Mist File payload just as a transport would.
+read_file_response({file, Descriptor, Offset, Length}) ->
+    try file:pread(Descriptor, Offset, Length)
+    after ok = file:close(Descriptor)
+    end.
+
+watch_transfer(Factory, Disconnect, Connection) ->
+    Factory ! {watch_transfer, self(), element(3, Connection), Disconnect},
+    nil.
+
+await_transfer(Factory) ->
+    Pid = whereis(Factory),
+    receive
+        {transfer_result, Pid, normal} -> <<"completed">>;
+        {transfer_result, Pid, Reason} ->
+            unicode:characters_to_binary(io_lib:format("~p", [Reason]))
+    after 5000 -> <<"timeout">>
+    end.
+
+receive_file_chunks(Socket) ->
+    ok = inet:setopts(Socket, [{packet, line}]),
+    skip_headers(Socket),
+    iolist_to_binary(lists:reverse(read_chunks(Socket, []))).
+
+skip_headers(Socket) ->
+    case gen_tcp:recv(Socket, 0, 5000) of
+        {ok, <<"\r\n">>} -> ok;
+        {ok, _} -> skip_headers(Socket)
+    end.
+
+read_chunks(Socket, Chunks) ->
+    {ok, Hex} = gen_tcp:recv(Socket, 0, 5000),
+    case binary_to_integer(string:trim(Hex), 16) of
+        0 -> Chunks;
+        Size when Size > 0, Size =< 65536 ->
+            ok = inet:setopts(Socket, [{packet, raw}]),
+            {ok, <<Block:Size/binary, "\r\n">>} = gen_tcp:recv(Socket, Size + 2, 5000),
+            ok = inet:setopts(Socket, [{packet, line}]),
+            read_chunks(Socket, [Block | Chunks])
+    end.

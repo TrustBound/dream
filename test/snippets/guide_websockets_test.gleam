@@ -5,31 +5,17 @@
 //// so the test needs no server. The test process subscribes to the chat
 //// bus, so it receives what the handlers publish.
 
-import dream/servers/mist/websocket
-import dream/services/broadcaster
+import dream/servers/mist/websocket.{BinaryMessage, CustomMessage, TextMessage}
+import dream/services/broadcaster.{
+  type Broadcaster, channel_to_selector, start_broadcaster, subscribe,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import gleam/erlang/process
+import gleam/erlang/process.{selector_receive}
 import snippets/websockets_guide_chat.{
   type ChatMessage, ChatMessage, ChatState, Dependencies, KeepOpen, SendText,
-}
-
-fn chat_bus() -> broadcaster.Broadcaster(ChatMessage) {
-  let assert Ok(chat_bus) = broadcaster.start_broadcaster()
-  chat_bus
-}
-
-/// Subscribes the test process, then returns what it receives in 100 ms.
-fn published_by(
-  chat_bus: broadcaster.Broadcaster(ChatMessage),
-  action: fn() -> anything,
-) -> Result(ChatMessage, Nil) {
-  let selector =
-    broadcaster.subscribe(chat_bus)
-    |> broadcaster.channel_to_selector
-  let _result = action()
-  process.selector_receive(selector, 100)
+  handle_websocket_close, reply_to,
 }
 
 pub fn tests() -> TestSuite {
@@ -42,12 +28,7 @@ pub fn tests() -> TestSuite {
         let dependencies = Dependencies(user_name: "ada", chat_bus: chat_bus())
 
         // Act
-        let reply =
-          websockets_guide_chat.reply_to(
-            state,
-            websocket.TextMessage("hello"),
-            dependencies,
-          )
+        let reply = reply_to(state, TextMessage("hello"), dependencies)
 
         // Assert
         reply
@@ -63,11 +44,7 @@ pub fn tests() -> TestSuite {
         // Act
         let published =
           published_by(bus, fn() {
-            websockets_guide_chat.reply_to(
-              state,
-              websocket.TextMessage("hello"),
-              dependencies,
-            )
+            reply_to(state, TextMessage("hello"), dependencies)
           })
 
         // Assert
@@ -81,12 +58,7 @@ pub fn tests() -> TestSuite {
         let dependencies = Dependencies(user_name: "ada", chat_bus: chat_bus())
 
         // Act
-        let reply =
-          websockets_guide_chat.reply_to(
-            state,
-            websocket.BinaryMessage(<<1, 2, 3>>),
-            dependencies,
-          )
+        let reply = reply_to(state, BinaryMessage(<<1, 2, 3>>), dependencies)
 
         // Assert
         reply
@@ -100,12 +72,7 @@ pub fn tests() -> TestSuite {
         let message = ChatMessage(sender: "bob", content: "hi")
 
         // Act
-        let reply =
-          websockets_guide_chat.reply_to(
-            state,
-            websocket.CustomMessage(message),
-            dependencies,
-          )
+        let reply = reply_to(state, CustomMessage(message), dependencies)
 
         // Assert
         reply
@@ -122,9 +89,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let published =
-          published_by(bus, fn() {
-            websockets_guide_chat.handle_websocket_close(state, dependencies)
-          })
+          published_by(bus, fn() { handle_websocket_close(state, dependencies) })
 
         // Assert
         published
@@ -136,4 +101,21 @@ pub fn tests() -> TestSuite {
       }),
     ]),
   ])
+}
+
+fn chat_bus() -> Broadcaster(ChatMessage) {
+  let assert Ok(chat_bus) = start_broadcaster()
+  chat_bus
+}
+
+/// Subscribes the test process, then returns what it receives in 100 ms.
+fn published_by(
+  chat_bus: Broadcaster(ChatMessage),
+  action: fn() -> anything,
+) -> Result(ChatMessage, Nil) {
+  let selector =
+    subscribe(chat_bus)
+    |> channel_to_selector
+  let _result = action()
+  selector_receive(selector, 100)
 }

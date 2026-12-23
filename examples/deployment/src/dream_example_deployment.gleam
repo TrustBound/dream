@@ -6,77 +6,88 @@
 //// starts it, its database and its migrations with docker-compose.yml.
 
 import dream/context.{type EmptyContext}
-import dream/http.{
-  type Request, type Response, ok, service_unavailable, text_response,
+import dream/http/api.{
+  type Request, type Response, create_text_response, ok, service_unavailable,
 }
 import dream/http/request.{Get}
 import dream/router.{type Router, route, router}
-import dream/servers/mist/server
+import dream/servers/mist/server.{bind, listen}
 import dream_errors.{type Error}
-import dream_postgres/config.{pool_size}
-import dream_postgres/error.{type PostgresError, describe_error}
+import dream_postgres/config.{set_pool_size}
+import dream_postgres/error.{type PostgresError, format_error}
 import dream_postgres/pool.{type Connection, start_pool}
 import dream_postgres/query.{affected, named, query}
 import dream_postgres/url.{parse_database_url}
-import envoy
-import gleam/int
-import gleam/result
-import gleam/string
+import envoy.{get}
+import gleam/int.{parse}
+import gleam/io.{println_error}
+import gleam/result.{map, map_error, replace, replace_error, try}
+import gleam/string.{inspect}
 
+/// The request handlers share the database readiness check.
 pub type Services {
+  /// Provide the database readiness check to the controllers.
   Services(check_database: fn() -> Result(Nil, String))
 }
 
+/// Start the deployment application and listen for incoming requests.
+///
+/// ```gleam
+/// import dream_example_deployment.{main}
+///
+/// pub fn start_example() {
+///   main()
+/// }
+/// ```
 pub fn main() {
   let assert Ok(Nil) = start()
 }
 
 fn start() -> Result(Nil, String) {
-  use database_url <- result.try(
-    envoy.get("DATABASE_URL")
-    |> result.replace_error("DATABASE_URL is not set"),
+  use database_url <- try(
+    get("DATABASE_URL")
+    |> replace_error("DATABASE_URL is not set"),
   )
-  use port <- result.try(read_port())
-  use connection <- result.try(connect(database_url))
-  let services = Services(check_database: fn() { check_database(connection) })
+  use port <- try(read_port())
+  use connection <- try(connect(database_url))
+  let services =
+    Services(check_database: fn() { validate_database(connection) })
   server.server()
   |> server.services(services)
   |> server.router(create_router())
   // Listen on all interfaces, so that the container's port reaches the app
-  |> server.bind("0.0.0.0")
-  |> server.listen(port)
-  |> result.map_error(fn(start_error) {
-    "the server did not start: " <> string.inspect(start_error)
+  |> bind("0.0.0.0")
+  |> listen(port)
+  |> map_error(fn(start_error) {
+    "the server did not start: " <> inspect(start_error)
   })
 }
 
 // PORT is optional, but a PORT that is not a number is an error
 fn read_port() -> Result(Int, String) {
-  case envoy.get("PORT") {
+  case get("PORT") {
     Error(Nil) -> Ok(3000)
     Ok(value) ->
-      int.parse(value)
-      |> result.replace_error("PORT must be a number, got: " <> value)
+      parse(value)
+      |> replace_error("PORT must be a number, got: " <> value)
   }
 }
 
 fn connect(database_url: String) -> Result(Connection, String) {
   database_url
   |> parse_database_url
-  |> result.map(pool_size(_, 5))
-  |> result.try(start_pool)
-  |> result.map_error(describe_error)
+  |> map(set_pool_size(_, 5))
+  |> try(start_pool)
+  |> map_error(format_error)
 }
 
-fn check_database(connection: Connection) -> Result(Nil, String) {
+fn validate_database(connection: Connection) -> Result(Nil, String) {
   "SELECT 1"
   |> query
   |> named("health.check")
   |> affected(connection)
-  |> result.replace(Nil)
-  |> result.map_error(fn(_error: Error(PostgresError)) {
-    "Database unavailable"
-  })
+  |> replace(Nil)
+  |> map_error(fn(_error: Error(PostgresError)) { "Database unavailable" })
 }
 
 fn index(
@@ -84,7 +95,7 @@ fn index(
   _context: EmptyContext,
   _services: Services,
 ) -> Response {
-  text_response(ok, "Hello from a container!")
+  create_text_response(ok, "Hello from a container!")
 }
 
 fn health_check(
@@ -93,8 +104,11 @@ fn health_check(
   services: Services,
 ) -> Response {
   case services.check_database() {
-    Ok(Nil) -> text_response(ok, "OK")
-    Error(_reason) -> text_response(service_unavailable, "Database unavailable")
+    Ok(Nil) -> create_text_response(ok, "OK")
+    Error(reason) -> {
+      println_error("Database unavailable. " <> reason)
+      create_text_response(service_unavailable, "Database unavailable")
+    }
   }
 }
 

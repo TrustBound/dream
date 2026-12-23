@@ -3,6 +3,18 @@
 //// The functions and types below the example stand in for a real package,
 //// so the test needs no database and no network.
 
+pub type Billing {
+  Billing
+}
+
+pub type Person {
+  Person(id: Int, organization: String)
+}
+
+pub type InvoiceRequest {
+  InvoiceRequest(amount: Int)
+}
+
 pub fn handle(
   billing: Billing,
   invoice_id: Int,
@@ -14,18 +26,6 @@ pub fn handle(
     approve_invoice(billing, invoice_id, by: clerk),
     create_invoice(request, started_by: clerk),
   ]
-}
-
-pub type Billing {
-  Billing
-}
-
-pub type Person {
-  Person(id: Int, organization: String)
-}
-
-pub type InvoiceRequest {
-  InvoiceRequest(amount: Int)
 }
 
 pub fn load_invoice(

@@ -1,7 +1,7 @@
 import dream/context_test
 import dream/router_test
 import dream_test/reporters/bdd
-import dream_test/runner
+import dream_test/runner.{results_reporters, run}
 
 // ... other test modules
 
@@ -11,6 +11,6 @@ pub fn main() {
     router_test.tests(),
     // ... other modules
   ])
-  |> runner.results_reporters([bdd.new()])
-  |> runner.run()
+  |> results_reporters([bdd.new()])
+  |> run()
 }

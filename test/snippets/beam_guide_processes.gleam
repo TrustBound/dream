@@ -1,11 +1,13 @@
 //// BEAM guide: each connection runs in its own process
 
 import dream/http/request.{type Request, Get}
-import dream/http/response.{type Response, text_response}
-import dream/http/status
+import dream/http/response.{type Response, create_text_response}
+import dream/http/status.{ok, service_unavailable}
 import dream/router.{type Router, route, router}
-import gleam/erlang/process.{type Pid, type Subject}
-import gleam/string
+import gleam/erlang/process.{
+  type Pid, type Subject, new_subject, receive, self, send,
+}
+import gleam/string.{inspect}
 
 pub type Services {
   Services(arrivals: Subject(#(Pid, Subject(Nil))))
@@ -13,7 +15,7 @@ pub type Services {
 
 /// Answers with the process that runs the request
 pub fn whoami(_request: Request, _context, _services: Services) -> Response {
-  text_response(status.ok, string.inspect(process.self()))
+  create_text_response(ok, inspect(self()))
 }
 
 /// Tells `arrivals` which process runs the request, then waits for a go
@@ -23,11 +25,11 @@ pub fn wait_for_go(
   _context,
   services: Services,
 ) -> Response {
-  let go = process.new_subject()
-  process.send(services.arrivals, #(process.self(), go))
-  case process.receive(go, within: 5000) {
-    Ok(Nil) -> text_response(status.ok, string.inspect(process.self()))
-    Error(Nil) -> text_response(status.service_unavailable, "No go")
+  let go = new_subject()
+  send(services.arrivals, #(self(), go))
+  case receive(go, within: 5000) {
+    Ok(Nil) -> create_text_response(ok, inspect(self()))
+    Error(Nil) -> create_text_response(service_unavailable, "No go")
   }
 }
 

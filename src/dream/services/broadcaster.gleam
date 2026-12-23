@@ -2,10 +2,17 @@
 ////
 //// Guides: [Push live updates with server-sent events](https://hexdocs.pm/dream/3.0.0/guides/sse.html) and [Build a chat with WebSockets](https://hexdocs.pm/dream/3.0.0/guides/websockets.html).
 
-import gleam/erlang/process.{type Monitor, type Selector, type Subject}
-import gleam/list
-import gleam/otp/actor
-import gleam/result
+import gleam/erlang/process.{
+  type Down, type Monitor, type Pid, type Selector, type Subject,
+  demonitor_process, new_selector, new_subject, select, select_map,
+  select_monitors, selector_receive, self, send,
+}
+import gleam/list.{length}
+import gleam/otp/actor.{
+  type Initialised, type Next, type StartError, type Started, continue,
+  initialised, new_with_initialiser, on_message, returning, selecting, start,
+}
+import gleam/result.{map, replace_error}
 
 /// Publish/subscribe broadcaster for concurrent consumers
 ///
@@ -34,15 +41,20 @@ import gleam/result
 ///
 /// ## Example
 ///
-/// ### Broadcast chat messages <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_broadcaster.gleam#L3-L37"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Broadcast chat messages <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_broadcaster.gleam#L3-L54"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/servers/mist/websocket
-/// import dream/services/broadcaster
+/// import dream/servers/mist/websocket.{
+///   type Action, type Connection, type Message, BinaryMessage, CustomMessage,
+///   TextMessage, create_continuation, handle_text_send, start_websocket,
+/// }
+/// import dream/services/broadcaster.{
+///   type Broadcaster, channel_to_selector, publish, start_broadcaster, subscribe,
+/// }
 /// import gleam/erlang/process.{type Selector}
 /// import gleam/option.{type Option, Some}
-/// import gleam/otp/actor
-/// import gleam/result
+/// import gleam/otp/actor.{type StartError}
+/// import gleam/result.{map}
 ///
 /// pub type ChatMessage {
 ///   ChatMessage(String)
@@ -50,27 +62,39 @@ import gleam/result
 ///
 /// // In services.gleam
 /// pub type Services {
-///   Services(chat_bus: broadcaster.Broadcaster(ChatMessage))
+///   Services(chat_bus: Broadcaster(ChatMessage))
 /// }
 ///
-/// pub fn initialize() -> Result(Services, actor.StartError) {
-///   use chat_bus <- result.map(broadcaster.start_broadcaster())
+/// pub fn initialize() -> Result(Services, StartError) {
+///   use chat_bus <- map(start_broadcaster())
 ///   Services(chat_bus: chat_bus)
-/// }
-///
-/// // In WebSocket init handler
-/// fn handle_init(
-///   _connection: websocket.Connection,
-///   services: Services,
-/// ) -> #(Nil, Option(Selector(ChatMessage))) {
-///   let channel = broadcaster.subscribe(services.chat_bus)
-///   let selector = broadcaster.channel_to_selector(channel)
-///   #(Nil, Some(selector))
 /// }
 ///
 /// // Anywhere in your app
 /// pub fn say_hello(services: Services) -> Nil {
-///   broadcaster.publish(services.chat_bus, ChatMessage("hello"))
+///   publish(services.chat_bus, ChatMessage("hello"))
+/// }
+///
+/// /// A WebSocket that says hello to every subscriber when a client sends
+/// /// any text, and passes each published message on to its client.
+/// pub fn chat(request, _context, services: Services) {
+///   start_websocket(
+///     request,
+///     dependencies: services,
+///     on_init: handle_init,
+///     on_message: handle_message,
+///     on_close: handle_close,
+///   )
+/// }
+///
+/// // In WebSocket init handler
+/// fn handle_init(
+///   services: Services,
+///   _connection: Connection,
+/// ) -> #(Nil, Option(Selector(ChatMessage))) {
+///   let channel = subscribe(services.chat_bus)
+///   let selector = channel_to_selector(channel)
+///   #(Nil, Some(selector))
 /// }
 /// ```
 pub opaque type Broadcaster(message) {
@@ -85,7 +109,7 @@ pub opaque type Channel(message) {
 type BroadcasterMessage(message) {
   /// The channel subject and the process that owns it: the process that
   /// called `subscribe`.
-  Subscribe(subject: Subject(message), owner: process.Pid)
+  Subscribe(subject: Subject(message), owner: Pid)
   Unsubscribe(Subject(message))
   Publish(message)
   CountSubscribers(reply_to: Subject(Int))
@@ -98,62 +122,36 @@ type Subscriber(message) {
   Subscriber(subject: Subject(message), monitor: Monitor)
 }
 
+const initialisation_timeout_milliseconds = 1000
+
+const count_timeout_milliseconds = 5000
+
+/// Why the subscriber count could not be read.
+pub type CountError {
+  /// The broadcaster did not reply before the deadline.
+  CountTimeout
+}
+
 /// Start a new broadcaster service.
 ///
 /// Returns an error if the broadcaster fails to start.
 ///
 /// ## Example
 ///
-/// ### Start a broadcaster <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_broadcaster_functions.gleam#L12-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Start a broadcaster <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_broadcaster_functions.gleam#L15-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// pub fn start_chat_bus() -> Result(
-///   broadcaster.Broadcaster(message),
-///   actor.StartError,
-/// ) {
-///   broadcaster.start_broadcaster()
+/// pub fn start_chat_bus() -> Result(Broadcaster(message), StartError) {
+///   start_broadcaster()
 /// }
 /// ```
 ///
 /// Guides: [Push live updates with server-sent events](https://hexdocs.pm/dream/3.0.0/guides/sse.html) and [Build a chat with WebSockets](https://hexdocs.pm/dream/3.0.0/guides/websockets.html).
-pub fn start_broadcaster() -> Result(Broadcaster(message), actor.StartError) {
-  actor.new_with_initialiser(
-    initialisation_timeout_milliseconds,
-    initialise_broadcaster,
-  )
-  |> actor.on_message(handle_broadcaster_message)
-  |> actor.start
-  |> result.map(wrap_broadcaster_subject)
-}
-
-const initialisation_timeout_milliseconds = 1000
-
-/// Select the broadcaster's own subject and the down messages of all monitors
-/// that the broadcaster sets up, so one selector serves every subscriber.
-fn initialise_broadcaster(
-  subject: Subject(BroadcasterMessage(message)),
-) -> Result(
-  actor.Initialised(
-    List(Subscriber(message)),
-    BroadcasterMessage(message),
-    Subject(BroadcasterMessage(message)),
-  ),
-  String,
-) {
-  let selector =
-    process.new_selector()
-    |> process.select(subject)
-    |> process.select_monitors(subscriber_down)
-  actor.initialised([])
-  |> actor.selecting(selector)
-  |> actor.returning(subject)
-  |> Ok
-}
-
-fn wrap_broadcaster_subject(
-  started: actor.Started(Subject(BroadcasterMessage(message))),
-) -> Broadcaster(message) {
-  Broadcaster(subject: started.data)
+pub fn start_broadcaster() -> Result(Broadcaster(message), StartError) {
+  new_with_initialiser(initialisation_timeout_milliseconds, init_broadcaster)
+  |> on_message(handle_broadcaster_message)
+  |> start
+  |> map(create_broadcaster)
 }
 
 /// Subscribe to receive messages from the broadcaster.
@@ -164,21 +162,19 @@ fn wrap_broadcaster_subject(
 ///
 /// ## Example
 ///
-/// ### Subscribe <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_broadcaster_functions.gleam#L19-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Subscribe <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_broadcaster_functions.gleam#L19-L23"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// pub fn listen_to(
-///   my_broadcaster: broadcaster.Broadcaster(message),
-/// ) -> Selector(message) {
-///   let channel = broadcaster.subscribe(my_broadcaster)
-///   let selector = broadcaster.channel_to_selector(channel)
+/// pub fn listen_to(my_broadcaster: Broadcaster(message)) -> Selector(message) {
+///   let channel = subscribe(my_broadcaster)
+///   let selector = channel_to_selector(channel)
 ///   selector
 /// }
 /// ```
 pub fn subscribe(broadcaster: Broadcaster(message)) -> Channel(message) {
   let Broadcaster(subject) = broadcaster
-  let subscriber = process.new_subject()
-  process.send(subject, Subscribe(subject: subscriber, owner: process.self()))
+  let subscriber = new_subject()
+  send(subject, Subscribe(subject: subscriber, owner: self()))
   Channel(subject: subscriber)
 }
 
@@ -189,16 +185,16 @@ pub fn subscribe(broadcaster: Broadcaster(message)) -> Channel(message) {
 ///
 /// ## Example
 ///
-/// ### Publish a message <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_broadcaster_functions.gleam#L27-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Publish a message <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_broadcaster_functions.gleam#L25-L27"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// pub fn announce(my_broadcaster: broadcaster.Broadcaster(ChatEvent)) -> Nil {
-///   broadcaster.publish(my_broadcaster, UserJoined("Alice"))
+/// pub fn announce(my_broadcaster: Broadcaster(ChatEvent)) -> Nil {
+///   publish(my_broadcaster, UserJoined("Alice"))
 /// }
 /// ```
 pub fn publish(broadcaster: Broadcaster(message), message: message) -> Nil {
   let Broadcaster(subject) = broadcaster
-  process.send(subject, Publish(message))
+  send(subject, Publish(message))
 }
 
 /// Unsubscribe a channel from the broadcaster.
@@ -210,14 +206,14 @@ pub fn publish(broadcaster: Broadcaster(message), message: message) -> Nil {
 ///
 /// ## Example
 ///
-/// ### Unsubscribe a channel <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_broadcaster_functions.gleam#L31-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Unsubscribe a channel <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_broadcaster_functions.gleam#L29-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn leave(
-///   my_broadcaster: broadcaster.Broadcaster(message),
-///   channel: broadcaster.Channel(message),
+///   my_broadcaster: Broadcaster(message),
+///   channel: Channel(message),
 /// ) -> Nil {
-///   broadcaster.unsubscribe(my_broadcaster, channel)
+///   unsubscribe(my_broadcaster, channel)
 /// }
 /// ```
 pub fn unsubscribe(
@@ -226,7 +222,7 @@ pub fn unsubscribe(
 ) -> Nil {
   let Broadcaster(subject) = broadcaster
   let Channel(subscriber) = channel
-  process.send(subject, Unsubscribe(subscriber))
+  send(subject, Unsubscribe(subscriber))
 }
 
 /// Count the channels that are subscribed to the broadcaster.
@@ -237,28 +233,27 @@ pub fn unsubscribe(
 ///
 /// ## Example
 ///
-/// ### Count subscribers <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_broadcaster_functions.gleam#L46-L50"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Count subscribers <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_broadcaster_functions.gleam#L44-L48"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn listener_count(
-///   my_broadcaster: broadcaster.Broadcaster(message),
-/// ) -> Result(Int, Nil) {
-///   broadcaster.count_subscribers(my_broadcaster)
+///   my_broadcaster: Broadcaster(message),
+/// ) -> Result(Int, CountError) {
+///   count_subscribers(my_broadcaster)
 /// }
 /// ```
 pub fn count_subscribers(
   broadcaster: Broadcaster(message),
-) -> Result(Int, Nil) {
+) -> Result(Int, CountError) {
   let Broadcaster(subject) = broadcaster
-  let reply_subject = process.new_subject()
-  process.send(subject, CountSubscribers(reply_subject))
-  process.selector_receive(
-    process.new_selector() |> process.select(reply_subject),
+  let reply_subject = new_subject()
+  send(subject, CountSubscribers(reply_subject))
+  selector_receive(
+    new_selector() |> select(reply_subject),
     count_timeout_milliseconds,
   )
+  |> replace_error(CountTimeout)
 }
-
-const count_timeout_milliseconds = 5000
 
 /// Convert a channel to a selector for use in WebSocket message loops.
 ///
@@ -267,21 +262,49 @@ const count_timeout_milliseconds = 5000
 ///
 /// ## Example
 ///
-/// ### Use a channel in a selector <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_broadcaster_functions.gleam#L38-L44"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Use a channel in a selector <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_broadcaster_functions.gleam#L36-L42"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn initial_state(
-///   my_broadcaster: broadcaster.Broadcaster(message),
+///   my_broadcaster: Broadcaster(message),
 /// ) -> #(Int, Option(Selector(message))) {
-///   let channel = broadcaster.subscribe(my_broadcaster)
-///   let selector = broadcaster.channel_to_selector(channel)
+///   let channel = subscribe(my_broadcaster)
+///   let selector = channel_to_selector(channel)
 ///   #(0, Some(selector))
 /// }
 /// ```
 pub fn channel_to_selector(channel: Channel(message)) -> Selector(message) {
   let Channel(subject) = channel
-  process.new_selector()
-  |> process.select_map(subject, identity)
+  new_selector()
+  |> select_map(subject, identity)
+}
+
+/// Select the broadcaster's own subject and the down messages of all monitors
+/// that the broadcaster sets up, so one selector serves every subscriber.
+fn init_broadcaster(
+  subject: Subject(BroadcasterMessage(message)),
+) -> Result(
+  Initialised(
+    List(Subscriber(message)),
+    BroadcasterMessage(message),
+    Subject(BroadcasterMessage(message)),
+  ),
+  String,
+) {
+  let selector =
+    new_selector()
+    |> select(subject)
+    |> select_monitors(handle_subscriber_down)
+  initialised([])
+  |> selecting(selector)
+  |> returning(subject)
+  |> Ok
+}
+
+fn create_broadcaster(
+  started: Started(Subject(BroadcasterMessage(message))),
+) -> Broadcaster(message) {
+  Broadcaster(subject: started.data)
 }
 
 fn identity(value: a) -> a {
@@ -291,27 +314,33 @@ fn identity(value: a) -> a {
 fn handle_broadcaster_message(
   subscribers: List(Subscriber(message)),
   message: BroadcasterMessage(message),
-) -> actor.Next(List(Subscriber(message)), BroadcasterMessage(message)) {
+) -> Next(List(Subscriber(message)), BroadcasterMessage(message)) {
   case message {
-    Subscribe(subject:, owner:) -> {
-      actor.continue(add_subscriber(subscribers, subject, owner))
-    }
-    Unsubscribe(subscriber) -> {
-      let remaining_subscribers = remove_subscriber(subscribers, subscriber)
-      actor.continue(remaining_subscribers)
-    }
-    Publish(broadcast_message) -> {
-      send_to_all_subscribers(subscribers, broadcast_message)
-      actor.continue(subscribers)
-    }
-    CountSubscribers(reply_to) -> {
-      process.send(reply_to, list.length(subscribers))
-      actor.continue(subscribers)
-    }
-    SubscriberDown(monitor) -> {
-      actor.continue(remove_monitored_subscriber(subscribers, monitor))
-    }
+    Subscribe(subject:, owner:) ->
+      continue(add_subscriber(subscribers, subject, owner))
+    Unsubscribe(subscriber) ->
+      continue(remove_subscriber(subscribers, subscriber))
+    Publish(value) -> handle_publish(subscribers, value)
+    CountSubscribers(reply_to) -> handle_count(subscribers, reply_to)
+    SubscriberDown(monitor) ->
+      continue(remove_monitored_subscriber(subscribers, monitor))
   }
+}
+
+fn handle_publish(
+  subscribers: List(Subscriber(message)),
+  value: message,
+) -> Next(List(Subscriber(message)), BroadcasterMessage(message)) {
+  send_to_all_subscribers(subscribers, value)
+  continue(subscribers)
+}
+
+fn handle_count(
+  subscribers: List(Subscriber(message)),
+  reply_to: Subject(Int),
+) -> Next(List(Subscriber(message)), BroadcasterMessage(message)) {
+  send(reply_to, length(subscribers))
+  continue(subscribers)
 }
 
 /// Monitor the owner of the subject and add the subject as a subscriber.
@@ -321,7 +350,7 @@ fn handle_broadcaster_message(
 fn add_subscriber(
   subscribers: List(Subscriber(message)),
   subject: Subject(message),
-  owner: process.Pid,
+  owner: Pid,
 ) -> List(Subscriber(message)) {
   [Subscriber(subject:, monitor: process.monitor(owner)), ..subscribers]
 }
@@ -329,7 +358,7 @@ fn add_subscriber(
 /// The broadcaster monitors only processes, so each down message it gets
 /// names a subscriber by its monitor. `Down` gives the monitor for both of
 /// its variants.
-fn subscriber_down(down: process.Down) -> BroadcasterMessage(message) {
+fn handle_subscriber_down(down: Down) -> BroadcasterMessage(message) {
   SubscriberDown(down.monitor)
 }
 
@@ -339,19 +368,18 @@ fn remove_subscriber(
 ) -> List(Subscriber(message)) {
   case subscribers {
     [] -> []
-    [subscriber, ..rest] ->
-      case_remove_subscriber_item(subscriber, rest, to_remove)
+    [subscriber, ..rest] -> remove_subscriber_item(subscriber, rest, to_remove)
   }
 }
 
-fn case_remove_subscriber_item(
+fn remove_subscriber_item(
   subscriber: Subscriber(message),
   rest: List(Subscriber(message)),
   to_remove: Subject(message),
 ) -> List(Subscriber(message)) {
   case subscriber.subject == to_remove {
     True -> {
-      process.demonitor_process(subscriber.monitor)
+      demonitor_process(subscriber.monitor)
       remove_subscriber(rest, to_remove)
     }
     False -> [subscriber, ..remove_subscriber(rest, to_remove)]
@@ -365,11 +393,11 @@ fn remove_monitored_subscriber(
   case subscribers {
     [] -> []
     [subscriber, ..rest] ->
-      case_remove_monitored_subscriber_item(subscriber, rest, down_monitor)
+      remove_monitored_subscriber_item(subscriber, rest, down_monitor)
   }
 }
 
-fn case_remove_monitored_subscriber_item(
+fn remove_monitored_subscriber_item(
   subscriber: Subscriber(message),
   rest: List(Subscriber(message)),
   down_monitor: Monitor,
@@ -386,16 +414,15 @@ fn send_to_all_subscribers(
 ) -> Nil {
   case subscribers {
     [] -> Nil
-    [subscriber, ..rest] ->
-      send_and_continue(subscriber, rest, broadcast_message)
+    [subscriber, ..rest] -> handle_delivery(subscriber, rest, broadcast_message)
   }
 }
 
-fn send_and_continue(
+fn handle_delivery(
   subscriber: Subscriber(message),
   rest: List(Subscriber(message)),
   broadcast_message: message,
 ) -> Nil {
-  process.send(subscriber.subject, broadcast_message)
+  send(subscriber.subject, broadcast_message)
   send_to_all_subscribers(rest, broadcast_message)
 }

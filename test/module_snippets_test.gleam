@@ -11,20 +11,22 @@
 
 import dream_errors.{Failed, NotFound}
 import dream_http_client/client.{get_host, get_port}
-import dream_opensearch/client as opensearch_client
+import dream_opensearch/client.{base_request, new} as _
 import dream_postgres/config.{get_connection_settings}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
 import fixtures/environment.{with_environment}
-import fixtures/one_shot_http_server
+import fixtures/one_shot_http_server.{
+  await_request, base_url, request_body, request_line, start,
+}
 import gleam/option.{None, Some}
 import gleam/result
-import snippets/architecture_config.{AppConfig}
-import snippets/architecture_json.{Profile}
-import snippets/architecture_opensearch
-import snippets/architecture_postgres
-import snippets/deployment_guide_config.{Config}
+import snippets/architecture_config.{AppConfig, load_config}
+import snippets/architecture_json.{Profile, profile_to_json}
+import snippets/architecture_opensearch.{create_client, index_log_entry}
+import snippets/architecture_postgres.{connect_database, describe_user_name}
+import snippets/deployment_guide_config.{Config, load}
 import snippets/deployment_guide_postgres
 
 pub fn tests() -> TestSuite {
@@ -52,7 +54,7 @@ fn architecture_config_tests() -> UnitNode {
       ]
 
       // Act
-      let result = with_environment(variables, architecture_config.load_config)
+      let result = with_environment(variables, load_config)
 
       // Assert
       result
@@ -70,7 +72,7 @@ fn architecture_config_tests() -> UnitNode {
       ]
 
       // Act
-      let result = with_environment(variables, architecture_config.load_config)
+      let result = with_environment(variables, load_config)
 
       // Assert
       result
@@ -85,7 +87,7 @@ fn architecture_config_tests() -> UnitNode {
       let variables = [#("DATABASE_URL", None), #("PORT", None)]
 
       // Act
-      let result = with_environment(variables, architecture_config.load_config)
+      let result = with_environment(variables, load_config)
 
       // Assert
       result
@@ -107,7 +109,7 @@ fn architecture_json_tests() -> UnitNode {
       let profile = Profile(email: Some("user@example.com"), age: None)
 
       // Act
-      let result = architecture_json.profile_to_json(profile)
+      let result = profile_to_json(profile)
 
       // Assert
       result
@@ -120,7 +122,7 @@ fn architecture_json_tests() -> UnitNode {
       let profile = Profile(email: None, age: Some(36))
 
       // Act
-      let result = architecture_json.profile_to_json(profile)
+      let result = profile_to_json(profile)
 
       // Assert
       result
@@ -139,12 +141,12 @@ fn architecture_opensearch_tests() -> UnitNode {
   group("architecture_opensearch", [
     it("create_client uses localhost 9200", fn() {
       // Arrange
-      let opensearch = architecture_opensearch.create_client()
+      let opensearch = create_client()
 
       // Act
       let address =
         result.map(opensearch, fn(client) {
-          let request = opensearch_client.base_request(client)
+          let request = base_request(client)
           #(get_host(request), get_port(request))
         })
 
@@ -156,56 +158,41 @@ fn architecture_opensearch_tests() -> UnitNode {
     }),
     it("index_log_entry sends PUT to the document path", fn() {
       // Arrange
-      let server = one_shot_http_server.start(201, "{}")
-      let opensearch =
-        opensearch_client.new(one_shot_http_server.base_url(server))
+      let server = start(201, "{}")
+      let opensearch = new(base_url(server))
 
       // Act
-      let _ =
-        result.try(opensearch, architecture_opensearch.index_log_entry(
-          _,
-          "Started",
-        ))
+      let _ = result.try(opensearch, index_log_entry("Started", _))
 
       // Assert
-      one_shot_http_server.await_request(server)
-      |> result.map(one_shot_http_server.request_line)
+      await_request(server)
+      |> result.map(request_line)
       |> should()
       |> be_equal(Ok(#("PUT", "/logs/_doc/doc-id-123")))
       |> or_fail_with("index_log_entry should send PUT to the document path")
     }),
     it("index_log_entry sends the message as JSON", fn() {
       // Arrange
-      let server = one_shot_http_server.start(201, "{}")
-      let opensearch =
-        opensearch_client.new(one_shot_http_server.base_url(server))
+      let server = start(201, "{}")
+      let opensearch = new(base_url(server))
 
       // Act
-      let _ =
-        result.try(opensearch, architecture_opensearch.index_log_entry(
-          _,
-          "Started",
-        ))
+      let _ = result.try(opensearch, index_log_entry("Started", _))
 
       // Assert
-      one_shot_http_server.await_request(server)
-      |> result.map(one_shot_http_server.request_body)
+      await_request(server)
+      |> result.map(request_body)
       |> should()
       |> be_equal(Ok("{\"message\":\"Started\"}"))
       |> or_fail_with("index_log_entry should send the message as JSON")
     }),
     it("index_log_entry returns the response body", fn() {
       // Arrange
-      let server = one_shot_http_server.start(201, "{\"result\":\"created\"}")
-      let opensearch =
-        opensearch_client.new(one_shot_http_server.base_url(server))
+      let server = start(201, "{\"result\":\"created\"}")
+      let opensearch = new(base_url(server))
 
       // Act
-      let result =
-        result.try(opensearch, architecture_opensearch.index_log_entry(
-          _,
-          "Started",
-        ))
+      let result = result.try(opensearch, index_log_entry("Started", _))
 
       // Assert
       result
@@ -257,7 +244,7 @@ fn architecture_postgres_tests() -> UnitNode {
     // compiled.
     it("connect_database starts the pool", fn() {
       // Act
-      let result = architecture_postgres.connect_database()
+      let result = connect_database()
 
       // Assert
       result
@@ -271,7 +258,7 @@ fn architecture_postgres_tests() -> UnitNode {
       let result = Ok("Ada")
 
       // Act
-      let description = architecture_postgres.describe_user_name(result)
+      let description = describe_user_name(result)
 
       // Assert
       description
@@ -286,7 +273,7 @@ fn architecture_postgres_tests() -> UnitNode {
         let result = Error(NotFound(message: "no rows", cause: Nil))
 
         // Act
-        let description = architecture_postgres.describe_user_name(result)
+        let description = describe_user_name(result)
 
         // Assert
         description
@@ -302,7 +289,7 @@ fn architecture_postgres_tests() -> UnitNode {
         let result = Error(Failed(message: "connection closed", cause: Nil))
 
         // Act
-        let description = architecture_postgres.describe_user_name(result)
+        let description = describe_user_name(result)
 
         // Assert
         description
@@ -329,7 +316,7 @@ fn deployment_config_tests() -> UnitNode {
       ]
 
       // Act
-      let result = with_environment(variables, deployment_guide_config.load)
+      let result = with_environment(variables, load)
 
       // Assert
       result
@@ -352,7 +339,7 @@ fn deployment_config_tests() -> UnitNode {
       ]
 
       // Act
-      let result = with_environment(variables, deployment_guide_config.load)
+      let result = with_environment(variables, load)
 
       // Assert
       result
@@ -375,7 +362,7 @@ fn deployment_config_tests() -> UnitNode {
       ]
 
       // Act
-      let result = with_environment(variables, deployment_guide_config.load)
+      let result = with_environment(variables, load)
 
       // Assert
       result
@@ -392,7 +379,7 @@ fn deployment_config_tests() -> UnitNode {
       ]
 
       // Act
-      let result = with_environment(variables, deployment_guide_config.load)
+      let result = with_environment(variables, load)
 
       // Assert
       result
@@ -409,7 +396,7 @@ fn deployment_config_tests() -> UnitNode {
       ]
 
       // Act
-      let result = with_environment(variables, deployment_guide_config.load)
+      let result = with_environment(variables, load)
 
       // Assert
       result

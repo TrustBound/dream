@@ -2,14 +2,10 @@
 ////
 //// The smallest useful Dream server, as shown in the root README.
 
-import dream/http.{ok, text_response}
+import dream/http/api.{create_text_response, ok}
 import dream/http/request.{Get}
 import dream/router.{route}
 import dream/servers/mist/server.{bind, listen, router, server}
-
-fn index(_request, _context, _services) {
-  text_response(ok, "Hello, world!")
-}
 
 pub fn app_router() {
   router.router()
@@ -22,4 +18,8 @@ pub fn main() {
     |> router(app_router())
     |> bind("localhost")
     |> listen(3000)
+}
+
+fn index(_request, _context, _services) {
+  create_text_response(ok, "Hello, world!")
 }

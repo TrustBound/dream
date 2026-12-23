@@ -1,4 +1,6 @@
 -module(beam_guide_test_ffi).
+%% Process entry points for spawn and spawn_monitor.
+-export([measure_reductions/2, run_on_heap/2]).
 -export([message_queue_len/1, heap_words/1, referenced_byte_size/1,
          catch_crash/1, time_warp_mode/0, atom_limit/0, reductions_of/1,
          run_with_heap_limit/2, get_on_new_connection/2,
@@ -49,11 +51,7 @@ atom_limit() ->
 %% does more work uses more reductions.
 reductions_of(Fun) ->
     Parent = self(),
-    {Pid, Monitor} = spawn_monitor(fun() ->
-        _ = Fun(),
-        {reductions, Reductions} = erlang:process_info(self(), reductions),
-        Parent ! {self(), Reductions}
-    end),
+    {Pid, Monitor} = spawn_monitor(?MODULE, measure_reductions, [Parent, Fun]),
     receive
         {Pid, Reductions} ->
             erlang:demonitor(Monitor, [flush]),
@@ -69,7 +67,7 @@ reductions_of(Fun) ->
 run_with_heap_limit(Fun, Words) ->
     Parent = self(),
     Limit = #{size => Words, kill => true, error_logger => false},
-    {Pid, Monitor} = spawn_opt(fun() -> Parent ! {self(), Fun()} end,
+    {Pid, Monitor} = spawn_opt(?MODULE, run_on_heap, [Parent, Fun],
                                [monitor, {max_heap_size, Limit}]),
     receive
         {Pid, Value} ->
@@ -128,3 +126,11 @@ content_length(Head) ->
     {match, [Length]} = re:run(Head, "(?i)\r\ncontent-length: *([0-9]+)",
                                [{capture, all_but_first, binary}]),
     binary_to_integer(Length).
+
+measure_reductions(Parent, Fun) ->
+    _ = Fun(),
+        {reductions, Reductions} = erlang:process_info(self(), reductions),
+        Parent ! {self(), Reductions}.
+
+run_on_heap(Parent, Fun) ->
+    Parent ! {self(), Fun()}.

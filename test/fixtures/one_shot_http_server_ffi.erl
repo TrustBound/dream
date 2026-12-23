@@ -6,13 +6,13 @@
 %% Nothing outlives a test: the accept and receive calls time out after a few
 %% seconds.
 -module(one_shot_http_server_ffi).
--export([start/2, await_request/1, port/1]).
+-export([listen/3, start/2, await_request/1, port/1]).
 
 -define(TIMEOUT_MS, 3000).
 
 start(Status, Body) ->
     Parent = self(),
-    Pid = spawn(fun() -> listen(Parent, Status, Body) end),
+    Pid = spawn(?MODULE, listen, [Parent, Status, Body]),
     receive
         {one_shot_http_server_port, Pid, Port} -> {one_shot_server, Pid, Port}
     after ?TIMEOUT_MS -> erlang:error(one_shot_http_server_did_not_start)

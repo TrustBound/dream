@@ -3,8 +3,10 @@
 
 import gleam/erlang/process.{type Subject}
 import job_table.{type JobTable}
-import job_worker
+import job_worker.{type Message}
 
+/// The request handlers share the job worker and its status table.
 pub type Services {
-  Services(worker: Subject(job_worker.Message), table: JobTable)
+  /// Provide the job worker and its status table to the controllers.
+  Services(worker: Subject(Message), table: JobTable)
 }

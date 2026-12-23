@@ -5,66 +5,97 @@
 //// test/snippets/streaming_quick_*.gleam is shown, character for character,
 //// in one of those guides. If a snippet breaks, these tests fail.
 
-import dream/dream
+import dream/dream.{get_max_body_size, route_request}
 import dream/http/request.{type Method, type Request, Get, Post, Put}
 import dream/http/response.{type Response, Stream}
-import dream/router.{type Router, route}
-import dream/servers/mist/handler
+import dream/router.{type Router, find_route, route, route_stream}
+import dream/servers/mist/handler.{create, handle_request}
 import dream/servers/mist/server.{
-  type ServerHandle, bind, listen_with_handle, router, server, services, stop,
+  type ServerHandle, bind, router, server, services, start_with_handle, stop,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
-import dream_test/suite.{type TestSuite}
+import dream_test/suite.{type TestSuite, group}
 import dream_test/unit.{describe, it}
-import fixtures/mist_connection
-import fixtures/request as test_request
-import gleam/bit_array
-import gleam/bytes_tree
+import fixtures/mist_connection.{closed_connection}
+import fixtures/request.{
+  create_request, create_request_with_body, create_request_with_query,
+  create_streaming_request_from_strings,
+} as test_request
+import gleam/bit_array.{byte_size, concat, from_string, to_string}
+import gleam/bytes_tree.{to_bit_array}
 import gleam/dynamic.{type Dynamic}
-import gleam/function
+import gleam/function.{identity}
 import gleam/http
 import gleam/http/request as http_request
 import gleam/http/response as http_response
 import gleam/list
-import gleam/option.{type Option, None, Some}
-import gleam/otp/actor
-import gleam/result
-import gleam/string
-import gleam/yielder
-import mist
-import simplifile
-import snippets/streaming_guide_chunks
-import snippets/streaming_guide_csv_export.{Product, Services as ProductServices}
-import snippets/streaming_guide_download
-import snippets/streaming_guide_file_download.{Services as FileServices}
-import snippets/streaming_guide_ingress
+import gleam/option.{type Option, None, Some, from_result}
+import gleam/otp/actor.{type StartError}
+import gleam/result.{all, replace_error, try}
+import gleam/string.{inspect}
+import gleam/yielder.{empty, filter_map, from_list, repeat, to_list}
+import mist.{type Connection, type ResponseData, Bytes}
+import simplifile.{
+  create_directory_all, delete, is_file, read, read_bits, write_bits,
+}
+import snippets/streaming_guide_chunks.{
+  create_batched_line_stream, create_line_stream, create_row_chunks,
+  create_tiny_chunks, group_chunks,
+}
+import snippets/streaming_guide_csv_export.{
+  Product, Services as ProductServices, export_products,
+}
+import snippets/streaming_guide_download.{download}
+import snippets/streaming_guide_file_download.{
+  Services as FileServices, download_file,
+}
+import snippets/streaming_guide_ingress.{
+  create_buffered_upload_router, create_file_router,
+  create_streaming_upload_router,
+}
 import snippets/streaming_guide_middleware
-import snippets/streaming_guide_patterns.{Services as UserServices, User}
-import snippets/streaming_guide_pitfalls
-import snippets/streaming_guide_saving.{Services as SavingServices}
-import snippets/streaming_guide_sse
-import snippets/streaming_guide_types
+import snippets/streaming_guide_patterns.{
+  Services as UserServices, User, export_users_buffered, export_users_csv,
+  export_users_streamed,
+}
+import snippets/streaming_guide_pitfalls.{
+  download_with_line_count, send_buffered, send_lazy, upload_with_check,
+  upload_without_check,
+}
+import snippets/streaming_guide_saving.{
+  Services as SavingServices, save_upload_with_limit,
+}
+import snippets/streaming_guide_sse.{handle_events, long_running_task}
+import snippets/streaming_guide_types.{
+  create_bytes_body, create_csv_download, create_stream_body, create_text_body,
+  describe_body,
+}
 import snippets/streaming_guide_unit_test
 import snippets/streaming_guide_upload_checks.{Services as ImageServices}
 import snippets/streaming_quick_csv.{
-  Product as QuickProduct, Services as QuickProductServices,
+  Product as QuickProduct, Services as QuickProductServices, export_csv,
 }
 import snippets/streaming_quick_files.{Services as QuickFileServices}
-import snippets/streaming_quick_middleware
-import snippets/streaming_quick_patterns.{
-  Services as QuickUserServices, User as QuickUser,
+import snippets/streaming_quick_middleware.{
+  line_endings_middleware, uppercase_middleware,
 }
-import snippets/streaming_quick_server
-import snippets/streaming_quick_sse.{Services as QuickEventServices}
+import snippets/streaming_quick_patterns.{
+  type Services, Services as QuickUserServices, User as QuickUser, export_users,
+  get_users, proxy,
+}
+import snippets/streaming_quick_server.{create_server}
+import snippets/streaming_quick_sse.{
+  Services as QuickEventServices, events, long_task,
+}
 import snippets/streaming_quick_unit_test
-import snippets/streaming_quick_upload
+import snippets/streaming_quick_upload.{upload_file}
 
 const scratch_directory = "build/streaming_snippets"
 
 const png_header = <<0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A>>
 
 pub fn tests() -> TestSuite {
-  suite.group(name: "streaming snippets", suites: [
+  group(name: "streaming snippets", suites: [
     guide_egress_tests(),
     guide_ingress_tests(),
     guide_saving_tests(),
@@ -91,10 +122,10 @@ fn guide_egress_tests() -> TestSuite {
   describe("guide egress", [
     it("download streams 1000 chunks", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/download")
+      let request = create_request(Get, "/download")
 
       // Act
-      let response = streaming_guide_download.download(request, Nil, Nil)
+      let response = download(request, Nil, Nil)
 
       // Assert
       response
@@ -106,10 +137,10 @@ fn guide_egress_tests() -> TestSuite {
     }),
     it("download starts with Line 1 and Line 2", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/download")
+      let request = create_request(Get, "/download")
 
       // Act
-      let response = streaming_guide_download.download(request, Nil, Nil)
+      let response = download(request, Nil, Nil)
 
       // Assert
       response
@@ -121,7 +152,7 @@ fn guide_egress_tests() -> TestSuite {
     }),
     it("export_products streams a CSV header and one row per product", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/products.csv")
+      let request = create_request(Get, "/products.csv")
       let services =
         ProductServices(list_products: fn() {
           Ok([
@@ -131,8 +162,7 @@ fn guide_egress_tests() -> TestSuite {
         })
 
       // Act
-      let response =
-        streaming_guide_csv_export.export_products(request, Nil, services)
+      let response = export_products(request, Nil, services)
 
       // Assert
       response
@@ -143,13 +173,12 @@ fn guide_egress_tests() -> TestSuite {
     }),
     it("export_products returns 500 when the products do not load", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/products.csv")
+      let request = create_request(Get, "/products.csv")
       let services =
         ProductServices(list_products: fn() { Error("connection lost") })
 
       // Act
-      let response =
-        streaming_guide_csv_export.export_products(request, Nil, services)
+      let response = export_products(request, Nil, services)
 
       // Assert
       response.status
@@ -160,33 +189,27 @@ fn guide_egress_tests() -> TestSuite {
     it("download_file sends a 70000 byte file in 64 KB chunks", fn() {
       // Arrange
       let path = scratch_path("download_file.bin")
-      let _ = simplifile.write_bits(path, create_bytes(70_000))
-      let request = test_request.create_request(Get, "/file")
+      let _ = write_bits(path, create_bytes(70_000))
+      let request = create_request(Get, "/file")
 
       // Act
-      let response =
-        streaming_guide_file_download.download_file(
-          request,
-          Nil,
-          FileServices(file_path: path),
-        )
+      let response = download_file(request, Nil, FileServices(file_path: path))
 
       // Assert
       response
       |> stream_chunks
-      |> list.map(bit_array.byte_size)
+      |> list.map(byte_size)
       |> should()
       |> be_equal([65_536, 4464])
       |> or_fail_with("download_file should send a 64 KB chunk and the rest")
     }),
     it("download_file returns 404 when the file is missing", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/file")
+      let request = create_request(Get, "/file")
       let services = FileServices(file_path: scratch_path("missing.bin"))
 
       // Act
-      let response =
-        streaming_guide_file_download.download_file(request, Nil, services)
+      let response = download_file(request, Nil, services)
 
       // Assert
       response.status
@@ -202,15 +225,14 @@ fn guide_ingress_tests() -> TestSuite {
     it("POST /upload_stream counts the streamed bytes", fn() {
       // Arrange
       let request =
-        test_request.create_streaming_request_from_strings(
-          Post,
-          "/upload_stream",
-          ["hello", " world"],
-        )
+        create_streaming_request_from_strings(Post, "/upload_stream", [
+          "hello",
+          " world",
+        ])
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           streaming_guide_ingress.create_router(),
           request,
           Nil,
@@ -226,12 +248,11 @@ fn guide_ingress_tests() -> TestSuite {
     }),
     it("POST /upload counts the buffered bytes", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_body(Post, "/upload", "hello")
+      let request = create_request_with_body(Post, "/upload", "hello")
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           streaming_guide_ingress.create_router(),
           request,
           Nil,
@@ -247,7 +268,7 @@ fn guide_ingress_tests() -> TestSuite {
     }),
     it("upload_stream returns 400 without a request stream", fn() {
       // Arrange
-      let request = test_request.create_request(Post, "/upload_stream")
+      let request = create_request(Post, "/upload_stream")
 
       // Act
       let response = streaming_guide_ingress.upload_stream(request, Nil, Nil)
@@ -296,7 +317,7 @@ fn guide_ingress_tests() -> TestSuite {
     }),
     it("the buffered upload router does not stream POST /upload", fn() {
       // Arrange
-      let app_router = streaming_guide_ingress.create_buffered_upload_router()
+      let app_router = create_buffered_upload_router()
 
       // Act
       let streaming = find_streaming_flag(app_router, Post, "/upload")
@@ -309,7 +330,7 @@ fn guide_ingress_tests() -> TestSuite {
     }),
     it("the streaming upload router streams POST /upload", fn() {
       // Arrange
-      let app_router = streaming_guide_ingress.create_streaming_upload_router()
+      let app_router = create_streaming_upload_router()
 
       // Act
       let streaming = find_streaming_flag(app_router, Post, "/upload")
@@ -318,11 +339,11 @@ fn guide_ingress_tests() -> TestSuite {
       streaming
       |> should()
       |> be_equal(Some(True))
-      |> or_fail_with("stream_route should stream")
+      |> or_fail_with("route_stream should stream")
     }),
     it("the file router streams PUT /files/report.csv", fn() {
       // Arrange
-      let app_router = streaming_guide_ingress.create_file_router()
+      let app_router = create_file_router()
 
       // Act
       let streaming = find_streaming_flag(app_router, Put, "/files/report.csv")
@@ -331,7 +352,7 @@ fn guide_ingress_tests() -> TestSuite {
       streaming
       |> should()
       |> be_equal(Some(True))
-      |> or_fail_with("stream_route should stream a PUT route")
+      |> or_fail_with("route_stream should stream a PUT route")
     }),
   ])
 }
@@ -341,9 +362,9 @@ fn guide_saving_tests() -> TestSuite {
     it("save_upload writes the stream to the file", fn() {
       // Arrange
       let path = scratch_path("save_upload.bin")
-      let _ = simplifile.delete(path)
+      let _ = delete(path)
       let request =
-        test_request.create_streaming_request_from_strings(Post, "/upload", [
+        create_streaming_request_from_strings(Post, "/upload", [
           "hello", " world",
         ])
       let services = SavingServices(upload_path: path, max_upload_bytes: 100)
@@ -352,7 +373,7 @@ fn guide_saving_tests() -> TestSuite {
       let _response = streaming_guide_saving.save_upload(request, Nil, services)
 
       // Assert
-      simplifile.read(path)
+      read(path)
       |> should()
       |> be_equal(Ok("hello world"))
       |> or_fail_with("save_upload should write 'hello world'")
@@ -360,9 +381,9 @@ fn guide_saving_tests() -> TestSuite {
     it("save_upload returns 200 when it saves the file", fn() {
       // Arrange
       let path = scratch_path("save_upload_status.bin")
-      let _ = simplifile.delete(path)
+      let _ = delete(path)
       let request =
-        test_request.create_streaming_request_from_strings(Post, "/upload", [
+        create_streaming_request_from_strings(Post, "/upload", [
           "hello",
         ])
       let services = SavingServices(upload_path: path, max_upload_bytes: 100)
@@ -379,7 +400,7 @@ fn guide_saving_tests() -> TestSuite {
     it("save_upload deletes the partial file when the upload breaks", fn() {
       // Arrange
       let path = scratch_path("save_upload_broken.bin")
-      let _ = simplifile.delete(path)
+      let _ = delete(path)
       let services = SavingServices(upload_path: path, max_upload_bytes: 100)
 
       // Act
@@ -391,7 +412,7 @@ fn guide_saving_tests() -> TestSuite {
         )
 
       // Assert
-      simplifile.is_file(path)
+      is_file(path)
       |> should()
       |> be_equal(Ok(False))
       |> or_fail_with("save_upload should delete the partial file")
@@ -399,7 +420,7 @@ fn guide_saving_tests() -> TestSuite {
     it("save_upload answers 400 when the upload breaks", fn() {
       // Arrange
       let path = scratch_path("save_upload_broken_status.bin")
-      let _ = simplifile.delete(path)
+      let _ = delete(path)
       let services = SavingServices(upload_path: path, max_upload_bytes: 100)
 
       // Act
@@ -419,19 +440,19 @@ fn guide_saving_tests() -> TestSuite {
     it("save_upload_with_limit deletes the partial file when it breaks", fn() {
       // Arrange
       let path = scratch_path("save_upload_with_limit_broken.bin")
-      let _ = simplifile.delete(path)
+      let _ = delete(path)
       let services = SavingServices(upload_path: path, max_upload_bytes: 100)
 
       // Act
       let _response =
         run_streaming_controller(
           broken_upload_request(),
-          streaming_guide_saving.save_upload_with_limit,
+          save_upload_with_limit,
           services,
         )
 
       // Assert
-      simplifile.is_file(path)
+      is_file(path)
       |> should()
       |> be_equal(Ok(False))
       |> or_fail_with("save_upload_with_limit should delete the partial file")
@@ -439,19 +460,18 @@ fn guide_saving_tests() -> TestSuite {
     it("save_upload_with_limit deletes a partial upload over the limit", fn() {
       // Arrange
       let path = scratch_path("save_upload_with_limit.bin")
-      let _ = simplifile.delete(path)
+      let _ = delete(path)
       let request =
-        test_request.create_streaming_request_from_strings(Post, "/upload", [
+        create_streaming_request_from_strings(Post, "/upload", [
           "hello", " world",
         ])
       let services = SavingServices(upload_path: path, max_upload_bytes: 8)
 
       // Act
-      let _response =
-        streaming_guide_saving.save_upload_with_limit(request, Nil, services)
+      let _response = save_upload_with_limit(request, Nil, services)
 
       // Assert
-      simplifile.is_file(path)
+      is_file(path)
       |> should()
       |> be_equal(Ok(False))
       |> or_fail_with("the partial upload should be deleted")
@@ -459,16 +479,15 @@ fn guide_saving_tests() -> TestSuite {
     it("save_upload_with_limit returns 400 over the limit", fn() {
       // Arrange
       let path = scratch_path("save_upload_with_limit_status.bin")
-      let _ = simplifile.delete(path)
+      let _ = delete(path)
       let request =
-        test_request.create_streaming_request_from_strings(Post, "/upload", [
+        create_streaming_request_from_strings(Post, "/upload", [
           "hello", " world",
         ])
       let services = SavingServices(upload_path: path, max_upload_bytes: 8)
 
       // Act
-      let response =
-        streaming_guide_saving.save_upload_with_limit(request, Nil, services)
+      let response = save_upload_with_limit(request, Nil, services)
 
       // Assert
       response.status
@@ -479,16 +498,15 @@ fn guide_saving_tests() -> TestSuite {
     it("save_upload_with_limit returns 201 under the limit", fn() {
       // Arrange
       let path = scratch_path("save_upload_with_limit_created.bin")
-      let _ = simplifile.delete(path)
+      let _ = delete(path)
       let request =
-        test_request.create_streaming_request_from_strings(Post, "/upload", [
+        create_streaming_request_from_strings(Post, "/upload", [
           "hello",
         ])
       let services = SavingServices(upload_path: path, max_upload_bytes: 8)
 
       // Act
-      let response =
-        streaming_guide_saving.save_upload_with_limit(request, Nil, services)
+      let response = save_upload_with_limit(request, Nil, services)
 
       // Assert
       response.status
@@ -504,13 +522,13 @@ fn guide_middleware_tests() -> TestSuite {
     it("POST /transform uppercases input and replaces spaces in output", fn() {
       // Arrange
       let request =
-        test_request.create_streaming_request_from_strings(Post, "/transform", [
+        create_streaming_request_from_strings(Post, "/transform", [
           "hello world",
         ])
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           streaming_guide_middleware.create_router(),
           request,
           Nil,
@@ -530,12 +548,12 @@ fn guide_middleware_tests() -> TestSuite {
         test_request.create_streaming_request(
           Post,
           "/transform",
-          yielder.from_list([<<"caf":utf8, 0xC3>>, <<0xA9, " ok":utf8>>]),
+          from_list([<<"caf":utf8, 0xC3>>, <<0xA9, " ok":utf8>>]),
         )
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           streaming_guide_middleware.create_router(),
           request,
           Nil,
@@ -562,14 +580,14 @@ fn guide_sse_tests() -> TestSuite {
         |> route(
           method: Get,
           path: "/events",
-          controller: streaming_guide_sse.handle_events,
+          controller: handle_events,
           middleware: [],
         )
       let started =
         server()
         |> router(app_router)
         |> bind("127.0.0.1")
-        |> listen_with_handle(port)
+        |> start_with_handle(port)
 
       // Act
       let received = request_raw(started, port, "/events")
@@ -588,14 +606,14 @@ fn guide_sse_tests() -> TestSuite {
         |> route(
           method: Get,
           path: "/progress",
-          controller: streaming_guide_sse.long_running_task,
+          controller: long_running_task,
           middleware: [],
         )
       let started =
         server()
         |> router(app_router)
         |> bind("127.0.0.1")
-        |> listen_with_handle(port)
+        |> start_with_handle(port)
 
       // Act
       let received = request_raw(started, port, "/progress")
@@ -613,7 +631,7 @@ fn guide_chunk_tests() -> TestSuite {
   describe("guide chunks", [
     it("create_line_stream makes 1000 chunks", fn() {
       // Arrange
-      let stream = streaming_guide_chunks.create_line_stream()
+      let stream = create_line_stream()
 
       // Act
       let chunk_count = yielder.length(stream)
@@ -626,7 +644,7 @@ fn guide_chunk_tests() -> TestSuite {
     }),
     it("create_batched_line_stream makes 10 chunks", fn() {
       // Arrange
-      let stream = streaming_guide_chunks.create_batched_line_stream()
+      let stream = create_batched_line_stream()
 
       // Act
       let chunk_count = yielder.length(stream)
@@ -639,14 +657,14 @@ fn guide_chunk_tests() -> TestSuite {
     }),
     it("create_batched_line_stream keeps every byte", fn() {
       // Arrange
-      let stream = streaming_guide_chunks.create_batched_line_stream()
+      let stream = create_batched_line_stream()
 
       // Act
       let byte_count =
         stream
-        |> yielder.to_list
-        |> bit_array.concat
-        |> bit_array.byte_size
+        |> to_list
+        |> concat
+        |> byte_size
 
       // Assert
       byte_count
@@ -659,8 +677,7 @@ fn guide_chunk_tests() -> TestSuite {
       let data = <<"x":utf8>>
 
       // Act
-      let chunk_count =
-        streaming_guide_chunks.create_tiny_chunks(data) |> yielder.length
+      let chunk_count = create_tiny_chunks(data) |> yielder.length
 
       // Assert
       chunk_count
@@ -670,13 +687,13 @@ fn guide_chunk_tests() -> TestSuite {
     }),
     it("group_chunks puts 64 chunks into each chunk", fn() {
       // Arrange
-      let stream = yielder.repeat(<<"x":utf8>>) |> yielder.take(130)
+      let stream = repeat(<<"x":utf8>>) |> yielder.take(130)
 
       // Act
       let sizes =
-        streaming_guide_chunks.group_chunks(stream)
-        |> yielder.map(bit_array.byte_size)
-        |> yielder.to_list
+        group_chunks(stream)
+        |> yielder.map(byte_size)
+        |> to_list
 
       // Assert
       sizes
@@ -689,8 +706,7 @@ fn guide_chunk_tests() -> TestSuite {
       let rows = ["1,Ada\n", "2,Bo\n"]
 
       // Act
-      let chunks =
-        streaming_guide_chunks.create_row_chunks(rows) |> yielder.to_list
+      let chunks = create_row_chunks(rows) |> to_list
 
       // Assert
       chunks
@@ -706,7 +722,7 @@ fn guide_upload_check_tests() -> TestSuite {
     it("upload_stream counts the processed bytes", fn() {
       // Arrange
       let request =
-        test_request.create_streaming_request_from_strings(Post, "/upload", [
+        create_streaming_request_from_strings(Post, "/upload", [
           "hello", " world",
         ])
 
@@ -727,7 +743,7 @@ fn guide_upload_check_tests() -> TestSuite {
         test_request.create_streaming_request(
           Post,
           "/upload",
-          yielder.from_list([create_bytes(600_000), create_bytes(600_000)]),
+          from_list([create_bytes(600_000), create_bytes(600_000)]),
         )
 
       // Act
@@ -748,7 +764,7 @@ fn guide_upload_check_tests() -> TestSuite {
         test_request.create_streaming_request(
           Post,
           "/images",
-          yielder.from_list([png_header, <<"rest":utf8>>]),
+          from_list([png_header, <<"rest":utf8>>]),
         )
 
       // Act
@@ -773,7 +789,7 @@ fn guide_upload_check_tests() -> TestSuite {
         test_request.create_streaming_request(
           Post,
           "/images",
-          yielder.from_list([png_header, <<"rest":utf8>>]),
+          from_list([png_header, <<"rest":utf8>>]),
         )
 
       // Act
@@ -785,7 +801,7 @@ fn guide_upload_check_tests() -> TestSuite {
         )
 
       // Assert
-      simplifile.read_bits(path)
+      read_bits(path)
       |> should()
       |> be_equal(Ok(<<png_header:bits, "rest":utf8>>))
       |> or_fail_with("upload_image should write the PNG header and the rest")
@@ -793,7 +809,7 @@ fn guide_upload_check_tests() -> TestSuite {
     it("upload_image returns 422 for a file that is not an image", fn() {
       // Arrange
       let request =
-        test_request.create_streaming_request_from_strings(Post, "/images", [
+        create_streaming_request_from_strings(Post, "/images", [
           "plain text",
         ])
 
@@ -818,12 +834,11 @@ fn guide_pattern_tests() -> TestSuite {
   describe("guide patterns", [
     it("export_users_csv streams a CSV header and one row per user", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/users.csv")
+      let request = create_request(Get, "/users.csv")
       let services = UserServices(list_users: fn() { Ok(guide_users()) })
 
       // Act
-      let response =
-        streaming_guide_patterns.export_users_csv(request, Nil, services)
+      let response = export_users_csv(request, Nil, services)
 
       // Assert
       response
@@ -837,7 +852,7 @@ fn guide_pattern_tests() -> TestSuite {
       let users = guide_users()
 
       // Act
-      let response = streaming_guide_patterns.export_users_buffered(users)
+      let response = export_users_buffered(users)
 
       // Assert
       response
@@ -848,10 +863,10 @@ fn guide_pattern_tests() -> TestSuite {
     }),
     it("export_users_streamed streams the CSV", fn() {
       // Arrange
-      let users = yielder.from_list(guide_users())
+      let users = from_list(guide_users())
 
       // Act
-      let response = streaming_guide_patterns.export_users_streamed(users)
+      let response = export_users_streamed(users)
 
       // Assert
       response
@@ -867,11 +882,10 @@ fn guide_pitfall_tests() -> TestSuite {
   describe("guide pitfalls", [
     it("download_with_line_count counts the lines, then streams them", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/download")
+      let request = create_request(Get, "/download")
 
       // Act
-      let response =
-        streaming_guide_pitfalls.download_with_line_count(request, Nil, Nil)
+      let response = download_with_line_count(request, Nil, Nil)
 
       // Assert
       response
@@ -883,23 +897,23 @@ fn guide_pitfall_tests() -> TestSuite {
     }),
     it("send_buffered sends the same bytes as send_lazy", fn() {
       // Arrange
-      let stream = yielder.from_list([<<"a":utf8>>, <<"b":utf8>>])
+      let stream = from_list([<<"a":utf8>>, <<"b":utf8>>])
 
       // Act
-      let buffered = streaming_guide_pitfalls.send_buffered(stream)
+      let buffered = send_buffered(stream)
 
       // Assert
       stream_text(buffered)
       |> should()
-      |> be_equal(stream_text(streaming_guide_pitfalls.send_lazy(stream)))
+      |> be_equal(stream_text(send_lazy(stream)))
       |> or_fail_with("both should send 'ab'")
     }),
     it("send_lazy sends the stream", fn() {
       // Arrange
-      let stream = yielder.from_list([<<"a":utf8>>, <<"b":utf8>>])
+      let stream = from_list([<<"a":utf8>>, <<"b":utf8>>])
 
       // Act
-      let response = streaming_guide_pitfalls.send_lazy(stream)
+      let response = send_lazy(stream)
 
       // Assert
       response
@@ -910,11 +924,10 @@ fn guide_pitfall_tests() -> TestSuite {
     }),
     it("upload_without_check answers 200 when the stream is missing", fn() {
       // Arrange
-      let request = test_request.create_request(Post, "/upload")
+      let request = create_request(Post, "/upload")
 
       // Act
-      let response =
-        streaming_guide_pitfalls.upload_without_check(request, Nil, Nil)
+      let response = upload_without_check(request, Nil, Nil)
 
       // Assert
       response
@@ -925,11 +938,10 @@ fn guide_pitfall_tests() -> TestSuite {
     }),
     it("upload_with_check returns 400 when the stream is missing", fn() {
       // Arrange
-      let request = test_request.create_request(Post, "/upload")
+      let request = create_request(Post, "/upload")
 
       // Act
-      let response =
-        streaming_guide_pitfalls.upload_with_check(request, Nil, Nil)
+      let response = upload_with_check(request, Nil, Nil)
 
       // Assert
       response.status
@@ -940,13 +952,12 @@ fn guide_pitfall_tests() -> TestSuite {
     it("upload_with_check saves a streamed upload", fn() {
       // Arrange
       let request =
-        test_request.create_streaming_request_from_strings(Post, "/upload", [
+        create_streaming_request_from_strings(Post, "/upload", [
           "hello",
         ])
 
       // Act
-      let response =
-        streaming_guide_pitfalls.upload_with_check(request, Nil, Nil)
+      let response = upload_with_check(request, Nil, Nil)
 
       // Assert
       response
@@ -962,10 +973,10 @@ fn guide_type_tests() -> TestSuite {
   describe("guide types", [
     it("create_text_body makes a Text body", fn() {
       // Arrange
-      let body = streaming_guide_types.create_text_body()
+      let body = create_text_body()
 
       // Act
-      let description = streaming_guide_types.describe_body(body)
+      let description = describe_body(body)
 
       // Assert
       description
@@ -975,10 +986,10 @@ fn guide_type_tests() -> TestSuite {
     }),
     it("create_bytes_body makes a Bytes body", fn() {
       // Arrange
-      let body = streaming_guide_types.create_bytes_body(<<1, 2, 3>>)
+      let body = create_bytes_body(<<1, 2, 3>>)
 
       // Act
-      let description = streaming_guide_types.describe_body(body)
+      let description = describe_body(body)
 
       // Assert
       description
@@ -988,11 +999,10 @@ fn guide_type_tests() -> TestSuite {
     }),
     it("create_stream_body makes a Stream body", fn() {
       // Arrange
-      let body =
-        streaming_guide_types.create_stream_body(yielder.from_list([<<1>>]))
+      let body = create_stream_body(from_list([<<1>>]))
 
       // Act
-      let description = streaming_guide_types.describe_body(body)
+      let description = describe_body(body)
 
       // Assert
       description
@@ -1002,10 +1012,10 @@ fn guide_type_tests() -> TestSuite {
     }),
     it("create_csv_download sets text/csv", fn() {
       // Arrange
-      let rows = yielder.from_list([<<"id\n":utf8>>])
+      let rows = from_list([<<"id\n":utf8>>])
 
       // Act
-      let response = streaming_guide_types.create_csv_download(rows)
+      let response = create_csv_download(rows)
 
       // Assert
       response.content_type
@@ -1015,14 +1025,13 @@ fn guide_type_tests() -> TestSuite {
     }),
     it("create_streaming_request replaces the body with the stream", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_body(Post, "/upload", "buffered")
+      let request = create_request_with_body(Post, "/upload", "buffered")
 
       // Act
       let streaming_request =
         streaming_guide_types.create_streaming_request(
           request,
-          yielder.from_list([Ok(<<"chunk":utf8>>)]),
+          from_list([Ok(<<"chunk":utf8>>)]),
         )
 
       // Assert
@@ -1043,18 +1052,13 @@ fn quick_tests() -> TestSuite {
     it("POST /upload counts the uploaded bytes", fn() {
       // Arrange
       let request =
-        test_request.create_streaming_request_from_strings(Post, "/upload", [
+        create_streaming_request_from_strings(Post, "/upload", [
           "hello", " world",
         ])
 
       // Act
       let response =
-        dream.route_request(
-          streaming_quick_upload.create_router(),
-          request,
-          Nil,
-          Nil,
-        )
+        route_request(streaming_quick_upload.create_router(), request, Nil, Nil)
 
       // Assert
       response
@@ -1065,10 +1069,10 @@ fn quick_tests() -> TestSuite {
     }),
     it("upload_file returns 400 without a request stream", fn() {
       // Arrange
-      let request = test_request.create_request(Post, "/upload")
+      let request = create_request(Post, "/upload")
 
       // Act
-      let response = streaming_quick_upload.upload_file(request, Nil, Nil)
+      let response = upload_file(request, Nil, Nil)
 
       // Assert
       response.status
@@ -1078,14 +1082,14 @@ fn quick_tests() -> TestSuite {
     }),
     it("export_csv streams a CSV header and one row per product", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/products.csv")
+      let request = create_request(Get, "/products.csv")
       let services =
         QuickProductServices(list_products: fn() {
           Ok([QuickProduct(id: 1, name: "Lamp", price: 19.5)])
         })
 
       // Act
-      let response = streaming_quick_csv.export_csv(request, Nil, services)
+      let response = export_csv(request, Nil, services)
 
       // Assert
       response
@@ -1096,12 +1100,12 @@ fn quick_tests() -> TestSuite {
     }),
     it("export_csv returns 500 when the products do not load", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/products.csv")
+      let request = create_request(Get, "/products.csv")
       let services =
         QuickProductServices(list_products: fn() { Error("connection lost") })
 
       // Act
-      let response = streaming_quick_csv.export_csv(request, Nil, services)
+      let response = export_csv(request, Nil, services)
 
       // Assert
       response.status
@@ -1112,18 +1116,13 @@ fn quick_tests() -> TestSuite {
     it("uppercase_middleware uppercases the request stream", fn() {
       // Arrange
       let request =
-        test_request.create_streaming_request_from_strings(Post, "/echo", [
+        create_streaming_request_from_strings(Post, "/echo", [
           "hello world",
         ])
 
       // Act
       let response =
-        streaming_quick_middleware.uppercase_middleware(
-          request,
-          Nil,
-          Nil,
-          echo_request_stream,
-        )
+        uppercase_middleware(request, Nil, Nil, echo_request_stream)
 
       // Assert
       response
@@ -1135,18 +1134,13 @@ fn quick_tests() -> TestSuite {
     it("line_endings_middleware converts LF to CRLF in the response", fn() {
       // Arrange
       let request =
-        test_request.create_streaming_request_from_strings(Post, "/echo", [
+        create_streaming_request_from_strings(Post, "/echo", [
           "a\nb\n",
         ])
 
       // Act
       let response =
-        streaming_quick_middleware.line_endings_middleware(
-          request,
-          Nil,
-          Nil,
-          echo_request_stream,
-        )
+        line_endings_middleware(request, Nil, Nil, echo_request_stream)
 
       // Assert
       response
@@ -1161,17 +1155,12 @@ fn quick_tests() -> TestSuite {
         test_request.create_streaming_request(
           Post,
           "/echo",
-          yielder.from_list([<<"caf":utf8, 0xC3>>, <<0xA9, " ok":utf8>>]),
+          from_list([<<"caf":utf8, 0xC3>>, <<0xA9, " ok":utf8>>]),
         )
 
       // Act
       let response =
-        streaming_quick_middleware.uppercase_middleware(
-          request,
-          Nil,
-          Nil,
-          echo_request_stream,
-        )
+        uppercase_middleware(request, Nil, Nil, echo_request_stream)
 
       // Assert
       response
@@ -1188,17 +1177,12 @@ fn quick_tests() -> TestSuite {
           test_request.create_streaming_request(
             Post,
             "/echo",
-            yielder.from_list([<<"a":utf8, 0xC3>>, <<0xA9, "\n":utf8>>]),
+            from_list([<<"a":utf8, 0xC3>>, <<0xA9, "\n":utf8>>]),
           )
 
         // Act
         let response =
-          streaming_quick_middleware.line_endings_middleware(
-            request,
-            Nil,
-            Nil,
-            echo_request_stream,
-          )
+          line_endings_middleware(request, Nil, Nil, echo_request_stream)
 
         // Assert
         response
@@ -1210,10 +1194,10 @@ fn quick_tests() -> TestSuite {
     ),
     it("proxy streams three chunks", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/proxy")
+      let request = create_request(Get, "/proxy")
 
       // Act
-      let response = streaming_quick_patterns.proxy(request, Nil, Nil)
+      let response = proxy(request, Nil, Nil)
 
       // Assert
       response
@@ -1224,11 +1208,10 @@ fn quick_tests() -> TestSuite {
     }),
     it("export_users streams a CSV header and one row per user", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/users.csv")
+      let request = create_request(Get, "/users.csv")
 
       // Act
-      let response =
-        streaming_quick_patterns.export_users(request, Nil, quick_services())
+      let response = export_users(request, Nil, quick_services())
 
       // Assert
       response
@@ -1239,12 +1222,10 @@ fn quick_tests() -> TestSuite {
     }),
     it("get_users streams CSV for format=csv", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_query(Get, "/users", "format=csv")
+      let request = create_request_with_query(Get, "/users", "format=csv")
 
       // Act
-      let response =
-        streaming_quick_patterns.get_users(request, Nil, quick_services())
+      let response = get_users(request, Nil, quick_services())
 
       // Assert
       response
@@ -1255,12 +1236,10 @@ fn quick_tests() -> TestSuite {
     }),
     it("get_users returns JSON for format=json", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_query(Get, "/users", "format=json")
+      let request = create_request_with_query(Get, "/users", "format=json")
 
       // Act
-      let response =
-        streaming_quick_patterns.get_users(request, Nil, quick_services())
+      let response = get_users(request, Nil, quick_services())
 
       // Assert
       response
@@ -1274,12 +1253,10 @@ fn quick_tests() -> TestSuite {
     }),
     it("get_users returns 400 for another format", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_query(Get, "/users", "format=xml")
+      let request = create_request_with_query(Get, "/users", "format=xml")
 
       // Act
-      let response =
-        streaming_quick_patterns.get_users(request, Nil, quick_services())
+      let response = get_users(request, Nil, quick_services())
 
       // Assert
       response.status
@@ -1289,10 +1266,10 @@ fn quick_tests() -> TestSuite {
     }),
     it("create_server sets a 100MB body limit", fn() {
       // Arrange
-      let dream_server = streaming_quick_server.create_server()
+      let dream_server = create_server()
 
       // Act
-      let max_body_size = dream.get_max_body_size(dream_server)
+      let max_body_size = get_max_body_size(dream_server)
 
       // Assert
       max_body_size
@@ -1309,7 +1286,7 @@ fn quick_file_tests() -> TestSuite {
       // Arrange
       let path = scratch_path("quick_save_upload.bin")
       let request =
-        test_request.create_streaming_request_from_strings(Post, "/upload", [
+        create_streaming_request_from_strings(Post, "/upload", [
           "hello", " world",
         ])
 
@@ -1322,7 +1299,7 @@ fn quick_file_tests() -> TestSuite {
         )
 
       // Assert
-      simplifile.read(path)
+      read(path)
       |> should()
       |> be_equal(Ok("hello world"))
       |> or_fail_with("save_upload should write 'hello world'")
@@ -1331,7 +1308,7 @@ fn quick_file_tests() -> TestSuite {
       // Arrange
       let path = scratch_path("quick_save_upload_name.bin")
       let request =
-        test_request.create_streaming_request_from_strings(Post, "/upload", [
+        create_streaming_request_from_strings(Post, "/upload", [
           "hello",
         ])
 
@@ -1358,7 +1335,7 @@ fn quick_file_tests() -> TestSuite {
         test_request.create_streaming_request(
           Post,
           "/images",
-          yielder.from_list([png_header, <<"rest":utf8>>]),
+          from_list([png_header, <<"rest":utf8>>]),
         )
 
       // Act
@@ -1382,7 +1359,7 @@ fn quick_file_tests() -> TestSuite {
         test_request.create_streaming_request(
           Post,
           "/images",
-          yielder.from_list([png_header, <<"rest":utf8>>]),
+          from_list([png_header, <<"rest":utf8>>]),
         )
 
       // Act
@@ -1394,7 +1371,7 @@ fn quick_file_tests() -> TestSuite {
         )
 
       // Assert
-      simplifile.read_bits(path)
+      read_bits(path)
       |> should()
       |> be_equal(Ok(<<png_header:bits, "rest":utf8>>))
       |> or_fail_with("upload_image should write the PNG header and the rest")
@@ -1402,7 +1379,7 @@ fn quick_file_tests() -> TestSuite {
     it("upload_image returns 422 for a file that is not an image", fn() {
       // Arrange
       let request =
-        test_request.create_streaming_request_from_strings(Post, "/images", [
+        create_streaming_request_from_strings(Post, "/images", [
           "plain text",
         ])
 
@@ -1423,7 +1400,7 @@ fn quick_file_tests() -> TestSuite {
     it("upload_image returns 400 for an empty upload", fn() {
       // Arrange
       let request =
-        test_request.create_streaming_request(Post, "/images", yielder.empty())
+        test_request.create_streaming_request(Post, "/images", empty())
 
       // Act
       let response =
@@ -1452,7 +1429,7 @@ fn quick_sse_tests() -> TestSuite {
         |> route(
           method: Get,
           path: "/events",
-          controller: streaming_quick_sse.events,
+          controller: events,
           middleware: [],
         )
       let started =
@@ -1460,7 +1437,7 @@ fn quick_sse_tests() -> TestSuite {
         |> services(QuickEventServices(events: ["first", "second"]))
         |> router(app_router)
         |> bind("127.0.0.1")
-        |> listen_with_handle(port)
+        |> start_with_handle(port)
 
       // Act
       let received = request_raw(started, port, "/events")
@@ -1479,14 +1456,14 @@ fn quick_sse_tests() -> TestSuite {
         |> route(
           method: Get,
           path: "/progress",
-          controller: streaming_quick_sse.long_task,
+          controller: long_task,
           middleware: [],
         )
       let started =
         server()
         |> router(app_router)
         |> bind("127.0.0.1")
-        |> listen_with_handle(port)
+        |> start_with_handle(port)
 
       // Act
       let received = request_raw(started, port, "/progress")
@@ -1520,7 +1497,7 @@ fn guide_users() -> List(streaming_guide_patterns.User) {
   ]
 }
 
-fn quick_services() -> streaming_quick_patterns.Services {
+fn quick_services() -> Services {
   QuickUserServices(list_users: fn() {
     Ok([
       QuickUser(id: 1, name: "Ada", email: "ada@example.com"),
@@ -1530,7 +1507,7 @@ fn quick_services() -> streaming_quick_patterns.Services {
 }
 
 fn scratch_path(name: String) -> String {
-  let _ = simplifile.create_directory_all(scratch_directory)
+  let _ = create_directory_all(scratch_directory)
   scratch_directory <> "/" <> name
 }
 
@@ -1540,7 +1517,7 @@ fn create_bytes(size: Int) -> BitArray {
 
 fn stream_chunks(response: Response) -> List(BitArray) {
   case response.body {
-    Stream(stream) -> yielder.to_list(stream)
+    Stream(stream) -> to_list(stream)
     _other -> []
   }
 }
@@ -1548,9 +1525,9 @@ fn stream_chunks(response: Response) -> List(BitArray) {
 fn stream_text(response: Response) -> String {
   response
   |> stream_chunks
-  |> bit_array.concat
-  |> bit_array.to_string
-  |> option.from_result
+  |> concat
+  |> to_string
+  |> from_result
   |> option.unwrap("")
 }
 
@@ -1565,12 +1542,12 @@ fn request_stream_text(request: Request) -> Option(String) {
   case request.body {
     request.Stream(stream) ->
       stream
-      |> yielder.to_list
-      |> result.all
-      |> result.map(bit_array.concat)
-      |> result.replace_error(Nil)
-      |> result.try(bit_array.to_string)
-      |> option.from_result
+      |> to_list
+      |> all
+      |> result.map(concat)
+      |> replace_error(Nil)
+      |> try(to_string)
+      |> from_result
     _other -> None
   }
 }
@@ -1582,40 +1559,46 @@ fn echo_request_stream(
 ) -> Response {
   case request.body {
     request.Stream(stream) ->
-      response.stream_response(
+      response.create_stream_response(
         200,
-        yielder.filter_map(stream, function.identity),
+        filter_map(stream, identity),
         "text/plain",
       )
-    _other -> response.text_response(400, "no stream")
+    _other -> response.create_text_response(400, "no stream")
   }
 }
 
 /// A request from a client that declares a 10 byte body, sends 5 bytes and
 /// closes the connection, so the read of the rest of the body fails.
-fn broken_upload_request() -> http_request.Request(mist.Connection) {
-  let connection = mist_connection.closed_connection(<<"hello">>)
-  mist_connection.request(connection, http.Post, "/upload", [
-    #("content-length", "10"),
-  ])
+fn broken_upload_request() -> http_request.Request(Connection) {
+  let connection = closed_connection(<<"hello">>)
+  mist_connection.request(
+    http.Post,
+    "/upload",
+    [
+      #("content-length", "10"),
+    ],
+    connection,
+  )
 }
 
 /// Runs `controller` on a stream_route through the server handler.
 fn run_streaming_controller(
-  request: http_request.Request(mist.Connection),
+  request: http_request.Request(Connection),
   controller: fn(Request, Nil, services) -> Response,
   services: services,
-) -> http_response.Response(mist.ResponseData) {
+) -> http_response.Response(ResponseData) {
   let app_router =
     router.router()
-    |> router.stream_route(
+    |> route_stream(
       method: Post,
       path: "/upload",
       controller: controller,
       middleware: [],
     )
-  handler.create(app_router, 1_000_000, Nil, services, keep_nil_context)(
+  handle_request(
     request,
+    create(app_router, 1_000_000, Nil, services, keep_nil_context),
   )
 }
 
@@ -1623,14 +1606,12 @@ fn keep_nil_context(context: Nil, _request_id: String) -> Nil {
   context
 }
 
-fn mist_body_text(
-  response: http_response.Response(mist.ResponseData),
-) -> String {
+fn mist_body_text(response: http_response.Response(ResponseData)) -> String {
   case response.body {
-    mist.Bytes(tree) ->
+    Bytes(tree) ->
       tree
-      |> bytes_tree.to_bit_array
-      |> bit_array.to_string
+      |> to_bit_array
+      |> to_string
       |> result.unwrap("")
     _other -> ""
   }
@@ -1641,7 +1622,7 @@ fn find_streaming_flag(
   method: Method,
   path: String,
 ) -> Option(Bool) {
-  router.find_route(app_router, test_request.create_request(method, path))
+  find_route(app_router, create_request(method, path))
   |> option.map(fn(found) { { found.0 }.streaming })
 }
 
@@ -1649,15 +1630,14 @@ fn find_streaming_flag(
 /// the server closes the socket or 1 second passes with no data, stops the
 /// server and returns the bytes after the response headers.
 fn request_raw(
-  started: Result(ServerHandle, actor.StartError),
+  started: Result(ServerHandle, StartError),
   port: Int,
   path: String,
 ) -> Result(String, String) {
   case started {
     Ok(handle) -> {
       let payload = "GET " <> path <> " HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
-      let received =
-        request_until_closed(port, bit_array.from_string(payload), 1000)
+      let received = request_until_closed(port, from_string(payload), 1000)
       stop(handle)
       received_body(received)
     }
@@ -1677,13 +1657,13 @@ fn received_body(
 fn split_body(bytes: BitArray) -> Result(String, String) {
   case response_text(bytes) {
     Ok(body) -> body_string(body)
-    Error(Nil) -> Error("no header end in: " <> string.inspect(bytes))
+    Error(Nil) -> Error("no header end in: " <> inspect(bytes))
   }
 }
 
 fn body_string(body: BitArray) -> Result(String, String) {
-  bit_array.to_string(body)
-  |> result.replace_error("response is not UTF-8")
+  to_string(body)
+  |> replace_error("response is not UTF-8")
 }
 
 @external(erlang, "raw_http_ffi", "response_text")

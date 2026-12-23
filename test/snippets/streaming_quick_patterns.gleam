@@ -5,24 +5,17 @@
 
 import dream/http/request.{type Request, get_query_param}
 import dream/http/response.{
-  type Response, json_response, stream_response, text_response,
+  type Response, create_json_response, create_stream_response,
+  create_text_response,
 }
-import dream/http/status
-import gleam/bit_array
+import dream/http/status.{bad_request, internal_server_error, ok}
+import gleam/bit_array.{from_string}
 import gleam/int
-import gleam/json
+import gleam/io.{println_error}
+import gleam/json.{type Json, array, object, string}
 import gleam/option.{Some}
-import gleam/result
-import gleam/yielder
-
-pub fn proxy(_request: Request, _context, _services) -> Response {
-  // Simulate proxying from external API
-  let stream =
-    yielder.from_list(["Chunk 1\n", "Chunk 2\n", "Chunk 3\n"])
-    |> yielder.map(bit_array.from_string)
-
-  stream_response(status.ok, stream, "text/plain")
-}
+import gleam/result.{lazy_unwrap}
+import gleam/yielder.{append, from_list, single}
 
 pub type User {
   User(id: Int, name: String, email: String)
@@ -32,6 +25,15 @@ pub type Services {
   Services(list_users: fn() -> Result(List(User), String))
 }
 
+pub fn proxy(_request: Request, _context, _services) -> Response {
+  // Simulate proxying from external API
+  let stream =
+    from_list(["Chunk 1\n", "Chunk 2\n", "Chunk 3\n"])
+    |> yielder.map(from_string)
+
+  create_stream_response(ok, stream, "text/plain")
+}
+
 pub fn export_users(
   _request: Request,
   _context,
@@ -39,53 +41,60 @@ pub fn export_users(
 ) -> Response {
   case services.list_users() {
     Ok(users) -> {
-      let header = yielder.single(<<"id,name,email\n":utf8>>)
+      let header = single(<<"id,name,email\n":utf8>>)
       let rows =
-        yielder.from_list(users)
+        from_list(users)
         |> yielder.map(user_to_csv_row)
-        |> yielder.map(bit_array.from_string)
+        |> yielder.map(from_string)
 
-      let csv_stream = yielder.append(header, rows)
+      let csv_stream = append(header, rows)
 
-      stream_response(status.ok, csv_stream, "text/csv")
+      create_stream_response(ok, csv_stream, "text/csv")
     }
-    Error(_reason) ->
-      text_response(status.internal_server_error, "Could not load users")
+    Error(reason) -> {
+      println_error("Service request failed. " <> reason)
+
+      create_text_response(internal_server_error, "Could not load users")
+    }
   }
+}
+
+pub fn get_users(request: Request, context, services: Services) -> Response {
+  let format = get_query_param(request.query, "format")
+
+  get_users_by_format(format, request, context, services)
 }
 
 fn user_to_csv_row(user: User) -> String {
   int.to_string(user.id) <> "," <> user.name <> "," <> user.email <> "\n"
 }
 
-pub fn get_users(request: Request, context, services: Services) -> Response {
-  let format = get_query_param(request.query, "format")
-
-  case format {
-    Some("csv") -> export_users(request, context, services)
-    Some("json") -> export_users_json(services)
-    _ -> text_response(status.bad_request, "Use ?format=csv or ?format=json")
-  }
-}
-
 fn export_users_json(services: Services) -> Response {
   services.list_users()
   |> result.map(users_to_json)
-  |> result.map(json_response(status.ok, _))
-  |> result.lazy_unwrap(fn() {
-    text_response(status.internal_server_error, "Could not load users")
+  |> result.map(create_json_response(ok, _))
+  |> lazy_unwrap(fn() {
+    create_text_response(internal_server_error, "Could not load users")
   })
 }
 
 fn users_to_json(users: List(User)) -> String {
-  json.array(users, user_to_json)
+  array(users, user_to_json)
   |> json.to_string()
 }
 
-fn user_to_json(user: User) -> json.Json {
-  json.object([
+fn user_to_json(user: User) -> Json {
+  object([
     #("id", json.int(user.id)),
-    #("name", json.string(user.name)),
-    #("email", json.string(user.email)),
+    #("name", string(user.name)),
+    #("email", string(user.email)),
   ])
+}
+
+fn get_users_by_format(format, request: Request, context, services: Services) {
+  case format {
+    Some("csv") -> export_users(request, context, services)
+    Some("json") -> export_users_json(services)
+    _ -> create_text_response(bad_request, "Use ?format=csv or ?format=json")
+  }
 }

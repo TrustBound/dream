@@ -1,5 +1,7 @@
 -module(dream_mist_sigterm).
 -behaviour(gen_event).
+%% Process entry points for spawn and spawn_monitor.
+-export([drain_and_forward/3]).
 -export([install/1, install/3]).
 -export([init/1, handle_event/2, handle_call/2]).
 
@@ -36,10 +38,7 @@ init({{Next, Server}, NextState}) ->
     {ok, {Next, NextState, [Server]}}.
 
 handle_event(sigterm, {Next, NextState, Servers} = State) ->
-    spawn(fun() ->
-        stop_all(Servers),
-        Next:handle_event(sigterm, NextState)
-    end),
+    spawn(?MODULE, drain_and_forward, [Servers, Next, NextState]),
     {ok, State};
 handle_event(Signal, {Next, NextState, Servers}) ->
     {ok, NextState1} = Next:handle_event(Signal, NextState),
@@ -51,9 +50,11 @@ handle_call({add, Server}, {Next, NextState, Servers}) ->
 
 %% Stops the servers at the same time, and returns when all are down.
 stop_all(Servers) ->
-    Monitors = [element(2, spawn_monitor(fun() ->
-                    dream_mist_server_ffi:stop_supervisor(Server)
-                end)) || Server <- Servers],
+    Monitors = [element(2, spawn_monitor(dream_mist_server_ffi, stop_supervisor, [Server])) || Server <- Servers],
     [receive {'DOWN', Monitor, process, _Pid, _Reason} -> ok end
      || Monitor <- Monitors],
     ok.
+
+drain_and_forward(Servers, Next, NextState) ->
+    stop_all(Servers),
+    Next:handle_event(sigterm, NextState).

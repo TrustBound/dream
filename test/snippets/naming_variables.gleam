@@ -5,10 +5,12 @@
 //// uses abbreviations, and `naming_variables_verbose` uses names that are
 //// too long.
 
-import dream/http.{type Response}
-import dream/http/error.{type Error, NotFound, get_error_message, to_status_code}
-import gleam/list
-import gleam/result
+import dream/http/api.{type Response, create_text_response, ok}
+import dream/http/error.{
+  type Error, NotFound, error_to_status_code, get_error_message,
+}
+import gleam/list.{find}
+import gleam/result.{replace_error}
 
 pub type User {
   User(id: Int, name: String)
@@ -19,14 +21,17 @@ pub type Services {
 }
 
 pub fn find_user(users: List(User), id: Int) -> Result(User, Error) {
-  list.find(users, fn(user) { user.id == id })
-  |> result.replace_error(NotFound("User not found"))
+  find(users, fn(user) { user.id == id })
+  |> replace_error(NotFound("User not found"))
 }
 
 pub fn respond_with_user(user_result: Result(User, Error)) -> Response {
   case user_result {
-    Ok(user) -> http.text_response(http.ok, user.name)
+    Ok(user) -> create_text_response(ok, user.name)
     Error(error) ->
-      http.text_response(to_status_code(error), get_error_message(error))
+      create_text_response(
+        error_to_status_code(error),
+        get_error_message(error),
+      )
   }
 }

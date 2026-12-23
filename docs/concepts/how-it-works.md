@@ -52,17 +52,17 @@ Simple pipeline. No magic.
 
 The HTTP server (Mist) receives the request and passes it to Dream's router.
 
-The Mist adapter does this work for you. `handler.create` in `dream/servers/mist/handler` makes the function that Mist calls for each request. That function calls `convert_metadata` from `dream/servers/mist/request`, which turns the method, path, query, headers and cookies of the Mist request into a Dream `Request` with an empty body. Each function has an example in its doc comment on [HexDocs](https://hexdocs.pm/dream/3.0.0/dream/servers/mist/handler.html#create).
+The Mist adapter does this work for you. `handler.create` in `dream/servers/mist/handler` makes the function that Mist calls for each request. That function calls `request_to_metadata` from `dream/servers/mist/request`, which turns the method, path, query, headers and cookies of the Mist request into a Dream `Request` with an empty body. Each function has an example in its doc comment on [HexDocs](https://hexdocs.pm/dream/3.0.0/dream/servers/mist/handler.html#create).
 
-The adapter keeps the Mist request in the process dictionary of the request process, so that `upgrade_websocket` and `upgrade_to_sse` can read it later. The functions `put`, `get`, `to_dynamic` and `unsafe_coerce` in `dream/servers/mist/internal` do this. Your application does not call them.
+The request stays in the handler. A WebSocket or SSE controller returns an `Upgrade` body with its callbacks. The adapter provides the live socket only after middleware returns a successful response. This keeps successive requests on a persistent connection independent. An error response cancels the pending handshake.
 
 ### 2. Router Matches
 
-The router looks at the HTTP method (GET, POST, etc.) and path (`/users/123`) to find a matching route. Path parameters like `:id` are extracted automatically. When no route matches, the adapter reads no body. It answers `405 Method not allowed`, with an `Allow` header that lists the methods of the path, when a route matches the path with another method, and `404 Route not found` when no route matches the path. A request whose body the server did not read gets `connection: close`, and the server closes the connection after the answer. For a matched `route`, the adapter then reads the body: a body over `max_body_size` gets `413 Content Too Large`, and the controller does not run.
+The router looks at the HTTP method (GET, POST, etc.) and path (`/users/123`) to find a matching route. Path parameters like `:id` are extracted automatically. When no route matches, the adapter reads no body. It answers `405 Method not allowed`, with an `Allow` header that lists the methods of the path, when a route matches the path with another method, and `404 Route not found` when no route matches the path. A request whose body the server did not read gets `connection: close`, and the server closes the connection after the answer. For a matched `route`, the adapter then reads the body: a body over `set_max_body_size` gets `413 Content Too Large`, and the controller does not run.
 
-`dream.route_request` does all of the steps from here to the response. It calls `router.find_route`, then `dream.execute_route`. `execute_route` runs a route that is already matched: it sets the path parameters on the request with `request.set_params`, then runs the middleware and the controller.
+`dream.route_request` does all of the steps from here to the response. It calls `router.find_route`, then `dream.run_route`. `run_route` runs a route that is already matched: it sets the path parameters on the request with `request.set_params`, then runs the middleware and the controller.
 
-To match routes quickly, the router keeps them in a trie from `dream/router/trie`. `parser.parse_pattern` in `dream/router/parser` splits a path pattern such as `/users/:id` into segments. `trie.new` makes an empty trie, `trie.insert` adds a route, and `trie.lookup` finds the route for a path.
+To match routes quickly, the router keeps them in a trie from `dream/routing/trie`. `parser.parse_pattern` in `dream/routing/parser` splits a path pattern such as `/users/:id` into segments. `trie.new` makes an empty trie, `trie.insert` adds a route, and `trie.lookup` finds the route for a path.
 
 ### 3. Context Created
 
@@ -79,7 +79,7 @@ If the route has middleware, each middleware function runs in order:
 - Can transform streaming responses (egress streaming)
 - Can call `next()` to continue, or return early to short-circuit
 
-`router.build_controller_chain` joins the middleware of the route and the controller into one function. The first middleware in the list is the outermost one. See the example in its doc comment on [HexDocs](https://hexdocs.pm/dream/3.0.0/dream/router.html#build_controller_chain).
+`router.run_controller_chain` runs the middleware and controller and returns the response. The first middleware in the list is the outermost one. See the example in its doc comment on [HexDocs](https://hexdocs.pm/dream/3.0.0/dream/router.html#run_controller_chain).
 
 ### 5. Controller Action Executes
 

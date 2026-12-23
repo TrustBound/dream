@@ -1,5 +1,6 @@
 //// Tests for dream/http/request module.
 
+import dream/http/error.{BadRequest}
 import dream/http/request.{
   type Request, type RequestBody, Bytes, Connect, Delete, Get, Head, Http, Http1,
   MalformedBody, Options, Other, Patch, Post, Put, Request, Stream, Text, Trace,
@@ -12,84 +13,10 @@ import dream_test/matchers.{
 }
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
-import gleam/bit_array
+import gleam/bit_array.{from_string}
 import gleam/list
-import gleam/option
-import gleam/yielder
-
-// ============================================================================
-// Helper Functions
-// ============================================================================
-
-fn create_test_request(body: String) -> Request {
-  create_request_with_body(Text(body))
-}
-
-fn create_request_with_stream(stream: yielder.Yielder(BitArray)) -> Request {
-  create_request_with_body(Stream(yielder.map(stream, Ok)))
-}
-
-fn create_request_with_body(body: RequestBody) -> Request {
-  Request(
-    method: Get,
-    protocol: Http,
-    version: Http1,
-    path: "/test",
-    query: "",
-    params: [],
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
-    body: body,
-    headers: [],
-    cookies: [],
-    content_type: option.None,
-    content_length: option.None,
-  )
-}
-
-fn create_request_with_params(
-  path: String,
-  params: List(#(String, String)),
-) -> Request {
-  Request(
-    method: Get,
-    protocol: Http,
-    version: Http1,
-    path: path,
-    query: "",
-    params: params,
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
-    body: Text(""),
-    headers: [],
-    cookies: [],
-    content_type: option.None,
-    content_length: option.None,
-  )
-}
-
-fn get_param_value(request: Request, name: String) -> String {
-  case get_param(request, name) {
-    Ok(param) -> param.value
-    Error(_) -> ""
-  }
-}
-
-fn get_param_raw(request: Request, name: String) -> String {
-  case get_param(request, name) {
-    Ok(param) -> param.raw
-    Error(_) -> ""
-  }
-}
-
-fn get_param_format(request: Request, name: String) -> option.Option(String) {
-  case get_param(request, name) {
-    Ok(param) -> param.format
-    Error(_) -> option.None
-  }
-}
+import gleam/option.{type Option, None, Some}
+import gleam/yielder.{type Yielder, empty, from_list}
 
 // ============================================================================
 // Tests
@@ -104,6 +31,74 @@ pub fn tests() -> TestSuite {
     get_query_param_tests(),
     method_tests(),
   ])
+}
+
+// ============================================================================
+// Helper Functions
+// ============================================================================
+
+fn create_test_request(body: String) -> Request {
+  create_request_with_body(Text(body))
+}
+
+fn create_request_with_stream(stream: Yielder(BitArray)) -> Request {
+  create_request_with_body(Stream(yielder.map(stream, Ok)))
+}
+
+fn create_request_with_body(body: RequestBody) -> Request {
+  Request(
+    method: Get,
+    protocol: Http,
+    version: Http1,
+    path: "/test",
+    query: "",
+    params: [],
+    host: None,
+    port: None,
+    remote_address: None,
+    body: body,
+    headers: [],
+    cookies: [],
+    content_type: None,
+    content_length: None,
+  )
+}
+
+fn create_request_with_params(
+  path: String,
+  params: List(#(String, String)),
+) -> Request {
+  Request(
+    method: Get,
+    protocol: Http,
+    version: Http1,
+    path: path,
+    query: "",
+    params: params,
+    host: None,
+    port: None,
+    remote_address: None,
+    body: Text(""),
+    headers: [],
+    cookies: [],
+    content_type: None,
+    content_length: None,
+  )
+}
+
+fn get_param_value(request: Request, name: String) -> String {
+  let assert Ok(param) = get_param(request, name)
+  param.value
+}
+
+fn get_param_raw(request: Request, name: String) -> String {
+  let assert Ok(param) = get_param(request, name)
+  param.raw
+}
+
+fn get_param_format(request: Request, name: String) -> Option(String) {
+  let assert Ok(param) = get_param(request, name)
+  param.format
 }
 
 fn body_as_string_tests() -> UnitNode {
@@ -145,14 +140,14 @@ fn body_as_string_tests() -> UnitNode {
       // Assert
       result
       |> should()
-      |> be_equal(Error(Nil))
+      |> be_equal(Error(request.InvalidUtf8))
       |> or_fail_with("Should return Error(Nil) for binary bytes")
     }),
     it("collects stream chunks to string", fn() {
       // Arrange
-      let chunk1 = bit_array.from_string("Hello ")
-      let chunk2 = bit_array.from_string("World")
-      let stream = yielder.from_list([chunk1, chunk2])
+      let chunk1 = from_string("Hello ")
+      let chunk2 = from_string("World")
+      let stream = from_list([chunk1, chunk2])
       let request = create_request_with_stream(stream)
 
       // Act
@@ -167,7 +162,7 @@ fn body_as_string_tests() -> UnitNode {
     }),
     it("returns empty string for empty stream", fn() {
       // Arrange
-      let stream = yielder.empty()
+      let stream = empty()
       let request = create_request_with_stream(stream)
 
       // Act
@@ -183,7 +178,7 @@ fn body_as_string_tests() -> UnitNode {
     it("returns error for invalid UTF-8 in stream", fn() {
       // Arrange
       let invalid_chunk = <<0xFF, 0xFF>>
-      let stream = yielder.from_list([invalid_chunk])
+      let stream = from_list([invalid_chunk])
       let request = create_request_with_stream(stream)
 
       // Act
@@ -198,7 +193,7 @@ fn body_as_string_tests() -> UnitNode {
     it("returns Error(Nil) when a read of the stream fails", fn() {
       // Arrange
       let items = [Ok(<<"Hello ":utf8>>), Error(MalformedBody)]
-      let request = create_request_with_body(Stream(yielder.from_list(items)))
+      let request = create_request_with_body(Stream(from_list(items)))
 
       // Act
       let result = get_body_as_string(request)
@@ -206,7 +201,7 @@ fn body_as_string_tests() -> UnitNode {
       // Assert
       result
       |> should()
-      |> be_equal(Error(Nil))
+      |> be_equal(Error(request.ReadFailed(MalformedBody)))
       |> or_fail_with("A body that broke is not a string")
     }),
   ])
@@ -287,7 +282,7 @@ fn get_int_param_tests() -> UnitNode {
       result
       |> should()
       |> be_error()
-      |> be_equal("Missing required path parameter: id")
+      |> be_equal(BadRequest("Missing required path parameter: id"))
       |> or_fail_with("Should return missing error")
     }),
     it("returns error for non-integer", fn() {
@@ -301,7 +296,7 @@ fn get_int_param_tests() -> UnitNode {
       result
       |> should()
       |> be_error()
-      |> be_equal("id must be an integer")
+      |> be_equal(BadRequest("id must be an integer"))
       |> or_fail_with("Should return integer error")
     }),
   ])
@@ -335,7 +330,7 @@ fn get_string_param_tests() -> UnitNode {
       result
       |> should()
       |> be_error()
-      |> be_equal("Missing required path parameter: name")
+      |> be_equal(BadRequest("Missing required path parameter: name"))
       |> or_fail_with("Should return missing error")
     }),
   ])
@@ -580,13 +575,13 @@ fn method_tests() -> UnitNode {
       methods
       |> should()
       |> be_equal([
-        option.Some(Get),
-        option.Some(Post),
-        option.Some(Put),
-        option.Some(Delete),
-        option.Some(Patch),
-        option.Some(Options),
-        option.Some(Head),
+        Some(Get),
+        Some(Post),
+        Some(Put),
+        Some(Delete),
+        Some(Patch),
+        Some(Options),
+        Some(Head),
       ])
       |> or_fail_with("Each method name should parse")
     }),
@@ -614,10 +609,10 @@ fn method_tests() -> UnitNode {
       methods
       |> should()
       |> be_equal([
-        option.Some(Connect),
-        option.Some(Connect),
-        option.Some(Trace),
-        option.Some(Trace),
+        Some(Connect),
+        Some(Connect),
+        Some(Trace),
+        Some(Trace),
       ])
       |> or_fail_with("CONNECT and TRACE should parse")
     }),
@@ -632,9 +627,9 @@ fn method_tests() -> UnitNode {
       methods
       |> should()
       |> be_equal([
-        option.Some(Other("PURGE")),
-        option.Some(Other("purge")),
-        option.Some(Other("M-SEARCH")),
+        Some(Other("PURGE")),
+        Some(Other("purge")),
+        Some(Other("M-SEARCH")),
       ])
       |> or_fail_with("A token that is no standard method should be Other")
     }),
@@ -648,7 +643,7 @@ fn method_tests() -> UnitNode {
       // Assert
       methods
       |> should()
-      |> be_equal([option.None, option.None, option.None])
+      |> be_equal([None, None, None])
       |> or_fail_with("Text that is not a token should not parse")
     }),
     it("get_query_param keeps a value that is not valid percent-encoding", fn() {
@@ -661,7 +656,7 @@ fn method_tests() -> UnitNode {
       // Assert
       result
       |> should()
-      |> be_equal(option.Some("100%zz off"))
+      |> be_equal(Some("100%zz off"))
       |> or_fail_with("An invalid escape should stay, with + as a space")
     }),
   ])

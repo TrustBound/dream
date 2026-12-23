@@ -45,7 +45,7 @@ Uploaded 30 bytes successfully
 ```
 
 **How it works:**
-- Route marked with `stream_route(method: Post, ...)` (not `route(...)`)
+- Route marked with `route_stream(method: Post, ...)` (not `route(...)`)
 - `request.body` is `Stream(Yielder(BitArray))`
 - Controller processes chunks without buffering
 - Memory usage stays constant
@@ -72,7 +72,7 @@ Line 3
 ```
 
 **How it works:**
-- Controller returns `stream_response(status, stream, content_type)`
+- Controller returns `create_stream_response(status, stream, content_type)`
 - Yielder generates 1000 lines on demand
 - Client receives chunks as they're generated
 - Transfer-Encoding: chunked (automatic)
@@ -192,48 +192,38 @@ src/services.gleam
 
 ### Streaming Routes
 
-A route must enable request streaming. `stream_route` gives the controller the body as `Stream(Yielder(BitArray))` in `request.body`. `route` reads the whole body first and gives it as `Text(String)`, or as `Bytes(BitArray)` when the body is not valid UTF-8. A streaming response does not need `stream_route`: `/download` is a plain `route`.
+A route must enable request streaming. `route_stream` gives the controller the body as `Stream(Yielder(BitArray))` in `request.body`. `route` reads the whole body first and gives it as `Text(String)`, or as `Bytes(BitArray)` when the body is not valid UTF-8. A streaming response does not need `route_stream`: `/download` is a plain `route`.
 
-#### Router <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/router.gleam#L8-L45"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Router <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/router.gleam#L21-L48"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create() -> Router(EmptyContext, Services) {
   router()
   // 1. Ingress Streaming (Uploads)
   // POST /upload - Streams data directly to "disk" (simulated)
-  |> stream_route(
+  |> route_stream(
     method: Post,
     path: "/upload",
-    controller: stream_controller.upload,
+    controller: upload,
     middleware: [],
   )
   // 2. Egress Streaming (Downloads)
   // GET /download - Streams generated data back to client
-  |> router.route(
-    method: Get,
-    path: "/download",
-    controller: stream_controller.download,
-    middleware: [],
-  )
+  |> route(method: Get, path: "/download", controller: download, middleware: [])
   // 3. Bi-Directional Streaming Middleware
   // POST /echo_transform - Uppercase IN -> Underscore OUT
-  |> stream_route(
+  |> route_stream(
     method: Post,
     path: "/echo_transform",
-    controller: stream_controller.echo_transform,
+    controller: apply_echo,
     middleware: [
-      transform_middleware.uppercase_incoming,
-      transform_middleware.replace_space_outgoing,
+      apply_uppercase_incoming,
+      apply_space_replacement,
     ],
   )
   // 4. Proxy Streaming
   // GET /proxy - Streams from external API to client
-  |> router.route(
-    method: Get,
-    path: "/proxy",
-    controller: stream_controller.proxy,
-    middleware: [],
-  )
+  |> route(method: Get, path: "/proxy", controller: proxy, middleware: [])
 }
 ```
 
@@ -241,10 +231,18 @@ pub fn create() -> Router(EmptyContext, Services) {
 
 The controller folds over the chunks with `yielder.try_fold`, so it never holds the whole body in memory. Each item of the stream is `Ok(chunk)`, or `Error(MalformedBody)` when the connection broke before the end of the body. `try_fold` stops at that item, and the controller answers 400:
 
-#### Upload controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/controllers/stream_controller.gleam#L15-L30"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Upload controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/controllers/stream_controller.gleam#L22-L45"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Ingress Streaming: Receives a stream and "saves" it (logs size)
+///
+/// ```gleam
+/// import controllers/stream_controller.{upload}
+///
+/// pub fn handle_request(request, context, services) {
+///   upload(request, context, services)
+/// }
+/// ```
 pub fn upload(
   request: Request,
   _context: EmptyContext,
@@ -254,66 +252,74 @@ pub fn upload(
     // Consume the stream "saving" it. try_fold stops at an Error item.
     Stream(stream) ->
       stream
-      |> yielder.try_fold(0, accumulate_chunk_size)
+      |> try_fold(0, add_chunk_size)
       |> respond_to_upload
     Text(_) | Bytes(_) ->
-      text_response(status.bad_request, "Expected streaming request body")
+      create_text_response(bad_request, "Expected streaming request body")
   }
 }
 ```
 
-#### Count the bytes and answer <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/controllers/stream_controller.gleam#L90-L110"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Count the bytes and answer <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/controllers/stream_controller.gleam#L125-L145"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-fn accumulate_chunk_size(
-  acc: Int,
+fn add_chunk_size(
+  accumulator: Int,
   item: Result(BitArray, BodyReadError),
 ) -> Result(Int, BodyReadError) {
   use chunk <- result.map(item)
   // Simulate saving to disk
-  acc + bit_array.byte_size(chunk)
+  accumulator + byte_size(chunk)
 }
 
 fn respond_to_upload(counted: Result(Int, BodyReadError)) -> Response {
   case counted {
     Ok(total_bytes) ->
-      text_response(
-        status.ok,
-        "Uploaded " <> int.to_string(total_bytes) <> " bytes successfully",
+      create_text_response(
+        ok,
+        "Uploaded " <> to_string(total_bytes) <> " bytes successfully",
       )
     // The connection broke before the client sent the whole body
     Error(_read_error) ->
-      text_response(status.bad_request, "The upload stopped before its end")
+      create_text_response(bad_request, "The upload stopped before its end")
   }
 }
 ```
 
 ### Response Streaming
 
-The controller makes the chunks on demand and gives the yielder to `stream_response`:
+The controller makes the chunks on demand and gives the yielder to `create_stream_response`:
 
-#### Download controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/controllers/stream_controller.gleam#L32-L42"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Download controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/controllers/stream_controller.gleam#L47-L65"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Egress Streaming: Generates data on the fly and streams it out
+///
+/// ```gleam
+/// import controllers/stream_controller.{download}
+///
+/// pub fn handle_request(request, context, services) {
+///   download(request, context, services)
+/// }
+/// ```
 pub fn download(
   _request: Request,
   _context: EmptyContext,
   _services: Services,
 ) -> Response {
   // Generate a stream of numbers
-  let stream = yielder.range(1, 1000) |> yielder.map(create_line)
+  let stream = range(1, 1000) |> map(create_line)
 
-  stream_response(status.ok, stream, "text/plain")
+  create_stream_response(ok, stream, "text/plain")
 }
 ```
 
-#### Make one chunk <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/controllers/stream_controller.gleam#L112-L115"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Make one chunk <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/controllers/stream_controller.gleam#L147-L150"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn create_line(n: Int) -> BitArray {
-  let line = "Line " <> int.to_string(n) <> "\n"
-  bit_array.from_string(line)
+  let line = "Line " <> to_string(n) <> "\n"
+  from_string(line)
 }
 ```
 
@@ -321,11 +327,19 @@ fn create_line(n: Int) -> BitArray {
 
 Middleware can transform streams. `uppercase_incoming` changes each request chunk before the controller reads it. `replace_space_outgoing` in the same file changes each response chunk:
 
-#### Uppercase the request stream <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/middleware/transform_middleware.gleam#L12-L31"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Uppercase the request stream <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/middleware/transform_middleware.gleam#L14-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Middleware that converts all incoming stream chunks to uppercase
-pub fn uppercase_incoming(
+///
+/// ```gleam
+/// import middleware/transform_middleware.{apply_uppercase_incoming}
+///
+/// pub fn process_request(request, context, services, next) {
+///   apply_uppercase_incoming(request, context, services, next)
+/// }
+/// ```
+pub fn apply_uppercase_incoming(
   request: Request,
   context: EmptyContext,
   services: Services,
@@ -335,7 +349,7 @@ pub fn uppercase_incoming(
     Stream(stream) -> {
       let transformed_stream =
         stream
-        |> yielder.map(uppercase_item)
+        |> yielder.map(format_uppercase_item)
 
       let new_request = Request(..request, body: Stream(transformed_stream))
       next(new_request, context, services)
@@ -364,26 +378,21 @@ pub fn uppercase_incoming(
 
 A route made with `route` loads the full body before the controller runs, so a 100MB upload uses 100MB of memory. The example's `/download` route is a buffered route:
 
-#### Buffered route <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/router.gleam#L20-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Buffered route <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/router.gleam#L33"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-  |> router.route(
-    method: Get,
-    path: "/download",
-    controller: stream_controller.download,
-    middleware: [],
-  )
+  |> route(method: Get, path: "/download", controller: download, middleware: [])
 ```
 
-A route made with `stream_route` gives the body in chunks (64KB by default), so memory use stays the same for any upload size. The example's `/upload` route is a streaming route:
+A route made with `route_stream` gives the body in chunks (64KB by default), so memory use stays the same for any upload size. The example's `/upload` route is a streaming route:
 
-#### Streaming route <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/router.gleam#L12-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Streaming route <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/router.gleam#L25-L30"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-  |> stream_route(
+  |> route_stream(
     method: Post,
     path: "/upload",
-    controller: stream_controller.upload,
+    controller: upload,
     middleware: [],
   )
 ```
@@ -392,27 +401,27 @@ A route made with `stream_route` gives the body in chunks (64KB by default), so 
 
 ### 1. Use Streaming for Large Data
 
-Do not build a large response as one `String` and send it with `text_response`: the full response is then in memory. Give `stream_response` a yielder instead, so memory use stays constant:
+Do not build a large response as one `String` and send it with `create_text_response`: the full response is then in memory. Give `create_stream_response` a yielder instead, so memory use stays constant:
 
-#### Stream the response <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/controllers/stream_controller.gleam#L38-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Stream the response <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/controllers/stream_controller.gleam#L61-L64"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   // Generate a stream of numbers
-  let stream = yielder.range(1, 1000) |> yielder.map(create_line)
+  let stream = range(1, 1000) |> map(create_line)
 
-  stream_response(status.ok, stream, "text/plain")
+  create_stream_response(ok, stream, "text/plain")
 ```
 
 ### 2. Handle Empty Streams
 
 An upload can have an empty body. A fold over an empty stream gives its start value, `Ok(0)`, so the upload controller replies "Uploaded 0 bytes successfully" with no special case:
 
-#### Fold handles an empty stream <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/controllers/stream_controller.gleam#L23-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Fold handles an empty stream <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/controllers/stream_controller.gleam#L38-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
     Stream(stream) ->
       stream
-      |> yielder.try_fold(0, accumulate_chunk_size)
+      |> try_fold(0, add_chunk_size)
       |> respond_to_upload
 ```
 
@@ -420,18 +429,18 @@ An upload can have an empty body. A fold over an empty stream gives its start va
 
 Check each chunk when it arrives, and decide what to do with bad input. `uppercase_chunk` changes a chunk only when it is valid UTF-8, and passes other chunks through unchanged:
 
-#### Check one chunk <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/middleware/transform_middleware.gleam#L62-L72"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Check one chunk <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/middleware/transform_middleware.gleam#L80-L90"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-fn uppercase_chunk(chunk: BitArray) -> BitArray {
-  case bit_array.to_string(chunk) {
+fn format_uppercase_chunk(chunk: BitArray) -> BitArray {
+  case to_string(chunk) {
     Ok(text) -> {
       text
-      |> string.uppercase
-      |> bit_array.from_string
+      |> uppercase
+      |> from_string
     }
     // If invalid UTF-8, pass through (or handle error)
-    Error(_) -> chunk
+    Error(Nil) -> chunk
   }
 }
 ```

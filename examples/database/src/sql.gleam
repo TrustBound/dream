@@ -16,7 +16,7 @@ import gleam/time/timestamp.{type Timestamp}
 
 /// The tables that the functions of this module read and write, the
 /// types that they use, and the fingerprint of their schema when dream_model
-/// generated the module. Give it to `boot_check.check_schema` when the
+/// generated the module. Give it to `boot_check.validate_schema` when the
 /// application starts, to stop with a clear message when the schema changed
 /// after the generation.
 pub const schema_fingerprint =
@@ -29,6 +29,7 @@ pub const schema_fingerprint =
 
 /// A row of create_post.sql, get_post.sql and list_posts.sql.
 pub type Post {
+  /// A stored article and the identifier of its author.
   Post(
     id: Int,
     user_id: Int,
@@ -40,15 +41,25 @@ pub type Post {
 
 /// A row of create_user.sql, get_user.sql, list_users.sql and update_user.sql.
 pub type User {
+  /// The identity and profile fields of an application user.
   User(id: Int, name: String, email: String, created_at: Option(Timestamp))
 }
 
 /// Generated from create_post.sql.
+///
+/// ```gleam
+/// import sql.{create_post}
+/// import gleam/option.{Some}
+///
+/// pub fn run_query(connection) {
+///   create_post(1, "Write the guide", Some("Draft"), connection)
+/// }
+/// ```
 pub fn create_post(
-  connection: Connection,
   user_id: Int,
   title: String,
   content: Option(String),
+  connection: Connection,
 ) -> Result(Post, Error(PostgresError)) {
   query(
     "INSERT INTO posts (user_id, title, content) VALUES ($1, $2, $3) RETURNING id, user_id, title, content, created_at",
@@ -61,10 +72,18 @@ pub fn create_post(
 }
 
 /// Generated from create_user.sql.
+///
+/// ```gleam
+/// import sql.{create_user}
+///
+/// pub fn run_query(connection) {
+///   create_user("Alex", "alex@example.org", connection)
+/// }
+/// ```
 pub fn create_user(
-  connection: Connection,
   name: String,
   email: String,
+  connection: Connection,
 ) -> Result(User, Error(PostgresError)) {
   query(
     "INSERT INTO users (name, email) VALUES ($1, $2) RETURNING id, name, email, created_at",
@@ -76,9 +95,17 @@ pub fn create_user(
 }
 
 /// Generated from delete_user.sql.
+///
+/// ```gleam
+/// import sql.{delete_user}
+///
+/// pub fn run_query(connection) {
+///   delete_user(7, connection)
+/// }
+/// ```
 pub fn delete_user(
-  connection: Connection,
   id: Int,
+  connection: Connection,
 ) -> Result(Int, Error(PostgresError)) {
   query("DELETE FROM users WHERE id = $1")
   |> named("sql.delete_user")
@@ -87,9 +114,17 @@ pub fn delete_user(
 }
 
 /// Generated from get_post.sql.
+///
+/// ```gleam
+/// import sql.{get_post}
+///
+/// pub fn run_query(connection) {
+///   get_post(7, connection)
+/// }
+/// ```
 pub fn get_post(
-  connection: Connection,
   id: Int,
+  connection: Connection,
 ) -> Result(Post, Error(PostgresError)) {
   query(
     "SELECT id, user_id, title, content, created_at FROM posts WHERE id = $1",
@@ -100,9 +135,17 @@ pub fn get_post(
 }
 
 /// Generated from get_user.sql.
+///
+/// ```gleam
+/// import sql.{get_user}
+///
+/// pub fn run_query(connection) {
+///   get_user(7, connection)
+/// }
+/// ```
 pub fn get_user(
-  connection: Connection,
   id: Int,
+  connection: Connection,
 ) -> Result(User, Error(PostgresError)) {
   query("SELECT id, name, email, created_at FROM users WHERE id = $1")
   |> named("sql.get_user")
@@ -111,9 +154,17 @@ pub fn get_user(
 }
 
 /// Generated from list_posts.sql.
-pub fn list_posts(
-  connection: Connection,
+///
+/// ```gleam
+/// import sql.{find_posts}
+///
+/// pub fn run_query(connection) {
+///   find_posts(1, connection)
+/// }
+/// ```
+pub fn find_posts(
   user_id: Int,
+  connection: Connection,
 ) -> Result(List(Post), Error(PostgresError)) {
   query(
     "SELECT id, user_id, title, content, created_at FROM posts WHERE user_id = $1 ORDER BY id",
@@ -124,7 +175,15 @@ pub fn list_posts(
 }
 
 /// Generated from list_users.sql.
-pub fn list_users(
+///
+/// ```gleam
+/// import sql.{find_users}
+///
+/// pub fn run_query(connection) {
+///   find_users(connection)
+/// }
+/// ```
+pub fn find_users(
   connection: Connection,
 ) -> Result(List(User), Error(PostgresError)) {
   query("SELECT id, name, email, created_at FROM users ORDER BY id")
@@ -133,11 +192,19 @@ pub fn list_users(
 }
 
 /// Generated from update_user.sql.
-pub fn update_user(
-  connection: Connection,
+///
+/// ```gleam
+/// import sql.{set_user}
+///
+/// pub fn run_query(connection) {
+///   set_user("Alex", "alex@example.org", 7, connection)
+/// }
+/// ```
+pub fn set_user(
   name: String,
   email: String,
   id: Int,
+  connection: Connection,
 ) -> Result(User, Error(PostgresError)) {
   query(
     "UPDATE users SET name = $1, email = $2 WHERE id = $3 RETURNING id, name, email, created_at",
@@ -149,27 +216,18 @@ pub fn update_user(
   |> one(user_row(), connection)
 }
 
-fn post_row() -> Row(Post) {
-  use id <- column(int)
-  use user_id <- column(int)
-  use title <- column(text)
-  use content <- column(nullable(text))
-  use created_at <- column(nullable(timestamp))
-  row(Post(id:, user_id:, title:, content:, created_at:))
-}
-
-fn user_row() -> Row(User) {
-  use id <- column(int)
-  use name <- column(text)
-  use email <- column(text)
-  use created_at <- column(nullable(timestamp))
-  row(User(id:, name:, email:, created_at:))
-}
-
 /// The check of each query of this module. Give the checks of every
-/// model to `boot_check.verify_queries` when the application starts. It runs
+/// model to `boot_check.validate_queries` when the application starts. It runs
 /// no query. It stops with a message that names the query and the column
 /// when a query no longer fits the schema.
+///
+/// ```gleam
+/// import sql.{queries}
+///
+/// pub fn check_statements() {
+///   queries()
+/// }
+/// ```
 pub fn queries() -> List(QueryCheck) {
   [
     query(
@@ -219,4 +277,21 @@ pub fn queries() -> List(QueryCheck) {
       |> parameter(int, get_codec_placeholder(int))
       |> query_check(user_row()),
   ]
+}
+
+fn post_row() -> Row(Post) {
+  use id <- column(int)
+  use user_id <- column(int)
+  use title <- column(text)
+  use content <- column(nullable(text))
+  use created_at <- column(nullable(timestamp))
+  row(Post(id:, user_id:, title:, content:, created_at:))
+}
+
+fn user_row() -> Row(User) {
+  use id <- column(int)
+  use name <- column(text)
+  use email <- column(text)
+  use created_at <- column(nullable(timestamp))
+  row(User(id:, name:, email:, created_at:))
 }

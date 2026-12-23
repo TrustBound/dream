@@ -4,13 +4,27 @@
 //// the matching status code, as shown in docs/guides/request-data.md.
 
 import dream/context.{type AppContext}
-import dream/http.{type Request, type Response, created, json_response}
-import dream/http/error.{type Error, UnprocessableContent}
-import dream/http/params
-import gleam/json
+import dream/http/api.{
+  type Request, type Response, create_json_response, created,
+}
+import dream/http/error.{
+  type Error, UnprocessableContent, error_to_status_code, get_error_message,
+}
+import dream/http/params.{require_json}
+import gleam/json.{int, object, string, to_string}
 import gleam/result
 import snippets/rest_api_guide_validation.{
   type ProductData, decoder, validate_product_data,
+}
+
+// services.gleam, models/product.gleam and views/product_view.gleam
+
+pub type Services {
+  Services(next_product_id: Int)
+}
+
+pub type Product {
+  Product(id: Int, name: String, price: Int, description: String)
 }
 
 pub fn create(
@@ -19,7 +33,7 @@ pub fn create(
   services: Services,
 ) -> Response {
   let result = {
-    use data <- result.try(params.require_json(request, decoder()))
+    use data <- result.try(require_json(request, decoder()))
     use valid_data <- result.try(
       validate_product_data(data)
       |> result.map_error(UnprocessableContent),
@@ -28,7 +42,7 @@ pub fn create(
   }
 
   case result {
-    Ok(product) -> json_response(created, to_json(product))
+    Ok(product) -> create_json_response(created, to_json(product))
     Error(create_error) -> error_to_response(create_error)
   }
 }
@@ -47,33 +61,23 @@ fn create_product(
 }
 
 fn error_to_response(create_error: Error) -> Response {
-  json_response(
-    error.to_status_code(create_error),
-    error_json(error.get_error_message(create_error)),
+  create_json_response(
+    error_to_status_code(create_error),
+    error_json(get_error_message(create_error)),
   )
 }
 
 fn error_json(message: String) -> String {
-  json.object([#("error", json.string(message))])
-  |> json.to_string
-}
-
-// services.gleam, models/product.gleam and views/product_view.gleam
-
-pub type Services {
-  Services(next_product_id: Int)
-}
-
-pub type Product {
-  Product(id: Int, name: String, price: Int, description: String)
+  object([#("error", string(message))])
+  |> to_string
 }
 
 fn to_json(product: Product) -> String {
-  json.object([
-    #("id", json.int(product.id)),
-    #("name", json.string(product.name)),
-    #("price", json.int(product.price)),
-    #("description", json.string(product.description)),
+  object([
+    #("id", int(product.id)),
+    #("name", string(product.name)),
+    #("price", int(product.price)),
+    #("description", string(product.description)),
   ])
-  |> json.to_string
+  |> to_string
 }

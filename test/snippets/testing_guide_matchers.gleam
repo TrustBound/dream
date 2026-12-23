@@ -5,74 +5,114 @@ import dream_test/matchers.{
 }
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/int
-import gleam/list
-import gleam/string
+import gleam/int.{parse}
+import gleam/list.{filter}
+import gleam/string.{length, uppercase}
 
 pub fn tests() -> TestSuite {
   describe("checking values", [
     // Equality
     it("sees two equal values", fn() {
-      string.length("Alice")
+      // Act
+      let actual_value = length("Alice")
+
+      // Assert
+      actual_value
       |> should()
       |> be_equal(5)
       |> or_fail_with("Should have 5 letters")
     }),
     // Boolean
     it("sees a true fact", fn() {
-      string.is_empty("")
+      // Act
+      let actual_value = string.is_empty("")
+
+      // Assert
+      actual_value
       |> should()
       |> be_true()
       |> or_fail_with("Should be empty")
     }),
     it("sees a false fact", fn() {
-      list.is_empty([1])
+      // Act
+      let actual_value = list.is_empty([1])
+
+      // Assert
+      actual_value
       |> should()
       |> be_false()
       |> or_fail_with("Should not be empty")
     }),
     // Options
     it("sees a present value", fn() {
-      get_query_param("page=2", "page")
+      // Act
+      let actual_value = get_query_param("page=2", "page")
+
+      // Assert
+      actual_value
       |> should()
       |> be_some()
       |> or_fail_with("Should find page")
     }),
     it("sees a missing value", fn() {
-      get_query_param("page=2", "sort")
+      // Act
+      let actual_value = get_query_param("page=2", "sort")
+
+      // Assert
+      actual_value
       |> should()
       |> be_none()
       |> or_fail_with("Should not find sort")
     }),
     // Results
     it("sees a success", fn() {
-      int.parse("42")
+      // Act
+      let actual_value = parse("42")
+
+      // Assert
+      actual_value
       |> should()
       |> be_ok()
       |> or_fail_with("Should parse 42")
     }),
     it("sees a failure", fn() {
-      int.parse("forty-two")
+      // Act
+      let actual_value = parse("forty-two")
+
+      // Assert
+      actual_value
       |> should()
       |> be_error()
       |> or_fail_with("Should not parse words")
     }),
     // Collections
     it("finds an item in a list", fn() {
-      [1, 2, 3]
+      // Act
+      let actual_value = [1, 2, 3]
+
+      // Assert
+      actual_value
       |> should()
       |> contain(2)
       |> or_fail_with("Should contain 2")
     }),
     it("sees an empty list", fn() {
-      list.filter([1, 2, 3], fn(number) { number > 5 })
+      // Act
+      let actual_value = filter([1, 2, 3], fn(number) { number > 5 })
+
+      // Assert
+      actual_value
       |> should()
       |> be_empty()
       |> or_fail_with("Should find no numbers above 5")
     }),
     // Strings
     it("finds a word in a text", fn() {
-      string.uppercase("hello world")
+      // Act
+      let actual_value = uppercase("hello world")
+
+      // Assert
+      actual_value
       |> should()
       |> contain_string("WORLD")
       |> or_fail_with("Should contain WORLD")

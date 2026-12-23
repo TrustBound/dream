@@ -1,7 +1,7 @@
 # Dream Library Development Makefile
 # For example-specific commands, see individual example directories
 
-.PHONY: test test-dream test-unit test-integration setup-integration-dbs clean build format docs check check-snippets check-templates test-docker test-tasks install-hooks
+.PHONY: test-example-contracts test test-dream test-unit test-integration setup-integration-dbs clean build format docs check check-snippets check-templates test-docker test-tasks install-hooks
 
 # Run all tests (unit + integration)
 test:
@@ -90,3 +90,7 @@ setup-integration-dbs:
 	@cd examples/database && docker-compose exec -T postgres psql -U postgres -c "CREATE DATABASE dream_example_multi_format_db;" > /dev/null 2>&1
 	@cd examples/database && export DATABASE_URL=postgres://postgres:postgres@localhost:5435/dream_example_database_db?sslmode=disable && gleam run -m migrate -- migrate
 	@cd examples/multi_format && export DATABASE_URL=postgres://postgres:postgres@localhost:5435/dream_example_multi_format_db?sslmode=disable && gleam run -m migrate -- migrate
+
+# Each example suite runs serially against disposable local services.
+test-example-contracts:
+	@sh scripts/check-example-contracts.sh

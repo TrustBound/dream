@@ -4,18 +4,32 @@ import dream/http/request.{type Request, Get}
 import dream/http/response.{type Response}
 import dream/router.{route}
 import dream/servers/mist/server.{
-  type ServerHandle, listen_with_handle, router, server, stop,
+  type ServerHandle, router, server, start_with_handle, stop,
 }
-import dream/servers/mist/sse
+import dream/servers/mist/sse.{
+  type Action, type SSEConnection, create_continuation,
+  create_continuation_with_selector, event, handle_event, set_event_id,
+  set_event_name, set_event_retry, stop_connection, upgrade_to_sse,
+}
 import dream_test/suite.{type TestSuite}
 import dream_test/types.{
   type AssertionResult, AssertionFailed, AssertionFailure, AssertionOk,
 }
 import dream_test/unit.{type UnitNode, describe, group, it}
-import gleam/bit_array
-import gleam/erlang/process.{type Selector, type Subject}
+import gleam/bit_array.{to_string}
+import gleam/erlang/process.{
+  type Selector, type Subject, new_selector, new_subject, select, send,
+}
 import gleam/option.{type Option, None, Some}
-import gleam/string
+import gleam/string.{inspect}
+
+// ============================================================================
+// Helpers
+// ============================================================================
+
+pub type SelectorDeps {
+  SelectorDeps
+}
 
 // ============================================================================
 // Tests
@@ -33,7 +47,7 @@ fn event_builder_tests() -> UnitNode {
   group("event builders", [
     it("creates event with data", fn() {
       // Act
-      let _ev = sse.event("hello")
+      let _ev = event("hello")
 
       // Assert — compiles and returns an Event
       Ok(AssertionOk)
@@ -41,8 +55,8 @@ fn event_builder_tests() -> UnitNode {
     it("sets event name", fn() {
       // Act
       let _ev =
-        sse.event("hello")
-        |> sse.event_name("greeting")
+        event("hello")
+        |> set_event_name("greeting")
 
       // Assert — compiles and chains
       Ok(AssertionOk)
@@ -50,8 +64,8 @@ fn event_builder_tests() -> UnitNode {
     it("sets event id", fn() {
       // Act
       let _ev =
-        sse.event("hello")
-        |> sse.event_id("1")
+        event("hello")
+        |> set_event_id("1")
 
       // Assert — compiles and chains
       Ok(AssertionOk)
@@ -59,8 +73,8 @@ fn event_builder_tests() -> UnitNode {
     it("sets event retry", fn() {
       // Act
       let _ev =
-        sse.event("hello")
-        |> sse.event_retry(5000)
+        event("hello")
+        |> set_event_retry(5000)
 
       // Assert — compiles and chains
       Ok(AssertionOk)
@@ -68,10 +82,10 @@ fn event_builder_tests() -> UnitNode {
     it("chains all event builder functions", fn() {
       // Act
       let _ev =
-        sse.event("{\"count\": 1}")
-        |> sse.event_name("tick")
-        |> sse.event_id("42")
-        |> sse.event_retry(3000)
+        event("{\"count\": 1}")
+        |> set_event_name("tick")
+        |> set_event_id("42")
+        |> set_event_retry(3000)
 
       // Assert — full chain compiles
       Ok(AssertionOk)
@@ -81,27 +95,27 @@ fn event_builder_tests() -> UnitNode {
 
 fn action_tests() -> UnitNode {
   group("actions", [
-    it("continue_connection wraps state", fn() {
+    it("create_continuation wraps state", fn() {
       // Act
-      let _action: sse.Action(Int, String) = sse.continue_connection(42)
+      let _action: Action(Int, String) = create_continuation(42)
 
       // Assert — compiles with correct type
       Ok(AssertionOk)
     }),
-    it("continue_connection_with_selector wraps state and selector", fn() {
+    it("create_continuation_with_selector wraps state and selector", fn() {
       // Arrange
-      let selector = process.new_selector()
+      let selector = new_selector()
 
       // Act
-      let _action: sse.Action(Int, String) =
-        sse.continue_connection_with_selector(42, selector)
+      let _action: Action(Int, String) =
+        create_continuation_with_selector(42, selector)
 
       // Assert — compiles with correct type
       Ok(AssertionOk)
     }),
     it("stop_connection returns an action", fn() {
       // Act
-      let _action: sse.Action(Int, String) = sse.stop_connection()
+      let _action: Action(Int, String) = stop_connection()
 
       // Assert — compiles with correct type
       Ok(AssertionOk)
@@ -124,30 +138,9 @@ fn upgrade_tests() -> UnitNode {
       stop(handle)
 
       // Assert
-      case result {
-        Ok(<<"data: from-selector\n\n":utf8>>) -> Ok(AssertionOk)
-        Ok(body) ->
-          assertion_failed(
-            "selector_event",
-            "Expected body 'data: from-selector\\n\\n', got "
-              <> string.inspect(bit_array.to_string(body)),
-          )
-        Error(reason) ->
-          assertion_failed(
-            "selector_event",
-            "Expected the selector event, the read failed: " <> reason,
-          )
-      }
+      check_selector_event(result)
     }),
   ])
-}
-
-// ============================================================================
-// Helpers
-// ============================================================================
-
-pub type SelectorDeps {
-  SelectorDeps
 }
 
 fn selector_events_controller(
@@ -155,7 +148,7 @@ fn selector_events_controller(
   _context,
   _services,
 ) -> Response {
-  sse.upgrade_to_sse(
+  upgrade_to_sse(
     request,
     dependencies: SelectorDeps,
     on_init: init_with_selector,
@@ -169,20 +162,20 @@ fn init_with_selector(
   _subject: Subject(String),
   _deps: SelectorDeps,
 ) -> #(Nil, Option(Selector(String))) {
-  let side_subject = process.new_subject()
-  process.send(side_subject, "from-selector")
-  let selector = process.new_selector() |> process.select(side_subject)
+  let side_subject = new_subject()
+  send(side_subject, "from-selector")
+  let selector = new_selector() |> select(side_subject)
   #(Nil, Some(selector))
 }
 
 fn send_message_as_event(
   state: Nil,
   message: String,
-  connection: sse.SSEConnection,
+  connection: SSEConnection,
   _deps: SelectorDeps,
-) -> sse.Action(Nil, String) {
-  let _ = sse.send_event(connection, sse.event(message))
-  sse.continue_connection(state)
+) -> Action(Nil, String) {
+  let _ = handle_event(connection, event(message))
+  create_continuation(state)
 }
 
 fn with_selector_server(
@@ -200,7 +193,7 @@ fn with_selector_server(
         middleware: [],
       ),
     )
-    |> listen_with_handle(port)
+    |> start_with_handle(port)
 
   case result {
     Ok(handle) -> test_fn(handle)
@@ -208,9 +201,9 @@ fn with_selector_server(
       assertion_failed(
         "with_selector_server",
         "Failed to start server on port "
-          <> string.inspect(port)
+          <> inspect(port)
           <> ": "
-          <> string.inspect(start_error),
+          <> inspect(start_error),
       )
   }
 }
@@ -238,3 +231,20 @@ fn read_events(
   event_count: Int,
   timeout_ms: Int,
 ) -> Result(BitArray, String)
+
+fn check_selector_event(result) {
+  case result {
+    Ok(<<"data: from-selector\n\n":utf8>>) -> Ok(AssertionOk)
+    Ok(body) ->
+      assertion_failed(
+        "selector_event",
+        "Expected body 'data: from-selector\\n\\n', got "
+          <> inspect(to_string(body)),
+      )
+    Error(reason) ->
+      assertion_failed(
+        "selector_event",
+        "Expected the selector event, the read failed: " <> reason,
+      )
+  }
+}

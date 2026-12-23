@@ -1,7 +1,7 @@
-//// Examples for the doc comments of `dream/router/parser`.
+//// Examples for the doc comments of `dream/routing/parser`.
 
-import dream/router/parser.{parse_pattern}
-import dream/router/trie.{type Segment}
+import dream/routing/parser.{parse_pattern}
+import dream/routing/trie.{type Segment}
 
 pub fn module_examples() -> List(List(Segment)) {
   let users = parse_pattern("/users/:id")

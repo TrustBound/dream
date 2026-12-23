@@ -5,7 +5,7 @@
 
 import dream/context.{type AppContext, type EmptyContext, AppContext}
 import dream/dream.{type Dream}
-import dream/http.{type Request, type Response, ok, text_response}
+import dream/http/api.{type Request, type Response, create_text_response, ok}
 import dream/http/request.{Get}
 import dream/router.{type EmptyServices, type Router, route}
 import dream/servers/mist/server.{
@@ -33,14 +33,6 @@ pub type Services {
 pub fn initialize_services() -> Services {
   let database = Database(users: [User(name: "Ada")])
   Services(database: database)
-}
-
-fn show_home(
-  _request: Request,
-  _context: context,
-  _services: services,
-) -> Response {
-  text_response(ok, "Home")
 }
 
 pub fn create_router() -> Router(context, services) {
@@ -87,4 +79,12 @@ pub fn main() {
   let assert Ok(Nil) =
     create_custom_server()
     |> listen(3000)
+}
+
+fn show_home(
+  _request: Request,
+  _context: context,
+  _services: services,
+) -> Response {
+  create_text_response(ok, "Home")
 }

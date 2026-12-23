@@ -4,7 +4,7 @@
 //// operating system, so tests never share a port. The server accepts one
 //// connection, answers with the given status and body, and stops.
 
-import gleam/int
+import gleam/int.{to_string}
 
 pub type OneShotServer
 
@@ -32,7 +32,7 @@ pub fn await_request(server: OneShotServer) -> Result(CapturedRequest, Nil)
 
 /// `http://127.0.0.1:<port>` for this server.
 pub fn base_url(server: OneShotServer) -> String {
-  "http://127.0.0.1:" <> int.to_string(port(server))
+  "http://127.0.0.1:" <> to_string(port(server))
 }
 
 /// Method and request target, for example `#("PUT", "/logs/_doc/1")`.

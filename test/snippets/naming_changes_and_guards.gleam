@@ -2,13 +2,13 @@
 //// the changes, and `require_{noun}` goes on with the next step only when a
 //// condition holds.
 
-import dream/http.{
-  type Request, type Response, get_cookie_value_by_name, ok, text_response,
-  unauthorized,
+import dream/http/api.{
+  type Request, type Response, create_text_response, get_cookie_value_by_name,
+  ok, unauthorized,
 }
-import gleam/dict.{type Dict}
+import gleam/dict.{type Dict, get}
 import gleam/list.{filter}
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option, None, Some, from_result, then}
 
 pub type Schema {
   Schema(tables: List(String))
@@ -42,7 +42,7 @@ pub fn require_user(
 ) -> Response {
   case get_session_user(request, context) {
     Some(user) -> next(user)
-    None -> text_response(unauthorized, "Sign in first")
+    None -> create_text_response(unauthorized, "Sign in first")
   }
 }
 
@@ -52,7 +52,7 @@ pub fn handle_profile(
   _services,
 ) -> Response {
   use user <- require_user(request, context)
-  text_response(ok, "Hello, " <> user.name)
+  create_text_response(ok, "Hello, " <> user.name)
 }
 
 fn is_other(table: String, name: String) -> Bool {
@@ -61,10 +61,10 @@ fn is_other(table: String, name: String) -> Bool {
 
 fn get_session_user(request: Request, context: Context) -> Option(User) {
   get_cookie_value_by_name(request.cookies, "session")
-  |> option.then(get_user_by_session(context, _))
+  |> then(get_user_by_session(context, _))
 }
 
 fn get_user_by_session(context: Context, session: String) -> Option(User) {
-  dict.get(context.sessions, session)
-  |> option.from_result
+  get(context.sessions, session)
+  |> from_result
 }

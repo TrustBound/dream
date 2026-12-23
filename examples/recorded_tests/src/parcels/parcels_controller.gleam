@@ -2,43 +2,60 @@
 //// services.
 
 import dream/context.{type EmptyContext}
-import dream/http.{type Request, type Response, require_string}
-import dream/http/response.{json_response, text_response}
-import dream/http/status
-import gleam/json
-import parcels/carrier.{CarrierFailed, UnknownParcel}
+import dream/http/api.{type Request, type Response, require_string}
+import dream/http/error.{error_to_status_code}
+import dream/http/response.{create_json_response, create_text_response}
+import dream/http/status.{not_found, ok}
+import gleam/json.{object, string, to_string}
+import parcels/carrier.{type Parcel, CarrierFailed, UnknownParcel, track}
 import parcels/services.{type Services}
 
 const bad_gateway = 502
 
+/// Request the parcel status from the carrier for the supplied tracking code.
+///
+/// ```gleam
+/// import parcels/parcels_controller.{show}
+///
+/// pub fn handle_request(request, context, services) {
+///   show(request, context, services)
+/// }
+/// ```
 pub fn show(
   request: Request,
   _context: EmptyContext,
   services: Services,
 ) -> Response {
   case require_string(request, "code") {
-    Error(_) -> json_response(status.bad_request, error_json("No parcel code"))
-    Ok(code) ->
-      case carrier.track(services.carrier, code) {
-        Ok(parcel) -> json_response(status.ok, parcel_json(parcel))
-        Error(UnknownParcel(code:)) ->
-          json_response(status.not_found, error_json("No parcel " <> code))
-        // The body names the cause, so a failed test shows it
-        Error(CarrierFailed(reason:)) ->
-          text_response(bad_gateway, "The carrier API failed:\n" <> reason)
-      }
+    Error(reason) ->
+      create_json_response(
+        error_to_status_code(reason),
+        format_error_json("No parcel code"),
+      )
+    Ok(code) -> get_tracking_response(services, code)
   }
 }
 
-fn parcel_json(parcel: carrier.Parcel) -> String {
-  json.object([
-    #("code", json.string(parcel.code)),
-    #("status", json.string(parcel.status)),
-    #("eta", json.string(parcel.eta)),
+fn format_parcel_json(parcel: Parcel) -> String {
+  object([
+    #("code", string(parcel.code)),
+    #("status", string(parcel.status)),
+    #("eta", string(parcel.eta)),
   ])
-  |> json.to_string
+  |> to_string
 }
 
-fn error_json(message: String) -> String {
-  json.object([#("error", json.string(message))]) |> json.to_string
+fn format_error_json(message: String) -> String {
+  object([#("error", string(message))]) |> to_string
+}
+
+fn get_tracking_response(services: Services, code) {
+  case track(services.carrier, code) {
+    Ok(parcel) -> create_json_response(ok, format_parcel_json(parcel))
+    Error(UnknownParcel(code:)) ->
+      create_json_response(not_found, format_error_json("No parcel " <> code))
+    // The body names the cause, so a failed test shows it
+    Error(CarrierFailed(reason:)) ->
+      create_text_response(bad_gateway, "The carrier API failed:\n" <> reason)
+  }
 }

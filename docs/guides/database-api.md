@@ -78,17 +78,18 @@ In `examples/database` they are these lines of `gleam.toml`:
 #### The dependencies <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/gleam.toml#L9-L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "b7154bd73cfce3bdc3f489192c0be296bc2275b5" }
-dream_errors = { git = "https://github.com/TrustBound/dream_errors.git", ref = "266ccad6bd91d1bf12e14d8d2bf86d569c70db75" }
-dream_migrate = { git = "https://github.com/TrustBound/dream_migrate.git", ref = "5a9461083b3ded73a6cfaafcc7019f1ad40b504c" }
+dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "1ef5bf28a14b24e9a42a2734c16011d3c5dbcdf6" }
+dream_errors = ">= 2.0.0 and < 3.0.0"
+dream_migrate = { git = "https://github.com/TrustBound/dream_migrate.git", ref = "e59ba1638ebd3dc3f9a6175a12d4b6caaf7696bc" }
 envoy = ">= 1.0.0 and < 2.0.0"
 ```
 
-#### The dev dependency <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/gleam.toml#L19-L20"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The dev dependency <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/gleam.toml#L19-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
 [dev-dependencies]
-dream_model = { git = "https://github.com/TrustBound/dream_model.git", ref = "18d2d63958632af193abf20ddbe0d4812f3c6408" }
+dream_test = ">= 3.1.0 and < 4.0.0"
+dream_model = { git = "https://github.com/TrustBound/dream_model.git", ref = "d2589a94e90666b09b3f8369520caf6c50febe1b" }
 ```
 
 - [`dream_postgres`](https://github.com/TrustBound/dream_postgres) - The PostgreSQL client of Dream, with its own driver and its connection pool. Every failure is a `dream_errors.Error(PostgresError)`.
@@ -201,7 +202,7 @@ migrate-new:
 
 # Generate src/sql.gleam from the queries in src/sql/ with Dream Model
 models:
-	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m dream_model
+	@export DATABASE_URL="$(DATABASE_URL)" && python3 ../../scripts/generate_models.py
 ```
 
 **Why a Makefile?** Instead of remembering `gleam run -m dream_model`,
@@ -309,7 +310,7 @@ Dream Model names each function after its file. The comment lines at the top are
 make models
 ```
 
-This creates `src/sql.gleam` with type-safe functions: `create_user()`, `get_user()`, `list_users()`.
+This creates `src/sql.gleam` with type-safe functions such as `create_user`, `get_user` and `find_users`. Run `make models` in this example. The wrapper runs Dream Model against a copy of the SQL, checks the generated code, places the connection last and adds the examples from `model-docs.json`. The integration check compares every byte of the finished module. Keep Python 3 on your path.
 
 **Why Dream Model?** Instead of writing raw SQL strings and parsing results manually, Dream Model generates Gleam functions with types that match your real database. When the schema changes, `gleam run -m dream_model -- --check` fails until you generate the code again.
 
@@ -321,20 +322,32 @@ in three small files.
 
 First, create `src/database.gleam`. It starts the connection pool:
 
-### Starting the connection pool <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/database.gleam#L7-L31"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Starting the connection pool <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/database.gleam#L7-L43"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_postgres/config.{
-  TlsOff, database, default_config, host, password, pool_size, port, tls, user,
+  TlsOff, database, default_config, host, password, port, set_pool_size, tls,
+  user,
 }
-import dream_postgres/error.{describe_error}
+import dream_postgres/error.{format_error}
 import dream_postgres/pool.{type Connection, start_pool}
-import gleam/result
+import gleam/result.{map, map_error}
 
+/// The connection shared by queries in this application.
 pub type DatabaseService {
+  /// Build a service from a live connection.
   DatabaseService(connection: Connection)
 }
 
+/// Open the PostgreSQL connection pool used by the application.
+///
+/// ```gleam
+/// import database.{init_database}
+///
+/// pub fn preview() {
+///   init_database()
+/// }
+/// ```
 pub fn init_database() -> Result(DatabaseService, String) {
   default_config()
   |> host("localhost")
@@ -342,31 +355,40 @@ pub fn init_database() -> Result(DatabaseService, String) {
   |> database("dream_example_database_db")
   |> user("postgres")
   |> password("postgres")
-  |> pool_size(10)
+  |> set_pool_size(10)
   // The local database of docker-compose.yml has no TLS
   |> tls(TlsOff)
   |> start_pool
-  |> result.map(DatabaseService)
-  |> result.map_error(describe_error)
+  |> map(DatabaseService)
+  |> map_error(format_error)
 }
 ```
 
 Then create `src/services.gleam`. It holds the database service:
 
-### Services with a database service <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/services.gleam#L5-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Services with a database service <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/services.gleam#L5-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import database.{type DatabaseService}
+import database.{type DatabaseService, init_database}
 
 /// Application services
 pub type Services {
+  /// Provide the PostgreSQL connection to the controllers.
   Services(database: DatabaseService)
 }
 
 /// Initialize all services
 /// Uses assert to panic if initialization fails - adjust for production use
+///
+/// ```gleam
+/// import services.{initialize_services}
+///
+/// pub fn configure_application() {
+///   initialize_services()
+/// }
+/// ```
 pub fn initialize_services() -> Services {
-  let assert Ok(database_service) = database.init_database()
+  let assert Ok(database_service) = init_database()
   Services(database: database_service)
 }
 ```
@@ -374,11 +396,12 @@ pub fn initialize_services() -> Services {
 Last, create `src/context.gleam`. Context holds per-request data.
 This app keeps only a request ID in it:
 
-### A small context type <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/context.gleam#L5-L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A small context type <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/context.gleam#L5-L13"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Database context for tracking per-request state
 pub type DatabaseContext {
+  /// The request identifier propagated through database handlers.
   DatabaseContext(request_id: String)
 }
 
@@ -420,6 +443,8 @@ Create `src/types/user.gleam`:
 ### The User type <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/learn_building_api_user.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
+//// Lesson 2: the User domain type (src/types/user.gleam)
+
 import gleam/time/timestamp.{type Timestamp}
 
 pub type User {
@@ -434,70 +459,118 @@ This is our domain type - the shape of data our app works with.
 Create `src/models/user.gleam`. The model has one function for each
 database action:
 
-### The user model <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L6-L67"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The user model <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L6-L115"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/http/error.{type Error, InternalServerError, NotFound}
 import dream_errors
 import dream_postgres/error.{type PostgresError} as _
 import dream_postgres/pool.{type Connection}
-import gleam/dynamic/decode
+import gleam/dynamic/decode.{type Decoder, field, string, success}
 import gleam/list
-import gleam/option
-import gleam/result
-import gleam/time/timestamp
-import sql
+import gleam/option.{unwrap}
+import gleam/result.{map, map_error, replace}
+import gleam/time/timestamp.{system_time}
+import sql.{create_user, delete_user, find_users, get_user, set_user}
 import types/user.{type User, User}
 
 /// List all users
-pub fn list(db: Connection) -> Result(List(User), Error) {
-  sql.list_users(db)
-  |> result.map(list.map(_, row_to_user))
-  |> result.map_error(to_http_error)
+///
+/// ```gleam
+/// import models/user.{list}
+///
+/// pub fn load_example(database) {
+///   list(database)
+/// }
+/// ```
+pub fn list(database: Connection) -> Result(List(User), Error) {
+  find_users(database)
+  |> map(list.map(_, row_to_user))
+  |> map_error(error_to_http_error)
 }
 
 /// Get a single user by ID
-pub fn get(db: Connection, id: Int) -> Result(User, Error) {
-  sql.get_user(db, id)
-  |> result.map(row_to_user)
-  |> result.map_error(to_http_error)
+///
+/// ```gleam
+/// import models/user.{get}
+///
+/// pub fn load_example(database) {
+///   get(7, database)
+/// }
+/// ```
+pub fn get(id: Int, database: Connection) -> Result(User, Error) {
+  get_user(id, database)
+  |> map(row_to_user)
+  |> map_error(error_to_http_error)
 }
 
 /// Create a new user
+///
+/// ```gleam
+/// import models/user.{create}
+///
+/// pub fn preview(database) {
+///   create("Alex", "alex@example.org", database)
+/// }
+/// ```
 pub fn create(
-  db: Connection,
   name: String,
   email: String,
+  database: Connection,
 ) -> Result(User, Error) {
-  sql.create_user(db, name, email)
-  |> result.map(row_to_user)
-  |> result.map_error(to_http_error)
+  create_user(name, email, database)
+  |> map(row_to_user)
+  |> map_error(error_to_http_error)
 }
 
 /// Update a user
+///
+/// ```gleam
+/// import models/user.{update}
+///
+/// pub fn change_example(database) {
+///   update(7, "Alex", "alex@example.org", database)
+/// }
+/// ```
 pub fn update(
-  db: Connection,
   id: Int,
   name: String,
   email: String,
+  database: Connection,
 ) -> Result(User, Error) {
-  sql.update_user(db, name, email, id)
-  |> result.map(row_to_user)
-  |> result.map_error(to_http_error)
+  set_user(name, email, id, database)
+  |> map(row_to_user)
+  |> map_error(error_to_http_error)
 }
 
 /// Delete a user
-pub fn delete(db: Connection, id: Int) -> Result(Nil, Error) {
-  sql.delete_user(db, id)
-  |> result.replace(Nil)
-  |> result.map_error(to_http_error)
+///
+/// ```gleam
+/// import models/user.{delete}
+///
+/// pub fn change_example(database) {
+///   delete(7, database)
+/// }
+/// ```
+pub fn delete(id: Int, database: Connection) -> Result(Nil, Error) {
+  delete_user(id, database)
+  |> replace(Nil)
+  |> map_error(error_to_http_error)
 }
 
 /// Decoder for user create/update requests
-pub fn decoder() -> decode.Decoder(#(String, String)) {
-  use name <- decode.field("name", decode.string)
-  use email <- decode.field("email", decode.string)
-  decode.success(#(name, email))
+///
+/// ```gleam
+/// import models/user.{decoder}
+///
+/// pub fn preview() {
+///   decoder()
+/// }
+/// ```
+pub fn decoder() -> Decoder(#(String, String)) {
+  use name <- field("name", string)
+  use email <- field("email", string)
+  success(#(name, email))
 }
 ```
 
@@ -505,7 +578,7 @@ Each query that returns `User` gives the same row type, `sql.User`. So
 the model has one small function that converts the row to the domain
 `User`, and one that turns a database error into an HTTP error:
 
-### Converting rows to users <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L71-L86"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Converting rows to users <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L119-L134"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn row_to_user(row: sql.User) -> User {
@@ -513,12 +586,12 @@ fn row_to_user(row: sql.User) -> User {
     id: row.id,
     name: row.name,
     email: row.email,
-    created_at: option.unwrap(row.created_at, timestamp.system_time()),
+    created_at: unwrap(row.created_at, system_time()),
   )
 }
 
 /// A query that finds no row is a 404. Every other failure is a 500.
-fn to_http_error(error: dream_errors.Error(PostgresError)) -> Error {
+fn error_to_http_error(error: dream_errors.Error(PostgresError)) -> Error {
   case error {
     dream_errors.NotFound(..) -> NotFound("User not found")
     _ -> InternalServerError("Database error")
@@ -559,31 +632,55 @@ The controller in the next steps does not call the model directly. It
 calls `src/operations/user_operations.gleam`. In this app, each
 operation passes the call to the model:
 
-### User operations <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/operations/user_operations.gleam#L6-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### User operations <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/operations/user_operations.gleam#L6-L52"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/http/error.{type Error}
 import dream_postgres/pool.{type Connection}
-import models/user as user_model
+import models/user.{create, delete, get, list, update} as _
 import types/user.{type User}
 
 /// Get a user by ID
-pub fn get_user(db: Connection, id: Int) -> Result(User, Error) {
-  user_model.get(db, id)
+///
+/// ```gleam
+/// import operations/user_operations.{get_user}
+///
+/// pub fn load_example(database) {
+///   get_user(7, database)
+/// }
+/// ```
+pub fn get_user(id: Int, database: Connection) -> Result(User, Error) {
+  get(id, database)
 }
 
 /// List all users
-pub fn list_users(db: Connection) -> Result(List(User), Error) {
-  user_model.list(db)
+///
+/// ```gleam
+/// import operations/user_operations.{find_users}
+///
+/// pub fn load_example(database) {
+///   find_users(database)
+/// }
+/// ```
+pub fn find_users(database: Connection) -> Result(List(User), Error) {
+  list(database)
 }
 
 /// Create a new user
+///
+/// ```gleam
+/// import operations/user_operations.{create_user}
+///
+/// pub fn preview(database) {
+///   create_user("Alex", "alex@example.org", database)
+/// }
+/// ```
 pub fn create_user(
-  db: Connection,
   name: String,
   email: String,
+  database: Connection,
 ) -> Result(User, Error) {
-  user_model.create(db, name, email)
+  create(name, email, database)
 }
 ```
 
@@ -598,24 +695,26 @@ Create `src/views/user_view.gleam`:
 ### The user view <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/learn_building_api_user_view.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import gleam/json
+//// Lesson 2: the user view (src/views/user_view.gleam)
+
+import gleam/json.{type Json, array, int, object, string, to_string}
 import snippets/learn_building_api_user.{type User}
 
 pub fn to_json(user: User) -> String {
   user_to_json_object(user)
-  |> json.to_string()
+  |> to_string()
 }
 
 pub fn list_to_json(users: List(User)) -> String {
-  json.array(users, user_to_json_object)
-  |> json.to_string()
+  array(users, user_to_json_object)
+  |> to_string()
 }
 
-fn user_to_json_object(user: User) -> json.Json {
-  json.object([
-    #("id", json.int(user.id)),
-    #("name", json.string(user.name)),
-    #("email", json.string(user.email)),
+fn user_to_json_object(user: User) -> Json {
+  object([
+    #("id", int(user.id)),
+    #("name", string(user.name)),
+    #("email", string(user.email)),
   ])
 }
 ```
@@ -646,38 +745,56 @@ This separation means:
 Create `src/controllers/users_controller.gleam`. Here are its
 imports and the first three actions:
 
-### The users controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/controllers/users_controller.gleam#L6-L68"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The users controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/controllers/users_controller.gleam#L6-L94"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import context.{type DatabaseContext}
-import dream/http.{type Request, type Response, require_int, require_json}
-import dream/http/response.{json_response}
-import dream/http/status
+import dream/http/api.{type Request, type Response, require_int, require_json}
+import dream/http/response.{create_json_response}
+import dream/http/status.{created, ok}
 import gleam/result
-import models/user
-import operations/user_operations
+import models/user.{decoder}
+import operations/user_operations.{
+  create_user, delete_user, find_users, get_user, set_user,
+}
 import services.{type Services}
-import utilities/response_helpers
-import views/user_view
+import utilities/response_helpers.{handle_error}
+import views/user_view.{list_to_json, record_to_json}
 
 /// List all users
+///
+/// ```gleam
+/// import controllers/users_controller.{index}
+///
+/// pub fn handle_request(request, context, services) {
+///   index(request, context, services)
+/// }
+/// ```
 pub fn index(
   _request: Request,
   _context: DatabaseContext,
   services: Services,
 ) -> Response {
   let result = {
-    let db = services.database.connection
-    user_operations.list_users(db)
+    let database = services.database.connection
+    find_users(database)
   }
 
   case result {
-    Ok(users) -> json_response(status.ok, user_view.list_to_json(users))
-    Error(err) -> response_helpers.handle_error(err)
+    Ok(users) -> create_json_response(ok, list_to_json(users))
+    Error(failure) -> handle_error(failure)
   }
 }
 
 /// Get a single user by ID
+///
+/// ```gleam
+/// import controllers/users_controller.{show}
+///
+/// pub fn handle_request(request, context, services) {
+///   show(request, context, services)
+/// }
+/// ```
 pub fn show(
   request: Request,
   _context: DatabaseContext,
@@ -685,31 +802,39 @@ pub fn show(
 ) -> Response {
   let result = {
     use id <- result.try(require_int(request, "id"))
-    let db = services.database.connection
-    user_operations.get_user(db, id)
+    let database = services.database.connection
+    get_user(id, database)
   }
 
   case result {
-    Ok(user_data) -> json_response(status.ok, user_view.to_json(user_data))
-    Error(err) -> response_helpers.handle_error(err)
+    Ok(user_data) -> create_json_response(ok, record_to_json(user_data))
+    Error(failure) -> handle_error(failure)
   }
 }
 
 /// Create a new user
+///
+/// ```gleam
+/// import controllers/users_controller.{create}
+///
+/// pub fn handle_request(request, context, services) {
+///   create(request, context, services)
+/// }
+/// ```
 pub fn create(
   request: Request,
   _context: DatabaseContext,
   services: Services,
 ) -> Response {
   let result = {
-    use #(name, email) <- result.try(require_json(request, user.decoder()))
-    let db = services.database.connection
-    user_operations.create_user(db, name, email)
+    use #(name, email) <- result.try(require_json(request, decoder()))
+    let database = services.database.connection
+    create_user(name, email, database)
   }
 
   case result {
-    Ok(user_data) -> json_response(status.created, user_view.to_json(user_data))
-    Error(err) -> response_helpers.handle_error(err)
+    Ok(user_data) -> create_json_response(created, record_to_json(user_data))
+    Error(failure) -> handle_error(failure)
   }
 }
 ```
@@ -751,7 +876,7 @@ otherwise carry on”, without deeply nested `case` expressions.
 
 **The require_* pattern (recommended):**
 
-#### Reading a path parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/learn_building_api_show_user.gleam#L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Reading a path parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/learn_building_api_show_user.gleam#L16"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
     use id <- result.try(require_int(request, "id"))
@@ -772,17 +897,26 @@ This pattern:
 Create `src/router.gleam`. Here are the imports and the five users
 routes:
 
-### The users routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/router.gleam#L1-L46"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The users routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/router.gleam#L3-L52"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import context.{type DatabaseContext}
 import controllers/health_controller
 import controllers/posts_controller
-import controllers/users_controller
+import controllers/users_controller.{delete, update}
 import dream/http/request.{Delete, Get, Post, Put}
 import dream/router.{type Router, route, router}
 import services.{type Services}
 
+/// Register the database routes and their middleware in dispatch order.
+///
+/// ```gleam
+/// import router.{create_router}
+///
+/// pub fn application_routes() {
+///   create_router()
+/// }
+/// ```
 pub fn create_router() -> Router(DatabaseContext, Services) {
   router()
   |> route(
@@ -809,16 +943,11 @@ pub fn create_router() -> Router(DatabaseContext, Services) {
     controller: users_controller.create,
     middleware: [],
   )
-  |> route(
-    method: Put,
-    path: "/users/:id",
-    controller: users_controller.update,
-    middleware: [],
-  )
+  |> route(method: Put, path: "/users/:id", controller: update, middleware: [])
   |> route(
     method: Delete,
     path: "/users/:id",
-    controller: users_controller.delete,
+    controller: delete,
     middleware: [],
   )
 ```
@@ -841,20 +970,29 @@ Type safety across your entire app.
 
 Update `src/main.gleam`:
 
-### The main function <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/main.gleam#L10-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The main function <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/main.gleam#L10-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import context as db_context
+import context as database_context
 import dream/servers/mist/server.{
   bind, context, listen, router, server, services,
 }
 import router.{create_router}
 import services.{initialize_services}
 
+/// Start the database application and listen for incoming requests.
+///
+/// ```gleam
+/// import main.{main}
+///
+/// pub fn start_example() {
+///   main()
+/// }
+/// ```
 pub fn main() {
   let assert Ok(Nil) =
     server()
-    |> context(db_context.context)
+    |> context(database_context.context)
     |> services(initialize_services())
     |> router(create_router())
     |> bind("localhost")
@@ -1014,38 +1152,46 @@ The model turned "no row" into `NotFound("User not found")`, `require_int` turne
 
 Last, the health check, which runs `SELECT 1` on the pool:
 
-### The health check controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/controllers/health_controller.gleam#L6-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The health check controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/controllers/health_controller.gleam#L6-L42"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import context.{type DatabaseContext}
-import dream/http.{type Request, type Response}
-import dream/http/response.{json_response}
-import dream/http/status
+import dream/http/api.{type Request, type Response}
+import dream/http/response.{create_json_response}
+import dream/http/status.{ok, service_unavailable}
 import dream_postgres/pool.{type Connection}
 import dream_postgres/query.{affected, named, query}
-import gleam/result
+import gleam/result.{replace, replace_error}
 import services.{type Services}
 
 /// Report whether the app and its database are healthy
+///
+/// ```gleam
+/// import controllers/health_controller.{show}
+///
+/// pub fn handle_request(request, context, services) {
+///   show(request, context, services)
+/// }
+/// ```
 pub fn show(
   _request: Request,
   _context: DatabaseContext,
   services: Services,
 ) -> Response {
-  case check_database(services.database.connection) {
-    Ok(_) -> json_response(status.ok, "{\"status\": \"healthy\"}")
-    Error(_) ->
-      json_response(status.service_unavailable, "{\"status\": \"unhealthy\"}")
+  case validate_database(services.database.connection) {
+    Ok(_) -> create_json_response(ok, "{\"status\": \"healthy\"}")
+    Error(Nil) ->
+      create_json_response(service_unavailable, "{\"status\": \"unhealthy\"}")
   }
 }
 
-fn check_database(db: Connection) -> Result(Nil, Nil) {
+fn validate_database(database: Connection) -> Result(Nil, Nil) {
   "SELECT 1"
   |> query
   |> named("health.check")
-  |> affected(db)
-  |> result.replace(Nil)
-  |> result.replace_error(Nil)
+  |> affected(database)
+  |> replace(Nil)
+  |> replace_error(Nil)
 ```
 
 ### Ask for /health <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/test/integration/readme.sh#L60"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -1090,18 +1236,17 @@ The project list in
 [examples/tasks](https://github.com/TrustBound/dream/tree/3.0.0/examples/tasks/src)
 calls one model and formats the result. It needs no operation:
 
-#### One model, one action <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/controllers/projects_controller.gleam#L18-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### One model, one action <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/controllers/projects_controller.gleam#L29-L38"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn index(
-  _request: http.Request,
+  _request: Request,
   _context: TasksContext,
   services: Services,
-) -> http.Response {
-  case project_model.list(services.db) {
-    Ok(projects) ->
-      http.html_response(http.ok, project_view.list_page(projects))
-    Error(err) -> response_helpers.handle_error(err)
+) -> Response {
+  case list(services.database) {
+    Ok(projects) -> create_html_response(ok, find_page(projects))
+    Error(failure) -> handle_error(failure)
   }
 }
 ```
@@ -1110,23 +1255,31 @@ pub fn index(
 
 The task card shows a task and its tags. The data comes from two models. The controller does not call them one by one. It calls one operation:
 
-#### Two models, one operation <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/controllers/tasks_controller.gleam#L19-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Two models, one operation <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/controllers/tasks_controller.gleam#L28-L51"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Show single task
+///
+/// ```gleam
+/// import controllers/tasks_controller.{show}
+///
+/// pub fn handle_request(request, context, services) {
+///   show(request, context, services)
+/// }
+/// ```
 pub fn show(
-  request: http.Request,
+  request: Request,
   _context: TasksContext,
   services: Services,
-) -> http.Response {
+) -> Response {
   let result = {
-    use task_id <- result.try(http.require_int(request, "task_id"))
-    task_operations.get_task_with_tags(services.db, task_id)
+    use task_id <- result.try(require_int(request, "task_id"))
+    get_task_with_tags(task_id, services.database)
   }
 
   case result {
-    Ok(#(task, tags)) -> http.html_response(http.ok, task_view.card(task, tags))
-    Error(err) -> response_helpers.handle_error(err)
+    Ok(#(task, tags)) -> create_html_response(ok, card(task, tags))
+    Error(failure) -> handle_error(failure)
   }
 }
 ```
@@ -1139,21 +1292,29 @@ pub fn show(
 
 The tag workflow lives in `src/operations/tag_operations.gleam`:
 
-#### Create and attach a tag <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/operations/tag_operations.gleam#L15-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Create and attach a tag <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/operations/tag_operations.gleam#L15-L37"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Create a new tag and attach it to a task
 ///
 /// Returns the newly created tag or an error.
+///
+/// ```gleam
+/// import operations/tag_operations.{create_and_attach}
+///
+/// pub fn preview(database) {
+///   create_and_attach(7, "work", database)
+/// }
+/// ```
 pub fn create_and_attach(
-  db: Connection,
   task_id: Int,
   tag_name: String,
+  database: Connection,
 ) -> Result(Tag, Error) {
-  let data = TagData(name: tag_name, color: option.None)
+  let data = TagData(name: tag_name, color: None)
 
-  use tag <- result.try(tag_model.get_or_create(db, data))
-  use _ <- result.try(tag_model.add_to_task(db, task_id, tag.id))
+  use tag <- try(get_or_create(data, database))
+  use _ <- try(add_to_task(task_id, tag.id, database))
 
   Ok(tag)
 }
@@ -1171,37 +1332,38 @@ The operation knows nothing about HTTP. It takes a database connection and plain
 
 The controller in `src/controllers/tags_controller.gleam` calls the operation:
 
-#### The controller calls the operation <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/controllers/tags_controller.gleam#L60-L89"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The controller calls the operation <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/controllers/tags_controller.gleam#L87-L117"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Create tag and add to task (returns updated tag selector HTML)
+///
+/// ```gleam
+/// import controllers/tags_controller.{create_and_add_to_task}
+///
+/// pub fn handle_request(request, context, services) {
+///   create_and_add_to_task(request, context, services)
+/// }
+/// ```
 pub fn create_and_add_to_task(
-  request: http.Request,
+  request: Request,
   _context: TasksContext,
   services: Services,
-) -> http.Response {
+) -> Response {
   let result = {
-    use task_id <- result.try(http.require_int(request, "task_id"))
-    use form <- result.try(http.require_form(request))
-    use tag_name <- result.try(http.require_field(form, "tag_name"))
+    use task_id <- result.try(require_int(request, "task_id"))
+    use form <- result.try(require_form(request))
+    use tag_name <- result.try(require_field(form, "tag_name"))
 
-    use _ <- result.try(tag_operations.create_and_attach(
-      services.db,
-      task_id,
-      tag_name,
-    ))
+    use _ <- result.try(create_and_attach(task_id, tag_name, services.database))
 
-    use all_tags <- result.try(tag_operations.list_all(services.db))
+    use all_tags <- result.try(find_all(services.database))
     Ok(#(all_tags, task_id))
   }
 
   case result {
     Ok(#(all_tags, task_id)) ->
-      http.html_response(
-        http.ok,
-        tag_components.tag_selector_html(all_tags, task_id),
-      )
-    Error(err) -> response_helpers.handle_error(err)
+      create_html_response(ok, create_tag_selector_html(all_tags, task_id))
+    Error(failure) -> handle_error(failure)
   }
 }
 ```
@@ -1264,7 +1426,7 @@ An Operation is just a **function**. Typically it:
 
 This operation moves a task to a new position and shifts the other tasks. An unknown task gives `NotFound`, and a position outside the list gives `BadRequest`.
 
-#### The reorder_task operation <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/operations_guide_tasks.gleam#L23-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The reorder_task operation <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/operations_guide_tasks.gleam#L25-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn reorder_task(
@@ -1279,11 +1441,10 @@ pub fn reorder_task(
   // 4. Broadcast an event via WebSocket
   use task <- result.try(find_task(services.tasks, task_id))
   use Nil <- result.try(check_position(services.tasks, new_position))
-  let other_tasks =
-    list.filter(services.tasks, fn(other) { other.id != task_id })
+  let other_tasks = filter(services.tasks, fn(other) { other.id != task_id })
   // Shift the other tasks to make room
-  let #(before, after) = list.split(other_tasks, new_position - 1)
-  Ok(list.flatten([before, [task], after]))
+  let #(before, after) = split(other_tasks, new_position - 1)
+  Ok(flatten([before, [task], after]))
 }
 ```
 
@@ -1291,7 +1452,7 @@ pub fn reorder_task(
 
 The controller becomes a simple coordinator:
 
-#### The reorder controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/operations_guide_tasks.gleam#L42-L58"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The reorder controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/operations_guide_tasks.gleam#L43-L59"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn reorder(
@@ -1307,7 +1468,7 @@ pub fn reorder(
   }
 
   case result {
-    Ok(tasks) -> json_response(ok, task_ids_to_json(tasks))
+    Ok(tasks) -> create_json_response(ok, task_ids_to_json(tasks))
     Error(failure) -> respond_with_error(failure)
   }
 }
@@ -1321,7 +1482,7 @@ readable.
 All errors from the parameters and from the operation (which returns
 `Result(_, Error)`) flow into the final `case result`.
 `respond_with_error` turns each one into an HTTP response with
-`error.to_status_code` and `error.get_error_message`.
+`error.error_to_status_code` and `error.get_error_message`.
 
 The important shift is:
 
@@ -1342,13 +1503,13 @@ Operations are the perfect place to coordinate multiple services.
 
 ```gleam
 pub fn publish_post(services: Services, post_id: Int) -> Result(Post, Error) {
-  use post <- result.try(find_post(services.posts, post_id))
+  use post <- try(find_post(services.posts, post_id))
   let published_post = Post(..post, published: True)
 
   // Side effects coordinated here. A failure stops the chain and comes
   // back to the controller as an Error.
-  use Nil <- result.try(services.add_to_search_index(published_post))
-  use Nil <- result.try(services.notify_subscribers(published_post))
+  use Nil <- try(services.add_to_search_index(published_post))
+  use Nil <- try(services.notify_subscribers(published_post))
 
   Ok(published_post)
 }
@@ -1370,62 +1531,81 @@ Models handle data access. They are functions that:
 
 These examples come from the project model in the tasks example. Dream Model generates the `models/project/sql` module from the `.sql` files in `models/project/sql/`.
 
-#### Getting a Single Record <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/models/project/project_model.gleam#L14-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Getting a Single Record <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/models/project/project_model.gleam#L18-L33"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Get a single project by ID
-pub fn get(db: Connection, project_id: Int) -> Result(Project, Error) {
-  case sql.get_project(db, project_id) {
+///
+/// ```gleam
+/// import models/project/project_model.{get}
+///
+/// pub fn load_example(database) {
+///   get(3, database)
+/// }
+/// ```
+pub fn get(project_id: Int, database: Connection) -> Result(Project, Error) {
+  case get_project(project_id, database) {
     Ok(row) -> Ok(row_to_project(row))
     Error(dream_errors.NotFound(..)) -> Error(NotFound("Project not found"))
-    Error(_) -> Error(InternalServerError("Database error"))
+    Error(reason) -> Error(handle_database_error(reason))
   }
 }
 ```
 
 A `returns: one` query gives a `dream_errors.NotFound` error when there is no row. The model maps it to a 404 error.
 
-#### Listing Multiple Records <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/models/project/project_model.gleam#L23-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Listing Multiple Records <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/models/project/project_model.gleam#L35-L49"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// List all projects
-pub fn list(db: Connection) -> Result(List(Project), Error) {
-  case sql.list_projects(db) {
+///
+/// ```gleam
+/// import models/project/project_model.{list}
+///
+/// pub fn load_example(database) {
+///   list(database)
+/// }
+/// ```
+pub fn list(database: Connection) -> Result(List(Project), Error) {
+  case find_projects(database) {
     Ok(rows) -> Ok(list.map(rows, list_row_to_project))
-    Error(_) -> Error(InternalServerError("Database error"))
+    Error(reason) -> Error(handle_database_error(reason))
   }
 }
 ```
 
-#### Creating a Record <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/models/project/project_model.gleam#L31-L47"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Creating a Record <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/models/project/project_model.gleam#L51-L71"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Create a new project
-pub fn create(db: Connection, data: ProjectData) -> Result(Project, Error) {
-  let description = option.unwrap(data.description, "")
-  let color = option.unwrap(data.color, "")
+///
+/// ```gleam
+/// import models/project/project_model.{create}
+///
+/// pub fn preview(data, database) {
+///   create(data, database)
+/// }
+/// ```
+pub fn create(
+  data: ProjectData,
+  database: Connection,
+) -> Result(Project, Error) {
+  let description = unwrap(data.description, "")
+  let color = unwrap(data.color, "")
 
-  case
-    sql.create_project(
-      db,
-      data.name,
-      option.Some(description),
-      option.Some(color),
-    )
-  {
+  case create_project(data.name, Some(description), Some(color), database) {
     Ok(row) -> Ok(create_row_to_project(row))
-    Error(_) -> Error(InternalServerError("Database error"))
+    Error(reason) -> Error(handle_database_error(reason))
   }
 }
 ```
 
 The controller decodes the request body into a `ProjectData` record. The model gives defaults to the optional fields and runs the insert.
 
-#### Converting a Row <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/models/project/project_model.gleam#L57-L66"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Converting a Row <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/models/project/project_model.gleam#L90-L98"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-// Convert a row of the generated module to the domain type
-fn row_to_project(row: sql.GetProjectRow) -> Project {
+fn row_to_project(row: GetProjectRow) -> Project {
   Project(
     id: row.id,
     name: row.name,
@@ -1461,15 +1641,7 @@ import dream/http/error.{BadRequest, NotFound}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import snippets/operations_guide_tasks.{Services, Task}
-
-fn three_tasks() -> operations_guide_tasks.Services {
-  Services(tasks: [
-    Task(id: 1, title: "Write"),
-    Task(id: 2, title: "Test"),
-    Task(id: 3, title: "Ship"),
-  ])
-}
+import snippets/operations_guide_tasks.{Services, Task, reorder_task}
 
 pub fn tests() -> TestSuite {
   describe("reorder_task", [
@@ -1478,7 +1650,7 @@ pub fn tests() -> TestSuite {
       let services = three_tasks()
 
       // Act
-      let reordered = operations_guide_tasks.reorder_task(services, 3, 1)
+      let reordered = reorder_task(services, 3, 1)
 
       // Assert
       reordered
@@ -1497,7 +1669,7 @@ pub fn tests() -> TestSuite {
       let services = three_tasks()
 
       // Act
-      let reordered = operations_guide_tasks.reorder_task(services, 1, 3)
+      let reordered = reorder_task(services, 1, 3)
 
       // Assert
       reordered
@@ -1516,7 +1688,7 @@ pub fn tests() -> TestSuite {
       let services = three_tasks()
 
       // Act
-      let reordered = operations_guide_tasks.reorder_task(services, 9, 1)
+      let reordered = reorder_task(services, 9, 1)
 
       // Assert
       reordered
@@ -1529,7 +1701,7 @@ pub fn tests() -> TestSuite {
       let services = three_tasks()
 
       // Act
-      let reordered = operations_guide_tasks.reorder_task(services, 1, 4)
+      let reordered = reorder_task(services, 1, 4)
 
       // Assert
       reordered
@@ -1539,6 +1711,14 @@ pub fn tests() -> TestSuite {
       )
       |> or_fail_with("position 4 of 3 tasks should be refused")
     }),
+  ])
+}
+
+fn three_tasks() -> operations_guide_tasks.Services {
+  Services(tasks: [
+    Task(id: 1, title: "Write"),
+    Task(id: 2, title: "Test"),
+    Task(id: 3, title: "Ship"),
   ])
 }
 ```

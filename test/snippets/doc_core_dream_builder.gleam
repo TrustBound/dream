@@ -2,11 +2,11 @@
 //// most applications use instead.
 
 import dream/http/request.{Get}
-import dream/http/response.{text_response}
-import dream/http/status
+import dream/http/response.{create_text_response}
+import dream/http/status.{ok}
 import dream/router.{route}
 import dream/servers/mist/server.{
-  bind, context, max_body_size, router, server, services,
+  bind, context, router, server, services, set_max_body_size,
 }
 
 pub type MyContext {
@@ -15,10 +15,6 @@ pub type MyContext {
 
 pub type MyServices {
   MyServices
-}
-
-fn home(_request, _context, _services) {
-  text_response(status.ok, "Home")
 }
 
 pub fn my_router() {
@@ -31,6 +27,10 @@ pub fn create_server() {
   |> context(MyContext)
   |> services(MyServices)
   |> router(my_router())
-  |> max_body_size(10_000_000)
+  |> set_max_body_size(10_000_000)
   |> bind("0.0.0.0")
+}
+
+fn home(_request, _context, _services) {
+  create_text_response(ok, "Home")
 }

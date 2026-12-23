@@ -3,15 +3,15 @@
 //// The admin route lists both of its middleware: one finds the user, the
 //// other checks that the user is an admin.
 
-import dream/http.{
-  type Request, type Response, forbidden, ok, text_response, unauthorized,
+import dream/http/api.{
+  type Request, type Response, create_text_response, forbidden, ok, unauthorized,
 }
 import dream/http/header.{get_header}
 import dream/http/request.{Get}
 import dream/router.{type Router, route, router}
-import gleam/list
-import gleam/option.{type Option, Some}
-import gleam/result
+import gleam/list.{key_find}
+import gleam/option.{type Option, Some, to_result}
+import gleam/result.{try}
 
 pub type Role {
   Admin
@@ -38,7 +38,7 @@ pub fn require_user(
 ) -> Response {
   case find_user(request, services) {
     Ok(user) -> next(request, Context(..context, user: Some(user)), services)
-    Error(Nil) -> text_response(unauthorized, "Unauthorized")
+    Error(Nil) -> create_text_response(unauthorized, "Unauthorized")
   }
 }
 
@@ -50,15 +50,8 @@ pub fn require_admin(
 ) -> Response {
   case context.user {
     Some(User(role: Admin, ..)) -> next(request, context, services)
-    _ -> text_response(forbidden, "Forbidden")
+    _ -> create_text_response(forbidden, "Forbidden")
   }
-}
-
-fn find_user(request: Request, services: Services) -> Result(User, Nil) {
-  use token <- result.try(
-    get_header(request.headers, "Authorization") |> option.to_result(Nil),
-  )
-  list.key_find(services.users_by_token, token)
 }
 
 pub fn show_admin_page(
@@ -66,7 +59,7 @@ pub fn show_admin_page(
   _context: Context,
   _services: Services,
 ) -> Response {
-  text_response(ok, "Admin area")
+  create_text_response(ok, "Admin area")
 }
 
 pub fn create_router() -> Router(Context, Services) {
@@ -77,4 +70,11 @@ pub fn create_router() -> Router(Context, Services) {
     controller: show_admin_page,
     middleware: [require_user, require_admin],
   )
+}
+
+fn find_user(request: Request, services: Services) -> Result(User, Nil) {
+  use token <- try(
+    get_header(request.headers, "Authorization") |> to_result(Nil),
+  )
+  key_find(services.users_by_token, token)
 }

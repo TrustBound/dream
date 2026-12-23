@@ -5,15 +5,19 @@
 //// `:integration_bridge.request(...)`. The same scenarios then run over
 //// HTTP/1.1 and over HTTP/2, through Dream's own client.
 
-import dream_http_client/client.{Http1Only, Http2Only}
-import gleam/erlang/atom
+import dream_http_client/client.{
+  type ClientRequest, type HttpResponse, type Protocols, Http1Only, Http2Only,
+  ResponseError, add_header, auto_redirect, host, new, on_stream_chunk,
+  on_stream_end, on_stream_error, on_stream_start, start_stream,
+}
+import gleam/erlang/atom.{create}
 import gleam/erlang/process.{type Pid}
-import gleam/http
-import gleam/list
-import gleam/option.{None, Some}
-import gleam/result
-import gleam/string
-import gleam/uri
+import gleam/http.{type Scheme, Http, Https, parse_method}
+import gleam/list.{fold, map}
+import gleam/option.{type Option, None, Some, unwrap}
+import gleam/result.{replace, replace_error, try}
+import gleam/string.{inspect}
+import gleam/uri.{parse}
 
 /// Sends one request and waits for the whole response.
 ///
@@ -25,6 +29,21 @@ import gleam/uri
 ///   for the system certificate authorities
 ///
 /// Returns `Ok(#(status, headers, body))`, or `Error(reason)` as text.
+///
+/// ```gleam
+/// import integration_bridge.{request}
+///
+/// pub fn preview(headers) {
+///   request(
+///     "GET",
+///     "http://localhost:3000/health",
+///     headers,
+///     "Hello",
+///     "http1",
+///     "priv/test_ca.pem",
+///   )
+/// }
+/// ```
 pub fn request(
   method: String,
   url: String,
@@ -33,26 +52,26 @@ pub fn request(
   protocol: String,
   certificate_authority_file: String,
 ) -> Result(#(Int, List(#(String, String)), BitArray), String) {
-  use method <- result.try(
-    http.parse_method(method)
-    |> result.replace_error("Unknown HTTP method: " <> method),
+  use method <- try(
+    parse_method(method)
+    |> replace_error("Unknown HTTP method: " <> method),
   )
-  use parsed <- result.try(
-    uri.parse(url)
-    |> result.replace_error("Invalid URL: " <> url),
+  use parsed <- try(
+    parse(url)
+    |> replace_error("Invalid URL: " <> url),
   )
-  use scheme <- result.try(parse_scheme(parsed.scheme))
-  use protocols <- result.try(parse_protocol(protocol))
+  use scheme <- try(parse_scheme(parsed.scheme))
+  use protocols <- try(parse_protocol(protocol))
 
   let request =
-    client.new()
+    new()
     |> client.method(method)
     |> client.scheme(scheme)
-    |> client.host(option.unwrap(parsed.host, "localhost"))
+    |> host(unwrap(parsed.host, "localhost"))
     |> client.path(parsed.path)
     |> client.body(body)
     |> client.protocols(protocols)
-    |> client.auto_redirect(False)
+    |> auto_redirect(False)
     |> add_port(parsed.port)
     |> add_query(parsed.query)
     |> add_certificate_authority_file(certificate_authority_file)
@@ -61,11 +80,7 @@ pub fn request(
   // The client returns responses with a status of 400 or more as
   // `ResponseError`. The scenarios check those statuses, so they count as
   // answers here.
-  case client.send(request) {
-    Ok(response) -> Ok(to_tuple(response))
-    Error(client.ResponseError(response)) -> Ok(to_tuple(response))
-    Error(error) -> Error(string.inspect(error))
-  }
+  get_client_response(request)
 }
 
 /// Starts a streaming request and sends what arrives to `receiver` as
@@ -78,6 +93,22 @@ pub fn request(
 /// - `{dream_stream_error, Reference, Reason}` on failure
 ///
 /// The arguments are the same as for `request/6`, without a body.
+///
+/// ```gleam
+/// import integration_bridge.{stream}
+///
+/// pub fn preview(headers, receiver, reference) {
+///   stream(
+///     "GET",
+///     "http://localhost:3000/health",
+///     headers,
+///     "http1",
+///     "priv/test_ca.pem",
+///     receiver,
+///     reference,
+///   )
+/// }
+/// ```
 pub fn stream(
   method: String,
   url: String,
@@ -87,79 +118,75 @@ pub fn stream(
   receiver: Pid,
   reference: reference,
 ) -> Result(Nil, String) {
-  use method <- result.try(
-    http.parse_method(method)
-    |> result.replace_error("Unknown HTTP method: " <> method),
+  use method <- try(
+    parse_method(method)
+    |> replace_error("Unknown HTTP method: " <> method),
   )
-  use parsed <- result.try(
-    uri.parse(url)
-    |> result.replace_error("Invalid URL: " <> url),
+  use parsed <- try(
+    parse(url)
+    |> replace_error("Invalid URL: " <> url),
   )
-  use scheme <- result.try(parse_scheme(parsed.scheme))
-  use protocols <- result.try(parse_protocol(protocol))
+  use scheme <- try(parse_scheme(parsed.scheme))
+  use protocols <- try(parse_protocol(protocol))
 
-  client.new()
+  new()
   |> client.method(method)
   |> client.scheme(scheme)
-  |> client.host(option.unwrap(parsed.host, "localhost"))
+  |> host(unwrap(parsed.host, "localhost"))
   |> client.path(parsed.path)
   |> client.protocols(protocols)
   |> add_port(parsed.port)
   |> add_query(parsed.query)
   |> add_certificate_authority_file(certificate_authority_file)
   |> add_headers(headers)
-  |> client.on_stream_start(fn(response_headers) {
-    send(receiver, #(atom.create("dream_stream_status"), reference, 200))
+  |> on_stream_start(fn(response_headers) {
+    send(receiver, #(create("dream_stream_status"), reference, 200))
     send(receiver, #(
-      atom.create("dream_stream_headers"),
+      create("dream_stream_headers"),
       reference,
-      list.map(response_headers, fn(header) { #(header.name, header.value) }),
+      map(response_headers, fn(header) { #(header.name, header.value) }),
     ))
     Nil
   })
-  |> client.on_stream_chunk(fn(data) {
-    send(receiver, #(atom.create("dream_stream_chunk"), reference, data))
+  |> on_stream_chunk(fn(data) {
+    send(receiver, #(create("dream_stream_chunk"), reference, data))
     Nil
   })
-  |> client.on_stream_end(fn(_trailers) {
-    send(receiver, #(atom.create("dream_stream_end"), reference))
+  |> on_stream_end(fn(_trailers) {
+    send(receiver, #(create("dream_stream_end"), reference))
     Nil
   })
-  |> client.on_stream_error(fn(failure) {
-    send(receiver, #(
-      atom.create("dream_stream_error"),
-      reference,
-      string.inspect(failure),
-    ))
+  |> on_stream_error(fn(failure) {
+    send(receiver, #(create("dream_stream_error"), reference, inspect(failure)))
     Nil
   })
-  |> client.start_stream()
-  |> result.replace(Nil)
+  |> start_stream()
+  |> replace(Nil)
 }
 
 @external(erlang, "erlang", "send")
 fn send(receiver: Pid, message: message) -> message
 
-fn to_tuple(
-  response: client.HttpResponse,
+fn response_to_tuple(
+  response: HttpResponse,
 ) -> #(Int, List(#(String, String)), BitArray) {
   #(
     response.status,
-    list.map(response.headers, fn(header) { #(header.name, header.value) }),
+    map(response.headers, fn(header) { #(header.name, header.value) }),
     response.body,
   )
 }
 
-fn parse_scheme(scheme: option.Option(String)) -> Result(http.Scheme, String) {
+fn parse_scheme(scheme: Option(String)) -> Result(Scheme, String) {
   case scheme {
-    Some("https") -> Ok(http.Https)
-    Some("http") -> Ok(http.Http)
+    Some("https") -> Ok(Https)
+    Some("http") -> Ok(Http)
     Some(other) -> Error("Unsupported scheme: " <> other)
     None -> Error("The URL has no scheme")
   }
 }
 
-fn parse_protocol(protocol: String) -> Result(client.Protocols, String) {
+fn parse_protocol(protocol: String) -> Result(Protocols, String) {
   case protocol {
     "http1" -> Ok(Http1Only)
     "http2" -> Ok(Http2Only)
@@ -167,20 +194,14 @@ fn parse_protocol(protocol: String) -> Result(client.Protocols, String) {
   }
 }
 
-fn add_port(
-  request: client.ClientRequest,
-  port: option.Option(Int),
-) -> client.ClientRequest {
+fn add_port(request: ClientRequest, port: Option(Int)) -> ClientRequest {
   case port {
     Some(port) -> client.port(request, port)
     None -> request
   }
 }
 
-fn add_query(
-  request: client.ClientRequest,
-  query: option.Option(String),
-) -> client.ClientRequest {
+fn add_query(request: ClientRequest, query: Option(String)) -> ClientRequest {
   case query {
     Some(query) -> client.query(request, query)
     None -> request
@@ -188,9 +209,9 @@ fn add_query(
 }
 
 fn add_certificate_authority_file(
-  request: client.ClientRequest,
+  request: ClientRequest,
   path: String,
-) -> client.ClientRequest {
+) -> ClientRequest {
   case path {
     "" -> request
     path -> client.certificate_authority_file(request, path)
@@ -198,10 +219,18 @@ fn add_certificate_authority_file(
 }
 
 fn add_headers(
-  request: client.ClientRequest,
+  request: ClientRequest,
   headers: List(#(String, String)),
-) -> client.ClientRequest {
-  list.fold(headers, request, fn(request, header) {
-    client.add_header(request, header.0, header.1)
+) -> ClientRequest {
+  fold(headers, request, fn(request, header) {
+    add_header(request, header.0, header.1)
   })
+}
+
+fn get_client_response(request) {
+  case client.send(request) {
+    Ok(response) -> Ok(response_to_tuple(response))
+    Error(ResponseError(response)) -> Ok(response_to_tuple(response))
+    Error(error) -> Error(inspect(error))
+  }
 }

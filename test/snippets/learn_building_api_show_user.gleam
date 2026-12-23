@@ -1,8 +1,10 @@
 //// Lesson 2: reading a path parameter with require_int
 
-import dream/http.{type Request, type Response, ok, require_int, text_response}
-import dream/http/error
-import gleam/int
+import dream/http/api.{
+  type Request, type Response, create_text_response, ok, require_int,
+}
+import dream/http/error.{error_to_status_code, get_error_message}
+import gleam/int.{to_string}
 import gleam/result
 
 pub fn show(
@@ -12,12 +14,15 @@ pub fn show(
 ) -> Response {
   let result = {
     use id <- result.try(require_int(request, "id"))
-    Ok("User " <> int.to_string(id))
+    Ok("User " <> to_string(id))
   }
 
   case result {
-    Ok(body) -> text_response(ok, body)
-    Error(err) ->
-      text_response(error.to_status_code(err), error.get_error_message(err))
+    Ok(body) -> create_text_response(ok, body)
+    Error(failure) ->
+      create_text_response(
+        error_to_status_code(failure),
+        get_error_message(failure),
+      )
   }
 }

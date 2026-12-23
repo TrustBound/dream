@@ -56,20 +56,26 @@ gleam_crypto = ">= 1.5.0 and < 2.0.0"
 
 Before we read anything, we write down what the app needs. One record holds every setting, with the type that the app uses, not the text that the environment holds:
 
-### The configuration and its errors <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/configuration.gleam#L11-L23"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The configuration and its errors <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/configuration.gleam#L15-L33"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Configuration {
+  /// Build a configuration after validating each setting.
   Configuration(port: Int, site_url: Uri, signing_key: SigningKey)
 }
 
 /// Why the app cannot start. No variant holds the value of a setting, so
 /// an error message cannot leak a secret.
 pub type ConfigurationError {
+  /// The settings file could not be read as a valid environment.
   EnvFileInvalid(error: LoadError)
+  /// A setting could not be parsed as its declared type.
   SettingInvalid(error: ConfigError)
+  /// The port is outside the range of usable TCP ports.
   PortOutOfRange(port: Int)
+  /// The site URL cannot serve as the base of a public link.
   SiteUrlInvalid
+  /// The configured secret cannot be used to sign links.
   SigningKeyTooShort(length: Int)
 }
 ```
@@ -82,15 +88,23 @@ The error type has one variant for each way that a setting can be wrong. No vari
 
 `load` reads the settings in order, and stops at the first one that is wrong. Each step is a `use` with `result.try`, so the chain stays flat:
 
-### Load every setting <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/configuration.gleam#L28-L35"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Load every setting <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/configuration.gleam#L38-L53"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Loads `.env` (when the file exists), then reads every setting.
+///
+/// ```gleam
+/// import links/configuration.{load}
+///
+/// pub fn preview() {
+///   load()
+/// }
+/// ```
 pub fn load() -> Result(Configuration, ConfigurationError) {
-  use _ <- result.try(loader.load_dotenv() |> result.map_error(EnvFileInvalid))
-  use port <- result.try(read_port())
-  use site_url <- result.try(read_site_url())
-  use signing_key <- result.try(read_signing_key())
+  use _ <- try(load_dotenv() |> map_error(EnvFileInvalid))
+  use port <- try(read_port())
+  use site_url <- try(read_site_url())
+  use signing_key <- try(read_signing_key())
   Ok(Configuration(port:, site_url:, signing_key:))
 }
 ```
@@ -99,20 +113,20 @@ pub fn load() -> Result(Configuration, ConfigurationError) {
 
 `PORT` is optional, so a missing value is not an error. But a value that is there and wrong is an error. We match the two cases apart:
 
-### Read an optional port <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/configuration.gleam#L37-L51"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Read an optional port <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/configuration.gleam#L97-L111"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// `PORT` is optional. When it is set, it must be a port number.
 fn read_port() -> Result(Int, ConfigurationError) {
-  case loader.get_int("PORT") {
-    Ok(port) -> check_port(port)
-    Error(loader.NotSet(_)) -> Ok(default_port)
+  case get_int("PORT") {
+    Ok(port) -> validate_port(port)
+    Error(NotSet(_)) -> Ok(default_port)
     Error(error) -> Error(SettingInvalid(error))
   }
 }
 
-fn check_port(port: Int) -> Result(Int, ConfigurationError) {
-  case port >= 1 && port <= 65_535 {
+fn validate_port(port: Int) -> Result(Int, ConfigurationError) {
+  case is_valid_port(port) {
     True -> Ok(port)
     False -> Error(PortOutOfRange(port:))
   }
@@ -123,21 +137,19 @@ This is the important detail of an optional setting. `get_int("PORT") |> result.
 
 `SITE_URL` is required, and its text must also be a URL that we can use. `gleam/uri` parses it, and a second check makes sure that it has a scheme and a host:
 
-### Read a required URL <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/configuration.gleam#L53-L70"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Read a required URL <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/configuration.gleam#L113-L128"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// `SITE_URL` is required: the address that starts each share link.
 fn read_site_url() -> Result(Uri, ConfigurationError) {
-  use text <- result.try(
-    loader.get_required("SITE_URL") |> result.map_error(SettingInvalid),
-  )
-  uri.parse(text)
-  |> result.replace_error(SiteUrlInvalid)
-  |> result.try(check_site_url)
+  use text <- try(get_required("SITE_URL") |> map_error(SettingInvalid))
+  parse(text)
+  |> replace_error(SiteUrlInvalid)
+  |> try(validate_site_url)
 }
 
 /// The URL must have an http or https scheme, a host, and no path.
-fn check_site_url(site_url: Uri) -> Result(Uri, ConfigurationError) {
+fn validate_site_url(site_url: Uri) -> Result(Uri, ConfigurationError) {
   case site_url.scheme, site_url.host, site_url.path {
     Some("https"), Some(_), "" | Some("https"), Some(_), "/" -> Ok(site_url)
     Some("http"), Some(_), "" | Some("http"), Some(_), "/" -> Ok(site_url)
@@ -152,7 +164,7 @@ fn check_site_url(site_url: Uri) -> Result(Uri, ConfigurationError) {
 
 The signing key is a secret. A secret must never go to a log, an error message or a response. A type helps. `SigningKey` is opaque, so code outside its module can sign with the key, but it cannot read the key:
 
-### The signing key <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/signing_key.gleam#L8-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The signing key <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/signing_key.gleam#L9-L54"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub opaque type SigningKey {
@@ -165,39 +177,54 @@ pub const minimum_length = 32
 /// Why a text cannot be a signing key. The error holds the length of the
 /// text, never the text.
 pub type SigningKeyError {
+  /// The supplied key contains too few bytes.
   TooShort(length: Int)
 }
 
 /// The signing key from `text`, when it has `minimum_length` characters or
 /// more.
+///
+/// ```gleam
+/// import links/signing_key.{new}
+///
+/// pub fn preview() {
+///   new("Hello")
+/// }
+/// ```
 pub fn new(text: String) -> Result(SigningKey, SigningKeyError) {
   let length = string.length(text)
   case length >= minimum_length {
-    True -> Ok(SigningKey(bytes: bit_array.from_string(text)))
+    True -> Ok(SigningKey(bytes: from_string(text)))
     False -> Error(TooShort(length:))
   }
 }
 
 /// The HMAC-SHA256 signature of `message`, as lowercase hex.
+///
+/// ```gleam
+/// import links/signing_key.{sign}
+///
+/// pub fn preview(key) {
+///   sign(key, "Item not found")
+/// }
+/// ```
 pub fn sign(key: SigningKey, message: String) -> String {
-  crypto.hmac(bit_array.from_string(message), crypto.Sha256, key.bytes)
-  |> bit_array.base16_encode
-  |> string.lowercase
+  hmac(from_string(message), Sha256, key.bytes)
+  |> base16_encode
+  |> lowercase
 }
 ```
 
 The error `TooShort` holds the length of the text, not the text. `load` reads the key, and turns that error into a `ConfigurationError`:
 
-### Read the secret <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/configuration.gleam#L72-L82"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Read the secret <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/configuration.gleam#L130-L138"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// `SIGNING_KEY` is required, and it is a secret.
 fn read_signing_key() -> Result(SigningKey, ConfigurationError) {
-  use text <- result.try(
-    loader.get_required("SIGNING_KEY") |> result.map_error(SettingInvalid),
-  )
+  use text <- try(get_required("SIGNING_KEY") |> map_error(SettingInvalid))
   signing_key.new(text)
-  |> result.map_error(fn(error) {
+  |> map_error(fn(error) {
     let TooShort(length:) = error
     SigningKeyTooShort(length:)
   })
@@ -206,13 +233,21 @@ fn read_signing_key() -> Result(SigningKey, ConfigurationError) {
 
 Then we write the two texts that go to the log. `describe_error` names the setting and what is wrong with it. `describe` shows the settings at startup, with `[hidden]` in place of the key:
 
-### The texts for the log <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/configuration.gleam#L84-L108"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The texts for the log <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/configuration.gleam#L55-L95"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The message for an error. It names the setting, never its value.
-pub fn describe_error(error: ConfigurationError) -> String {
+///
+/// ```gleam
+/// import links/configuration.{format_error}
+///
+/// pub fn preview(error) {
+///   format_error(error)
+/// }
+/// ```
+pub fn format_error(error: ConfigurationError) -> String {
   case error {
-    EnvFileInvalid(error:) -> loader.describe_load_error(error)
+    EnvFileInvalid(error:) -> describe_load_error(error)
     SettingInvalid(error:) -> loader.describe(error)
     PortOutOfRange(port:) ->
       "PORT must be from 1 to 65535, not " <> int.to_string(port)
@@ -227,6 +262,14 @@ pub fn describe_error(error: ConfigurationError) -> String {
 }
 
 /// The settings for the startup log. The signing key shows as `[hidden]`.
+///
+/// ```gleam
+/// import links/configuration.{describe}
+///
+/// pub fn preview(configuration) {
+///   describe(configuration)
+/// }
+/// ```
 pub fn describe(configuration: Configuration) -> String {
   "port: "
   <> int.to_string(configuration.port)
@@ -242,23 +285,23 @@ pub fn describe(configuration: Configuration) -> String {
 
 `main` loads the configuration before it does anything else. With a configuration, it starts the server. With an error, it prints the message on standard error and stops the VM with exit status 1:
 
-### Start or stop <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/main.gleam#L14-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start or stop <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/main.gleam#L23-L49"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn main() {
-  case configuration.load() {
+  case load() {
     Ok(settings) -> start(settings)
-    Error(error) -> stop(configuration.describe_error(error))
+    Error(error) -> stop(format_error(error))
   }
 }
 
 fn start(settings: Configuration) {
-  io.println("Starting with " <> configuration.describe(settings))
+  println("Starting with " <> describe(settings))
   let assert Ok(Nil) =
     server()
     |> context(EmptyContext)
-    |> services(links_services.from_configuration(settings))
-    |> router(links_router.create_router())
+    |> services(build_from_configuration(settings))
+    |> router(create_router())
     |> bind("localhost")
     |> listen(settings.port)
 }
@@ -266,7 +309,7 @@ fn start(settings: Configuration) {
 /// Prints the reason on standard error, and stops the program with exit
 /// status 1, so that the deployment sees the failure.
 fn stop(reason: String) -> a {
-  io.println_error("The links app cannot start: " <> reason)
+  println_error("The links app cannot start: " <> reason)
   halt(1)
 }
 
@@ -342,16 +385,25 @@ To let the file win over the environment, `dream_config` has `load_dotenv_overri
 
 A controller never reads the environment. If it did, a missing variable would fail one request at a time again, and a test would have to change the environment of the whole VM to change it. Instead, `main` makes the services one time from the configuration:
 
-### The services <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/services.gleam#L8-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The services <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/services.gleam#L9-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Services {
+  /// Provide the public site URL and its signing key to the controllers.
   Services(site_url: Uri, signing_key: SigningKey)
 }
 
 /// The services of the app. The port is for the server, not for a
 /// controller, so the services do not hold it.
-pub fn from_configuration(configuration: Configuration) -> Services {
+///
+/// ```gleam
+/// import links/services.{build_from_configuration}
+///
+/// pub fn configure_application(configuration) {
+///   build_from_configuration(configuration)
+/// }
+/// ```
+pub fn build_from_configuration(configuration: Configuration) -> Services {
   Services(
     site_url: configuration.site_url,
     signing_key: configuration.signing_key,
@@ -361,28 +413,36 @@ pub fn from_configuration(configuration: Configuration) -> Services {
 
 The services hold what the controllers need, and nothing more. The port is for the server, so it stays in `Configuration`. The controller gets the site URL and the key from its `services` parameter:
 
-### The share controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/share_controller.gleam#L13-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The share controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/src/links/share_controller.gleam#L13-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Answers with a signed link to the item. The site URL and the key come
 /// from the services, not from the environment.
+///
+/// ```gleam
+/// import links/share_controller.{share}
+///
+/// pub fn handle_request(request, context, services) {
+///   share(request, context, services)
+/// }
+/// ```
 pub fn share(
   request: Request,
   _context: EmptyContext,
   services: Services,
 ) -> Response {
   case require_string(request, "id") {
-    Ok(id) -> text_response(status.ok, share_link(services, id))
+    Ok(id) -> create_text_response(ok, create_share_link(services, id))
     Error(param_error) ->
-      text_response(status.bad_request, error.get_error_message(param_error))
+      create_text_response(bad_request, get_error_message(param_error))
   }
 }
 
-fn share_link(services: Services, id: String) -> String {
+fn create_share_link(services: Services, id: String) -> String {
   let path = "/items/" <> id
-  let signature = signing_key.sign(services.signing_key, path)
+  let signature = sign(services.signing_key, path)
   Uri(..services.site_url, path:, query: Some("signature=" <> signature))
-  |> uri.to_string
+  |> to_string
 }
 ```
 
@@ -392,51 +452,52 @@ The controller cannot get a wrong URL or a short key, because `Services` holds o
 
 The environment belongs to the whole VM, and the tests of `dream_test` run in parallel. A test that sets `SITE_URL` changes it for every other test that runs at the same time. Then the tests fail at random, and they can leak a setting into your shell's next run. The design of Step 6 removes the need. A test makes a `Configuration` value itself, and gives the app the services that `main` makes from it:
 
-### Services from a configuration value <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/test/share_tests.gleam#L68-L82"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Services from a configuration value <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/test/share_tests.gleam#L74-L88"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The services of a test, made from a `Configuration` value, as `main`
 /// makes them. No test reads the environment.
 fn services_for(site_url: String) -> Result(Services, String) {
-  use site_url <- result.try(
-    uri.parse(site_url)
-    |> result.replace_error("the site URL of the test is not valid"),
+  use site_url <- try(
+    parse(site_url)
+    |> replace_error("the site URL of the test is not valid"),
   )
-  use key <- result.try(
-    signing_key.new("test-signing-key-0123456789abcdef")
-    |> result.replace_error("the signing key of the test is too short"),
+  use key <- try(
+    new("test-signing-key-0123456789abcdef")
+    |> replace_error("the signing key of the test is too short"),
   )
   Configuration(port: 3000, site_url:, signing_key: key)
-  |> services.from_configuration
+  |> services.build_from_configuration
   |> Ok
 }
 ```
 
 Then the test sends a request through the routes, with a site URL that is in the test and nowhere else:
 
-### Test the share link <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/test/share_tests.gleam#L16-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Test the share link <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/test/share_tests.gleam#L16-L37"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn tests() -> TestSuite {
-  describe(
-    "Share links",
-    context.setup(production_site, teardown: no_teardown),
-    [
-      it("answers a link that starts with the site URL", fn(services) {
-        let path = "/items/42/share"
+  describe("Share links", setup(production_site, teardown: no_teardown), [
+    it("answers a link that starts with the site URL", fn(services) {
+      // Arrange
+      let path = "/items/42/share"
 
-        let response = get(services, path)
+      let response = get(services, path)
 
-        answer(response)
-        |> should
-        |> be_equal(#(
-          200,
-          "https://links.example.com/items/42?signature=60dd4d8b4377f41bd80b83661e5778e6515462e9e0229857228c32fcba9f731d",
-        ))
-        |> or_fail_with("GET " <> path <> " should answer the signed link")
-      }),
-    ],
-  )
+      // Act
+      let actual_value = answer(response)
+
+      // Assert
+      actual_value
+      |> should
+      |> be_equal(#(
+        200,
+        "https://links.example.com/items/42?signature=60dd4d8b4377f41bd80b83661e5778e6515462e9e0229857228c32fcba9f731d",
+      ))
+      |> or_fail_with("GET " <> path <> " should answer the signed link")
+    }),
+  ])
 }
 ```
 
@@ -444,7 +505,7 @@ A second suite builds services with `http://localhost:4000`, and gets a link to 
 
 `main` and `load` still read the real environment, and their tests must prove the messages of Step 4. These tests run the app in a new Erlang VM, with an environment that the test gives. The test VM keeps its own environment. The helper removes each setting that a test does not give, so a `SIGNING_KEY` in your shell cannot leak into a test:
 
-### The environment of the new VM <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/test/startup_ffi.erl#L42-L45"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The environment of the new VM <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/test/startup_ffi.erl#L63-L66"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```erlang
 environment(Variables) ->
@@ -455,16 +516,19 @@ environment(Variables) ->
 
 Each startup test gives the variables, runs the app, and compares the exit status and the output with a file under `test/outputs`. These are the files that this guide shows:
 
-### A startup test <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/test/startup_tests.gleam#L18-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A startup test <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/configuration/test/startup_tests.gleam#L18-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn tests() -> TestSuite {
-  describe("Startup", context.value(valid_settings()), [
+  describe("Startup", value(valid_settings()), [
     it("stops when SIGNING_KEY is not set", fn(settings) {
+      // Arrange
       let variables = remove_setting(settings, "SIGNING_KEY")
 
+      // Act
       let result = run_app(no_env_file, variables)
 
+      // Assert
       result |> stop_with("missing_signing_key")
     }),
 ```

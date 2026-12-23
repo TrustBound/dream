@@ -44,8 +44,8 @@ The app needs `dream_opensearch`, and `dream_http_client` for the base request o
 ### The dependencies <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/gleam.toml#L8-L9"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_opensearch = { git = "https://github.com/TrustBound/dream_opensearch.git", ref = "0ebea299a14c05cdcbdd1b6185d8edc18cc50c87" }
-dream_http_client = { git = "https://github.com/TrustBound/dream_http_client.git", ref = "670b51b63a9e98e56cc52893321c10f5f13b2488" }
+dream_opensearch = ">= 4.0.0 and < 5.0.0"
+dream_http_client = ">= 6.0.1 and < 7.0.0"
 ```
 
 ## Step 1: Keep the client in services
@@ -57,23 +57,32 @@ dream_http_client = { git = "https://github.com/TrustBound/dream_http_client.git
 
 The client goes in the services, next to the store and the name of the index:
 
-### The services of the notes app <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/src/notes/services.gleam#L11-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The services of the notes app <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/src/notes/services.gleam#L12-L35"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Services {
+  /// Provide the notes store and its OpenSearch index to the controllers.
   Services(notes: Store, opensearch: Client, index: String)
 }
 
 /// The OpenSearch client of the running app. A search waits 2 seconds at
 /// most: after that, the app answers 503 and does not keep the client
 /// waiting for the 30 seconds of the default timeout.
+///
+/// ```gleam
+/// import notes/services.{opensearch_client}
+///
+/// pub fn configure_application() {
+///   opensearch_client()
+/// }
+/// ```
 pub fn opensearch_client() -> Client {
-  http_client.new()
-  |> http_client.scheme(http.Http)
-  |> http_client.host("localhost")
-  |> http_client.port(9200)
-  |> http_client.timeout(2000)
-  |> client.from_request
+  new()
+  |> scheme(Http)
+  |> host("localhost")
+  |> port(9200)
+  |> timeout(2000)
+  |> from_request
 }
 ```
 
@@ -85,45 +94,122 @@ OpenSearch can create an index by itself when the first document arrives. Do not
 
 `ensure_index` asks for the index with `HEAD /<index>`. The answer is the typed error `Rejected(status: 404, ..)` when the index does not exist. Then the function creates it. Each other error goes back to the caller:
 
-### Create the index when it does not exist <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/src/notes/search_index.gleam#L32-L74"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Create the index when it does not exist <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/src/notes/search_index.gleam#L37-L156"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Creates the index with its mapping when it does not exist. The app
 /// calls it one time, at start.
-pub fn ensure_index(
-  opensearch: Client,
+///
+/// ```gleam
+/// import notes/search_index.{require_index}
+///
+/// pub fn preview(opensearch) {
+///   require_index("notes", opensearch)
+/// }
+/// ```
+pub fn require_index(
   index: String,
+  opensearch: Client,
 ) -> Result(Nil, OpenSearchError) {
-  case client.send_request(opensearch, http.Head, "/" <> index, "") {
+  case send_request(opensearch, Head, "/" <> index, "") {
     Ok(_body) -> Ok(Nil)
     Error(Rejected(status: 404, ..)) ->
-      document.create_index(opensearch, index, mapping())
-      |> result.replace(Nil)
+      create_index(opensearch, index, mapping())
+      |> replace(Nil)
     Error(error) -> Error(error)
   }
+}
+
+/// Puts `note` in the index, or replaces the copy that is there
+///
+/// ```gleam
+/// import notes/search_index.{store_note}
+///
+/// pub fn preview(note, opensearch) {
+///   store_note("notes", note, opensearch)
+/// }
+/// ```
+pub fn store_note(
+  index: String,
+  note: Note,
+  opensearch: Client,
+) -> Result(Nil, OpenSearchError) {
+  document.index(
+    opensearch,
+    index,
+    int.to_string(note.id),
+    format_note_json(note),
+  )
+  |> replace(Nil)
+}
+
+/// Removes the note with `id` from the index. A note that is not in the
+/// index is not an error: it was written while search was down.
+///
+/// ```gleam
+/// import notes/search_index.{remove_note}
+///
+/// pub fn change_example(opensearch) {
+///   remove_note("notes", 7, opensearch)
+/// }
+/// ```
+pub fn remove_note(
+  index: String,
+  id: Int,
+  opensearch: Client,
+) -> Result(Nil, OpenSearchError) {
+  case delete(opensearch, index, int.to_string(id)) {
+    Ok(_body) -> Ok(Nil)
+    Error(Rejected(status: 404, ..)) -> Ok(Nil)
+    Error(error) -> Error(error)
+  }
+}
+
+/// The notes whose title or body match `text`, best match first
+///
+/// ```gleam
+/// import notes/search_index.{find_notes}
+///
+/// pub fn load_example(paging, opensearch) {
+///   find_notes("notes", "Hello", paging, opensearch)
+/// }
+/// ```
+pub fn find_notes(
+  index: String,
+  text: String,
+  paging: Paging,
+  opensearch: Client,
+) -> Result(SearchPage, SearchError) {
+  use answer <- try(
+    search(opensearch, index, build_search_query(text, paging))
+    |> map_error(SearchFailed),
+  )
+  parse(answer, hits_decoder())
+  |> map(fn(hits) { SearchPage(total: hits.0, paging:, notes: hits.1) })
+  |> map_error(fn(error) { UnexpectedAnswer(inspect(error)) })
 }
 
 /// One shard keeps the scores the same from run to run in a small index.
 /// No replicas, because the development cluster has one node: a cluster
 /// with more nodes sets replicas.
 fn mapping() -> String {
-  json.object([
+  object([
     #(
       "settings",
-      json.object([
+      object([
         #("number_of_shards", json.int(1)),
         #("number_of_replicas", json.int(0)),
       ]),
     ),
     #(
       "mappings",
-      json.object([
+      object([
         #(
           "properties",
-          json.object([
-            #("id", json.object([#("type", json.string("integer"))])),
-            #("title", json.object([#("type", json.string("text"))])),
-            #("body", json.object([#("type", json.string("text"))])),
+          object([
+            #("id", object([#("type", json.string("integer"))])),
+            #("title", object([#("type", json.string("text"))])),
+            #("body", object([#("type", json.string("text"))])),
           ]),
         ),
       ]),
@@ -137,17 +223,17 @@ A match on the status in `Rejected` is all we need here. We do not read the text
 
 `main` starts the store, makes sure that the index exists, and only then starts the server. `client.describe_error` turns the error into one line for the log:
 
-### Start the services and the index <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/src/main.gleam#L25-L33"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start the services and the index <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/src/main.gleam#L33-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Starts the store, and creates the index when it does not exist. The app
 /// does not start without its index.
 fn start_services() -> Result(Services, String) {
   let opensearch = services.opensearch_client()
-  use started <- result.try(services.start_services(opensearch, "notes"))
-  search_index.ensure_index(started.opensearch, started.index)
-  |> result.replace(started)
-  |> result.map_error(client.describe_error)
+  use started <- try(services.start_services("notes", opensearch))
+  require_index(started.index, started.opensearch)
+  |> replace(started)
+  |> map_error(describe_error)
 }
 ```
 
@@ -161,26 +247,26 @@ The store is the system of record. The note is safe in the store, so the write i
 
 Each write goes to the store first, then to the index:
 
-### Keep the note, then index it <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/src/notes/notes_controller.gleam#L64-L113"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Keep the note, then index it <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/src/notes/notes_controller.gleam#L90-L139"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn create_note(services: Services, draft: Draft) -> Response {
   case store.create(services.notes, draft) {
     Ok(note) ->
-      json_response(
-        status.created,
-        views.written_note_json(note, index_note(services, note)),
+      create_json_response(
+        created,
+        format_written_note_json(note, store_note(services, note)),
       )
     Error(error) -> store_failure(error)
   }
 }
 
-fn update_note(services: Services, id: Int, draft: Draft) -> Response {
+fn set_note(services: Services, id: Int, draft: Draft) -> Response {
   case store.update(services.notes, id, draft) {
     Ok(note) ->
-      json_response(
-        status.ok,
-        views.written_note_json(note, index_note(services, note)),
+      create_json_response(
+        ok,
+        format_written_note_json(note, store_note(services, note)),
       )
     Error(error) -> store_failure(error)
   }
@@ -189,17 +275,17 @@ fn update_note(services: Services, id: Int, draft: Draft) -> Response {
 fn delete_note(services: Services, id: Int) -> Response {
   case store.delete(services.notes, id) {
     Ok(note) ->
-      search_index.remove_note(services.opensearch, services.index, note.id)
+      remove_note(services.index, note.id, services.opensearch)
       |> is_indexed
-      |> views.deleted_note_json(note, _)
-      |> json_response(status.ok, _)
+      |> format_deleted_note_json(note, _)
+      |> create_json_response(ok, _)
     Error(error) -> store_failure(error)
   }
 }
 
 /// `True` when the index has the note. The store has it either way.
-fn index_note(services: Services, note: Note) -> Bool {
-  search_index.index_note(services.opensearch, services.index, note)
+fn store_note(services: Services, note: Note) -> Bool {
+  search_index.store_note(services.index, note, services.opensearch)
   |> is_indexed
 }
 
@@ -207,8 +293,8 @@ fn is_indexed(written: Result(Nil, OpenSearchError)) -> Bool {
   case written {
     Ok(Nil) -> True
     Error(error) -> {
-      io.println_error(
-        "The index missed a change, reindex: " <> client.describe_error(error),
+      println_error(
+        "The index missed a change, reindex: " <> describe_error(error),
       )
       False
     }
@@ -220,17 +306,25 @@ fn is_indexed(written: Result(Nil, OpenSearchError)) -> Bool {
 
 A delete removes the note from the index too. A note that was created while search was down is not in the index, and OpenSearch answers `404` for its delete. That is not a failure: the note is gone from the index, which is what we want:
 
-### Remove a note from the index <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/src/notes/search_index.gleam#L86-L98"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Remove a note from the index <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/src/notes/search_index.gleam#L83-L103"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Removes the note with `id` from the index. A note that is not in the
 /// index is not an error: it was written while search was down.
+///
+/// ```gleam
+/// import notes/search_index.{remove_note}
+///
+/// pub fn change_example(opensearch) {
+///   remove_note("notes", 7, opensearch)
+/// }
+/// ```
 pub fn remove_note(
-  opensearch: Client,
   index: String,
   id: Int,
+  opensearch: Client,
 ) -> Result(Nil, OpenSearchError) {
-  case document.delete(opensearch, index, int.to_string(id)) {
+  case delete(opensearch, index, int.to_string(id)) {
     Ok(_body) -> Ok(Nil)
     Error(Rejected(status: 404, ..)) -> Ok(Nil)
     Error(error) -> Error(error)
@@ -244,7 +338,7 @@ A missed change stays missed until something writes it again. The fix is a reind
 
 The search route reads three query parameters: `q`, `page` and `size`. The app checks them before it calls OpenSearch:
 
-### Read the search parameters <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/src/notes/search_controller.gleam#L15-L57"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Read the search parameters <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/src/notes/search_controller.gleam#L17-L62"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// OpenSearch gives no hit past the first 10000 (the index setting
@@ -253,38 +347,41 @@ const last_hit = 10_000
 
 /// Searches the titles and the bodies of the notes. `q` is required.
 /// `page` starts at 1, and `size` is from 1 to 50, 10 when not given.
+///
+/// ```gleam
+/// import notes/search_controller.{search}
+///
+/// pub fn handle_request(request, context, services) {
+///   search(request, context, services)
+/// }
+/// ```
 pub fn search(
   request: Request,
   _context: EmptyContext,
   services: Services,
 ) -> Response {
-  case read_search(request.query) {
-    Ok(#(text, paging)) -> search_notes(services, text, paging)
+  case get_search(request.query) {
+    Ok(#(text, paging)) -> find_notes(services, text, paging)
     Error(message) ->
-      json_response(status.bad_request, views.error_json(message))
+      create_json_response(bad_request, format_error_json(message))
   }
 }
 
-fn search_notes(services: Services, text: String, paging: Paging) -> Response {
+fn find_notes(services: Services, text: String, paging: Paging) -> Response {
   case
-    search_index.search_notes(services.opensearch, services.index, text, paging)
+    search_index.find_notes(services.index, text, paging, services.opensearch)
   {
-    Ok(page) -> json_response(status.ok, views.search_page_json(page))
-    Error(SearchFailed(error:)) -> search_failure.to_response(error)
+    Ok(page) -> create_json_response(ok, format_search_page_json(page))
+    Error(SearchFailed(error:)) -> result_to_response(error)
     Error(UnexpectedAnswer(reason:)) ->
-      search_failure.unexpected_answer_response(reason)
+      create_unexpected_answer_response(reason)
   }
 }
 
-fn read_search(query: String) -> Result(#(String, Paging), String) {
-  use text <- result.try(read_text(query))
-  use page <- result.try(read_number(
-    query,
-    "page",
-    default: 1,
-    highest: last_hit,
-  ))
-  use size <- result.try(read_number(query, "size", default: 10, highest: 50))
+fn get_search(query: String) -> Result(#(String, Paging), String) {
+  use text <- try(get_text(query))
+  use page <- try(get_number(query, "page", default: 1, highest: last_hit))
+  use size <- try(get_number(query, "size", default: 10, highest: 50))
   case page * size <= last_hit {
     True -> Ok(#(text, Paging(page:, size:)))
     False -> Error("page times size must be 10000 or less")
@@ -296,48 +393,85 @@ The limit on `page * size` matters. OpenSearch gives no hit after the first 1000
 
 The query matches `q` in the title and in the body, and a title match counts two times. The sort is the score first, then the ID. Two notes with the same score then come in the same order each time, and page 2 never shows a note of page 1 again:
 
-### The search query <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/src/notes/search_index.gleam#L100-L143"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The search query <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/src/notes/search_index.gleam#L105-L185"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The notes whose title or body match `text`, best match first
-pub fn search_notes(
-  opensearch: Client,
+///
+/// ```gleam
+/// import notes/search_index.{find_notes}
+///
+/// pub fn load_example(paging, opensearch) {
+///   find_notes("notes", "Hello", paging, opensearch)
+/// }
+/// ```
+pub fn find_notes(
   index: String,
   text: String,
   paging: Paging,
+  opensearch: Client,
 ) -> Result(SearchPage, SearchError) {
-  use answer <- result.try(
-    document.search(opensearch, index, search_query(text, paging))
-    |> result.map_error(SearchFailed),
+  use answer <- try(
+    search(opensearch, index, build_search_query(text, paging))
+    |> map_error(SearchFailed),
   )
-  json.parse(answer, hits_decoder())
-  |> result.map(fn(hits) { SearchPage(total: hits.0, paging:, notes: hits.1) })
-  |> result.map_error(fn(error) { UnexpectedAnswer(string.inspect(error)) })
+  parse(answer, hits_decoder())
+  |> map(fn(hits) { SearchPage(total: hits.0, paging:, notes: hits.1) })
+  |> map_error(fn(error) { UnexpectedAnswer(inspect(error)) })
+}
+
+/// One shard keeps the scores the same from run to run in a small index.
+/// No replicas, because the development cluster has one node: a cluster
+/// with more nodes sets replicas.
+fn mapping() -> String {
+  object([
+    #(
+      "settings",
+      object([
+        #("number_of_shards", json.int(1)),
+        #("number_of_replicas", json.int(0)),
+      ]),
+    ),
+    #(
+      "mappings",
+      object([
+        #(
+          "properties",
+          object([
+            #("id", object([#("type", json.string("integer"))])),
+            #("title", object([#("type", json.string("text"))])),
+            #("body", object([#("type", json.string("text"))])),
+          ]),
+        ),
+      ]),
+    ),
+  ])
+  |> json.to_string
 }
 
 /// A title match counts twice as much as a body match. The ID breaks a
 /// tie, so a page has the same notes each time.
-fn search_query(text: String, paging: Paging) -> String {
-  json.object([
+fn build_search_query(text: String, paging: Paging) -> String {
+  object([
     #("from", json.int({ paging.page - 1 } * paging.size)),
     #("size", json.int(paging.size)),
     #(
       "query",
-      json.object([
+      object([
         #(
           "multi_match",
-          json.object([
+          object([
             #("query", json.string(text)),
-            #("fields", json.array(["title^2", "body"], json.string)),
+            #("fields", array(["title^2", "body"], json.string)),
           ]),
         ),
       ]),
     ),
     #(
       "sort",
-      json.preprocessed_array([
+      preprocessed_array([
         json.string("_score"),
-        json.object([#("id", json.string("asc"))]),
+        object([#("id", json.string("asc"))]),
       ]),
     ),
   ])
@@ -347,18 +481,26 @@ fn search_query(text: String, paging: Paging) -> String {
 
 `document.search` gives the body of the answer as text. The app decodes the total and the `_source` of each hit into a `SearchPage`, a type of the app. A body that does not decode is an `UnexpectedAnswer`, not a crash. The view turns the page into JSON, with no field of OpenSearch in it:
 
-### The JSON of a search page <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/src/notes/views.gleam#L25-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The JSON of a search page <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/src/notes/views.gleam#L41-L58"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// One page of search hits
-pub fn search_page_json(page: SearchPage) -> String {
-  json.object([
-    #("total", json.int(page.total)),
-    #("page", json.int(page.paging.page)),
-    #("size", json.int(page.paging.size)),
-    #("notes", json.array(page.notes, note_json)),
+///
+/// ```gleam
+/// import notes/views.{format_search_page_json}
+///
+/// pub fn preview(page) {
+///   format_search_page_json(page)
+/// }
+/// ```
+pub fn format_search_page_json(page: SearchPage) -> String {
+  object([
+    #("total", int(page.total)),
+    #("page", int(page.paging.page)),
+    #("size", int(page.paging.size)),
+    #("notes", array(page.notes, note_json)),
   ])
-  |> json.to_string
+  |> to_string
 }
 ```
 
@@ -368,7 +510,7 @@ The client sees the JSON of the app, not of OpenSearch. Thus the app can change 
 
 A search with no OpenSearch has no answer, so this time the request fails. The question is which status to send. `dream_opensearch` gives each failure as a variant of `OpenSearchError`, and the app matches them:
 
-### The status for each OpenSearch error <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/src/notes/search_failure.gleam#L12-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The status for each OpenSearch error <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/src/notes/search_failure.gleam#L12-L50"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 const bad_gateway = 502
@@ -379,6 +521,14 @@ const bad_gateway = 502
 /// - 502 when OpenSearch answered with an error or with a body we cannot
 ///   read, or a test has no recording for the request.
 /// - 500 when the app has a wrong OpenSearch URL.
+///
+/// ```gleam
+/// import notes/search_failure.{status}
+///
+/// pub fn preview(error) {
+///   status(error)
+/// }
+/// ```
 pub fn status(error: OpenSearchError) -> Int {
   case error {
     Unavailable(..) | TimedOut(..) -> status.service_unavailable
@@ -389,10 +539,18 @@ pub fn status(error: OpenSearchError) -> Int {
 
 /// Logs the error for the operator, and answers the client with `status`.
 /// The body does not show the error: it can hold the answer of OpenSearch.
-pub fn to_response(error: OpenSearchError) -> Response {
-  io.println_error(client.describe_error(error))
+///
+/// ```gleam
+/// import notes/search_failure.{result_to_response}
+///
+/// pub fn preview(error) {
+///   result_to_response(error)
+/// }
+/// ```
+pub fn result_to_response(error: OpenSearchError) -> Response {
+  println_error(describe_error(error))
   let code = status(error)
-  json_response(code, views.error_json(message(code)))
+  create_json_response(code, format_error_json(message(code)))
 }
 ```
 
@@ -415,11 +573,11 @@ The test setup puts a recorder on the base request, and gives the app services w
 /// `test/recordings/<index>`, and the services of the app with it. Then it
 /// creates the index, as `main` does.
 pub fn start_app(mode: recorder.Mode, index: String) -> Result(App, String) {
-  use recorder <- result.try(
+  use recorder <- try(
     recorder.new()
     |> recorder.directory("test/recordings/" <> index)
     |> recorder.mode(mode)
-    |> recorder.key(matching.request_key(
+    |> recorder.key(request_key(
       method: True,
       url: True,
       headers: False,
@@ -429,16 +587,16 @@ pub fn start_app(mode: recorder.Mode, index: String) -> Result(App, String) {
     |> recorder.start(),
   )
   let opensearch =
-    http_client.new()
-    |> http_client.scheme(http.Http)
-    |> http_client.host("localhost")
-    |> http_client.port(opensearch_port)
+    new()
+    |> scheme(Http)
+    |> host("localhost")
+    |> port(opensearch_port)
     |> http_client.recorder(recorder)
-    |> client.from_request
-  use services <- result.try(services.start_services(opensearch, index))
-  use Nil <- result.try(
-    search_index.ensure_index(services.opensearch, services.index)
-    |> result.map_error(client.describe_error),
+    |> from_request
+  use services <- try(services.start_services(index, opensearch))
+  use Nil <- try(
+    require_index(services.index, services.opensearch)
+    |> map_error(describe_error),
   )
   Ok(App(services:, recorder: Some(recorder)))
 }
@@ -449,7 +607,7 @@ Two settings are different from the recorder of [Test a Dream app that calls oth
 - The key has the body. Each search is `POST /<index>/_search`, and only the body has the search text and the page. Without the body in the key, all the searches have one key, and one recording.
 - The response transformer removes the times. OpenSearch puts the time of the request in `took`. The transformer sets it to 0, and removes the `date` and `content-length` headers:
 
-### Remove the times from the recordings <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/test/search_setup.gleam#L123-L149"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Remove the times from the recordings <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/test/search_setup.gleam#L121-L144"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Runs in record mode only, before the recorder writes the response.
@@ -462,20 +620,17 @@ fn drop_timings(
   _request: RecordedRequest,
   response: RecordedResponse,
 ) -> RecordedResponse {
-  let keep = fn(header: #(String, String)) {
-    header.0 != "date" && header.0 != "content-length"
-  }
   case response {
     BlockingResponse(..) ->
       BlockingResponse(
         ..response,
-        headers: list.filter(response.headers, keep),
+        headers: filter(response.headers, is_stable_header),
         body: zero_took(response.body),
       )
     StreamingResponse(..) ->
       StreamingResponse(
         ..response,
-        headers: list.filter(response.headers, keep),
+        headers: filter(response.headers, is_stable_header),
       )
   }
 }
@@ -485,20 +640,20 @@ Then a new record run of the same tests gives the same files, and `git diff` sho
 
 OpenSearch makes a new document searchable about one time each second. The setup of the search suite adds three notes through the routes, then calls `refresh`, which asks OpenSearch to make them searchable now:
 
-### Make new notes searchable now <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/test/search_setup.gleam#L110-L121"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Make new notes searchable now <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/test/search_setup.gleam#L108-L119"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// OpenSearch makes a new document searchable about one time each second.
 /// A test that searches right after a write asks for a refresh first.
 pub fn refresh(app: App) -> Result(Nil, String) {
-  client.send_request(
+  send_request(
     app.services.opensearch,
     http.Post,
     "/" <> app.services.index <> "/_refresh",
     "",
   )
-  |> result.replace(Nil)
-  |> result.map_error(client.describe_error)
+  |> replace(Nil)
+  |> map_error(describe_error)
 }
 ```
 
@@ -582,30 +737,35 @@ A recording cannot show a connection that fails, because a failed connection has
 /// at a port where nothing listens.
 pub fn start_app_without_search() -> Result(App, String) {
   let opensearch =
-    http_client.new()
-    |> http_client.scheme(http.Http)
-    |> http_client.host("localhost")
-    |> http_client.port(closed_port)
-    |> client.from_request
-  use services <- result.try(services.start_services(opensearch, "notes"))
+    new()
+    |> scheme(Http)
+    |> host("localhost")
+    |> port(closed_port)
+    |> from_request
+  use services <- try(services.start_services("notes", opensearch))
   Ok(App(services:, recorder: None))
 }
 ```
 
 The tests check the two answers of Step 3 and Step 5. A search answers `503`, and the writes succeed with `"indexed": false`:
 
-### The suite with search down <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/test/down_tests.gleam#L15-L60"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The suite with search down <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/search/test/down_tests.gleam#L15-L75"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn tests() -> TestSuite {
   describe(
     "Notes with search down",
-    context.setup(start_app_without_search, teardown: stop_app),
+    setup(start_app_without_search, teardown: stop_app),
     [
       it("answers 503 to a search", fn(app: App) {
+        // Arrange
         let response = send(app.services, Get, "/search", "q=garden", "")
 
-        answer(response)
+        // Act
+        let actual_value = answer(response)
+
+        // Assert
+        actual_value
         |> should
         |> be_equal(#(
           503,
@@ -614,6 +774,7 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("a search should answer 503 while OpenSearch is down")
       }),
       it("keeps a new note and answers that the index missed it", fn(app: App) {
+        // Arrange
         let response =
           send(
             app.services,
@@ -623,7 +784,11 @@ pub fn tests() -> TestSuite {
             "{\"title\":\"Buy seeds\",\"body\":\"Carrots and beans\"}",
           )
 
-        answer(response)
+        // Act
+        let actual_value = answer(response)
+
+        // Assert
+        actual_value
         |> should
         |> be_equal(#(
           201,
@@ -632,11 +797,16 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("POST /notes should keep the note while search is down")
       }),
       it("deletes a note and answers that the index missed it", fn(app: App) {
-        use Nil <- result.try(add_note(app, "Sell the bike", "Ask 80 euros"))
+        // Arrange
+        use Nil <- try(add_note(app, "Sell the bike", "Ask 80 euros"))
 
         let response = send(app.services, Delete, "/notes/2", "", "")
 
-        answer(response)
+        // Act
+        let actual_value = answer(response)
+
+        // Assert
+        actual_value
         |> should
         |> be_equal(#(200, "{\"id\":2,\"indexed\":false}"))
         |> or_fail_with("DELETE /notes/2 should remove the note from the store")

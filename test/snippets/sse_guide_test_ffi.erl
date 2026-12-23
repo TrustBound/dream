@@ -88,9 +88,20 @@ watch_subscriptions({broadcaster, {subject, Pid, _Tag}}) ->
 %% Subject, Owner}}, and drops the trace messages of other messages.
 await_subscription({broadcaster, {subject, Pid, _Tag}}, Timeout) ->
     Deadline = erlang:monotonic_time(millisecond) + Timeout,
-    Result = await_subscription(Pid, Deadline, loop),
-    catch erlang:trace(Pid, false, ['receive']),
-    Result.
+    try await_subscription(Pid, Deadline, loop)
+    after stop_watching(Pid)
+    end.
+
+%% A broadcaster that exited before cleanup has no trace left to stop.
+stop_watching(Pid) ->
+    try erlang:trace(Pid, false, ['receive'])
+    catch
+        error:badarg:Stack ->
+            case erlang:is_process_alive(Pid) of
+                false -> ok;
+                true -> erlang:raise(error, badarg, Stack)
+            end
+    end.
 
 await_subscription(Pid, Deadline, loop) ->
     Remaining = max(0, Deadline - erlang:monotonic_time(millisecond)),

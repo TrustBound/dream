@@ -1,11 +1,11 @@
 //// Example for the doc of `cookie.Cookie`.
 
-import dream/http/cookie.{type Cookie, Cookie, Strict}
-import gleam/option
+import dream/http/cookie.{type Cookie, Cookie, Strict, create_secure_cookie}
+import gleam/option.{None, Some}
 
 pub fn builder_cookie() -> Cookie {
   // Using builder (recommended)
-  cookie.secure_cookie("auth_token", "xyz789")
+  create_secure_cookie("auth_token", "xyz789")
 }
 
 pub fn manual_cookie() -> Cookie {
@@ -13,13 +13,13 @@ pub fn manual_cookie() -> Cookie {
   Cookie(
     name: "auth_token",
     value: "xyz789",
-    expires: option.None,
+    expires: None,
     // 1 hour
-    max_age: option.Some(3600),
-    domain: option.None,
-    path: option.Some("/"),
+    max_age: Some(3600),
+    domain: None,
+    path: Some("/"),
     secure: True,
     http_only: True,
-    same_site: option.Some(Strict),
+    same_site: Some(Strict),
   )
 }

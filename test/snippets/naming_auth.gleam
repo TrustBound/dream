@@ -4,10 +4,10 @@
 //// finds out what they can do, and `check_{noun}_permission` tests one
 //// permission.
 
-import dream/http.{type Request}
-import gleam/list
+import dream/http/api.{type Request, get_header}
+import gleam/list.{contains}
 import gleam/option.{Some}
-import gleam/result
+import gleam/result.{try}
 
 pub type Role {
   Reader
@@ -54,14 +54,14 @@ pub fn authenticate_token(token: String) -> Result(User, AuthError) {
 }
 
 pub fn authenticate_request(request: Request) -> Result(User, AuthError) {
-  case http.get_header(request.headers, "Authorization") {
+  case get_header(request.headers, "Authorization") {
     Some("Bearer " <> token) -> authenticate_token(token)
     _ -> Error(InvalidToken)
   }
 }
 
 pub fn authorize_user(user: User, article: Article) -> Result(Nil, AuthError) {
-  case user.id == article.author_id || user.role == Editor {
+  case can_edit(user, article) {
     True -> Ok(Nil)
     False -> Error(Forbidden)
   }
@@ -71,12 +71,12 @@ pub fn authorize_request(
   request: Request,
   article: Article,
 ) -> Result(Nil, AuthError) {
-  use user <- result.try(authenticate_request(request))
+  use user <- try(authenticate_request(request))
   authorize_user(user, article)
 }
 
 pub fn check_user_permission(user: User, permission: Permission) -> Bool {
-  list.contains(role_permissions(user.role), permission)
+  contains(role_permissions(user.role), permission)
 }
 
 pub fn check_request_permission(
@@ -85,7 +85,7 @@ pub fn check_request_permission(
 ) -> Bool {
   case authenticate_request(request) {
     Ok(user) -> check_user_permission(user, permission)
-    Error(_error) -> False
+    Error(InvalidToken) | Error(Forbidden) | Error(InvalidCredentials) -> False
   }
 }
 
@@ -94,4 +94,8 @@ fn role_permissions(role: Role) -> List(Permission) {
     Reader -> [ReadArticles]
     Editor -> [ReadArticles, EditArticles]
   }
+}
+
+fn can_edit(user: User, article: Article) -> Bool {
+  user.id == article.author_id || user.role == Editor
 }
