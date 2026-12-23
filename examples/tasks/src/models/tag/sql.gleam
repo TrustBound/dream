@@ -26,24 +26,35 @@ pub const schema_fingerprint =
 
 /// A row of get_or_create_tag.sql.
 pub type GetOrCreateTagRow {
+  /// The columns returned by `get_or_create_tag`.
   GetOrCreateTagRow(id: Int, name: String, color: Option(String))
 }
 
 /// A row of get_tags_for_task.sql.
 pub type GetTagsForTaskRow {
+  /// The columns returned by `get_tags_for_task`.
   GetTagsForTaskRow(id: Int, name: String, color: Option(String))
 }
 
 /// A row of list_tags.sql.
 pub type ListTagsRow {
+  /// The columns returned by `list_tags`.
   ListTagsRow(id: Int, name: String, color: Option(String))
 }
 
 /// Generated from add_tag_to_task.sql.
+///
+/// ```gleam
+/// import models/tag/sql.{add_tag_to_task}
+///
+/// pub fn run_query(connection) {
+///   add_tag_to_task(7, 4, connection)
+/// }
+/// ```
 pub fn add_tag_to_task(
-  connection: Connection,
   task_id: Int,
   tag_id: Int,
+  connection: Connection,
 ) -> Result(Int, Error(PostgresError)) {
   query(
     "INSERT INTO task_tags (task_id, tag_id)
@@ -57,10 +68,19 @@ ON CONFLICT (task_id, tag_id) DO NOTHING;",
 }
 
 /// Generated from get_or_create_tag.sql.
+///
+/// ```gleam
+/// import models/tag/sql.{get_or_create_tag}
+/// import gleam/option.{Some}
+///
+/// pub fn run_query(connection) {
+///   get_or_create_tag("Alex", Some("#227744"), connection)
+/// }
+/// ```
 pub fn get_or_create_tag(
-  connection: Connection,
   name: String,
   color: Option(String),
+  connection: Connection,
 ) -> Result(GetOrCreateTagRow, Error(PostgresError)) {
   query(
     "INSERT INTO tags (name, color)
@@ -78,9 +98,17 @@ RETURNING
 }
 
 /// Generated from get_tags_for_task.sql.
+///
+/// ```gleam
+/// import models/tag/sql.{get_tags_for_task}
+///
+/// pub fn run_query(connection) {
+///   get_tags_for_task(7, connection)
+/// }
+/// ```
 pub fn get_tags_for_task(
-  connection: Connection,
   task_id: Int,
+  connection: Connection,
 ) -> Result(List(GetTagsForTaskRow), Error(PostgresError)) {
   query(
     "SELECT
@@ -98,7 +126,15 @@ ORDER BY t.name ASC;",
 }
 
 /// Generated from list_tags.sql.
-pub fn list_tags(
+///
+/// ```gleam
+/// import models/tag/sql.{find_tags}
+///
+/// pub fn run_query(connection) {
+///   find_tags(connection)
+/// }
+/// ```
+pub fn find_tags(
   connection: Connection,
 ) -> Result(List(ListTagsRow), Error(PostgresError)) {
   query(
@@ -114,10 +150,18 @@ ORDER BY name ASC;",
 }
 
 /// Generated from remove_tag_from_task.sql.
+///
+/// ```gleam
+/// import models/tag/sql.{remove_tag_from_task}
+///
+/// pub fn run_query(connection) {
+///   remove_tag_from_task(7, 4, connection)
+/// }
+/// ```
 pub fn remove_tag_from_task(
-  connection: Connection,
   task_id: Int,
   tag_id: Int,
+  connection: Connection,
 ) -> Result(Int, Error(PostgresError)) {
   query(
     "DELETE FROM task_tags
@@ -129,31 +173,18 @@ WHERE task_id = $1 AND tag_id = $2;",
   |> affected(connection)
 }
 
-fn get_or_create_tag_row_row() -> Row(GetOrCreateTagRow) {
-  use id <- column(int)
-  use name <- column(text)
-  use color <- column(nullable(text))
-  row(GetOrCreateTagRow(id:, name:, color:))
-}
-
-fn get_tags_for_task_row_row() -> Row(GetTagsForTaskRow) {
-  use id <- column(int)
-  use name <- column(text)
-  use color <- column(nullable(text))
-  row(GetTagsForTaskRow(id:, name:, color:))
-}
-
-fn list_tags_row_row() -> Row(ListTagsRow) {
-  use id <- column(int)
-  use name <- column(text)
-  use color <- column(nullable(text))
-  row(ListTagsRow(id:, name:, color:))
-}
-
 /// The check of each query of this module. Give the checks of every
 /// model to `boot_check.verify_queries` when the application starts. It runs
 /// no query. It stops with a message that names the query and the column
 /// when a query no longer fits the schema.
+///
+/// ```gleam
+/// import models/tag/sql.{queries}
+///
+/// pub fn check_statements() {
+///   queries()
+/// }
+/// ```
 pub fn queries() -> List(QueryCheck) {
   [
     query(
@@ -210,4 +241,25 @@ WHERE task_id = $1 AND tag_id = $2;",
       |> parameter(int, get_codec_placeholder(int))
       |> command_check,
   ]
+}
+
+fn get_or_create_tag_row_row() -> Row(GetOrCreateTagRow) {
+  use id <- column(int)
+  use name <- column(text)
+  use color <- column(nullable(text))
+  row(GetOrCreateTagRow(id:, name:, color:))
+}
+
+fn get_tags_for_task_row_row() -> Row(GetTagsForTaskRow) {
+  use id <- column(int)
+  use name <- column(text)
+  use color <- column(nullable(text))
+  row(GetTagsForTaskRow(id:, name:, color:))
+}
+
+fn list_tags_row_row() -> Row(ListTagsRow) {
+  use id <- column(int)
+  use name <- column(text)
+  use color <- column(nullable(text))
+  row(ListTagsRow(id:, name:, color:))
 }

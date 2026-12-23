@@ -3,10 +3,10 @@
 //// A factory function can be named after the type that it makes, when the
 //// name and the module make it clear what it makes.
 
-import dream/http.{ok, text_response}
+import dream/http/api.{create_text_response, ok}
 import dream/http/request.{Get}
-import dream/router
-import gleam/string
+import dream/router.{route}
+import gleam/string.{starts_with}
 
 pub type User {
   User(id: Int, name: String)
@@ -24,7 +24,7 @@ pub fn app_router() {
   // Router constructor: the router module creates a Router
   let app_router = router.router()
   app_router
-  |> router.route(method: Get, path: "/", controller: index, middleware: [])
+  |> route(method: Get, path: "/", controller: index, middleware: [])
 }
 
 // Ambiguous: what does this initialize?
@@ -41,12 +41,12 @@ pub fn user() -> Result(User, String) {
 
 // Clearly creates a Database
 pub fn database(url: String) -> Result(Database, String) {
-  case string.starts_with(url, "postgres://") {
+  case starts_with(url, "postgres://") {
     True -> Ok(Database(url:))
     False -> Error("The database URL must start with postgres://")
   }
 }
 
 fn index(_request, _context, _services) {
-  text_response(ok, "Home")
+  create_text_response(ok, "Home")
 }

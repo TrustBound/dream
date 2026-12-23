@@ -1,12 +1,20 @@
 //// Doc comment example: dream/servers/mist/services
 
-import dream/http.{ok, text_response}
+import dream/http/api.{create_text_response, ok}
 import dream/http/request.{Get}
 import dream/router.{type Router, route}
 import dream/servers/mist/server.{listen, router, server, services}
 
 pub type Services {
   Services(database: Connection, cache: Cache)
+}
+
+pub type Connection {
+  Connection(url: String)
+}
+
+pub type Cache {
+  Cache(entries: List(#(String, String)))
 }
 
 pub fn initialize_services() -> Services {
@@ -23,12 +31,9 @@ pub fn main() {
     |> listen(3000)
 }
 
-pub type Connection {
-  Connection(url: String)
-}
-
-pub type Cache {
-  Cache(entries: List(#(String, String)))
+pub fn my_router() -> Router(context, Services) {
+  router.router()
+  |> route(method: Get, path: "/", controller: index, middleware: [])
 }
 
 fn connect_to_database() -> Connection {
@@ -39,11 +44,6 @@ fn create_cache() -> Cache {
   Cache(entries: [])
 }
 
-pub fn my_router() -> Router(context, Services) {
-  router.router()
-  |> route(method: Get, path: "/", controller: index, middleware: [])
-}
-
 fn index(_request, _context, services: Services) {
-  text_response(ok, services.database.url)
+  create_text_response(ok, services.database.url)
 }

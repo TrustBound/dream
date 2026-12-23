@@ -5,10 +5,13 @@
 
 import dream/http/request.{type Request}
 import dream/http/response.{type Response}
-import dream/servers/mist/sse
-import gleam/erlang/process.{type Selector, type Subject}
-import gleam/int
-import gleam/list
+import dream/servers/mist/sse.{
+  type Action, type Event, type SSEConnection, create_continuation, event,
+  handle_event, stop_connection, upgrade_to_sse,
+}
+import gleam/erlang/process.{type Selector, type Subject, send}
+import gleam/int.{to_string}
+import gleam/list.{each}
 import gleam/option.{type Option, None}
 
 pub type Services {
@@ -19,8 +22,12 @@ pub type EventMessage {
   Publish(data: String)
 }
 
+pub type ProgressMessage {
+  ProgressUpdate(percent: Int)
+}
+
 pub fn events(request: Request, _context, services: Services) -> Response {
-  sse.upgrade_to_sse(
+  upgrade_to_sse(
     request,
     dependencies: services.events,
     on_init: publish_events,
@@ -28,30 +35,8 @@ pub fn events(request: Request, _context, services: Services) -> Response {
   )
 }
 
-fn publish_events(
-  subject: Subject(EventMessage),
-  events: List(String),
-) -> #(Nil, Option(Selector(EventMessage))) {
-  list.each(events, fn(data) { process.send(subject, Publish(data)) })
-  #(Nil, None)
-}
-
-fn send_event(
-  state: Nil,
-  message: EventMessage,
-  connection: sse.SSEConnection,
-  _events: List(String),
-) -> sse.Action(Nil, EventMessage) {
-  let _ = sse.send_event(connection, sse.event(message.data))
-  sse.continue_connection(state)
-}
-
-pub type ProgressMessage {
-  ProgressUpdate(percent: Int)
-}
-
 pub fn long_task(request: Request, _context, _services) -> Response {
-  sse.upgrade_to_sse(
+  upgrade_to_sse(
     request,
     dependencies: Nil,
     on_init: start_progress,
@@ -59,30 +44,48 @@ pub fn long_task(request: Request, _context, _services) -> Response {
   )
 }
 
+fn publish_events(
+  subject: Subject(EventMessage),
+  events: List(String),
+) -> #(Nil, Option(Selector(EventMessage))) {
+  each(events, fn(data) { send(subject, Publish(data)) })
+  #(Nil, None)
+}
+
+fn send_event(
+  state: Nil,
+  message: EventMessage,
+  connection: SSEConnection,
+  _events: List(String),
+) -> Action(Nil, EventMessage) {
+  let _ = handle_event(connection, event(message.data))
+  create_continuation(state)
+}
+
 fn start_progress(
   subject: Subject(ProgressMessage),
   _dependencies: Nil,
 ) -> #(Subject(ProgressMessage), Option(Selector(ProgressMessage))) {
-  process.send(subject, ProgressUpdate(0))
+  send(subject, ProgressUpdate(0))
   #(subject, None)
 }
 
 fn send_progress(
   subject: Subject(ProgressMessage),
   message: ProgressMessage,
-  connection: sse.SSEConnection,
+  connection: SSEConnection,
   _dependencies: Nil,
-) -> sse.Action(Subject(ProgressMessage), ProgressMessage) {
-  let _ = sse.send_event(connection, percent_to_event(message.percent))
+) -> Action(Subject(ProgressMessage), ProgressMessage) {
+  let _ = handle_event(connection, percent_to_event(message.percent))
   case message.percent >= 100 {
-    True -> sse.stop_connection()
+    True -> stop_connection()
     False -> {
-      process.send(subject, ProgressUpdate(message.percent + 25))
-      sse.continue_connection(subject)
+      send(subject, ProgressUpdate(message.percent + 25))
+      create_continuation(subject)
     }
   }
 }
 
-fn percent_to_event(percent: Int) -> sse.Event {
-  sse.event("{\"progress\": " <> int.to_string(percent) <> "}")
+fn percent_to_event(percent: Int) -> Event {
+  event("{\"progress\": " <> to_string(percent) <> "}")
 }

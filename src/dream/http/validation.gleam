@@ -11,41 +11,42 @@
 //// ### Validate a JSON body <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_validation_module.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
-//// import dream/http/request.{type Request, get_body_as_string}
-//// import dream/http/response.{type Response}
-//// import dream/http/status
-//// import dream/http/validation.{type ValidationError}
-//// import gleam/dynamic/decode
-//// import gleam/json
-//// import gleam/list
+//// //// Example for the module doc of `dream/http/validation`.
+////
+//// import dream/http/request.{
+////   type Request, InvalidUtf8, MalformedBody, ReadFailed, get_body_as_string,
+//// }
+//// import dream/http/response.{type Response, create_json_response}
+//// import dream/http/status.{bad_request, created}
+//// import dream/http/validation.{type ValidationError, validate_json}
+//// import gleam/dynamic/decode.{type Decoder, field, success}
+//// import gleam/json.{array, object, to_string}
+//// import gleam/list.{map}
 ////
 //// pub type CreateUser {
 ////   CreateUser(name: String, email: String, age: Int)
 //// }
 ////
-//// fn user_decoder() -> decode.Decoder(CreateUser) {
-////   use name <- decode.field("name", decode.string)
-////   use email <- decode.field("email", decode.string)
-////   use age <- decode.field("age", decode.int)
-////   decode.success(CreateUser(name, email, age))
-//// }
-////
 //// pub fn create(request: Request, _context, _services) -> Response {
 ////   case get_body_as_string(request) {
 ////     Ok(body) -> create_from_json(body)
-////     Error(Nil) ->
-////       response.json_response(
-////         status.bad_request,
-////         error_json("Request body is not text"),
-////       )
+////     Error(InvalidUtf8) | Error(ReadFailed(MalformedBody)) ->
+////       create_json_response(bad_request, error_json("Request body is not text"))
 ////   }
 //// }
 ////
+//// fn user_decoder() -> Decoder(CreateUser) {
+////   use name <- field("name", decode.string)
+////   use email <- field("email", decode.string)
+////   use age <- field("age", decode.int)
+////   success(CreateUser(name, email, age))
+//// }
+////
 //// fn create_from_json(body: String) -> Response {
-////   let validation_result = validation.validate_json(body, user_decoder())
+////   let validation_result = validate_json(body, user_decoder())
 ////
 ////   case validation_result {
-////     Ok(user) -> response.json_response(status.created, user_to_json(user))
+////     Ok(user) -> create_json_response(created, user_to_json(user))
 ////     Error(validation_errors) ->
 ////       create_validation_error_response(validation_errors)
 ////   }
@@ -55,12 +56,10 @@
 //// fn create_validation_error_response(
 ////   validation_errors: List(ValidationError),
 //// ) -> Response {
-////   let messages = list.map(validation_errors, error_message)
-////   response.json_response(
-////     status.bad_request,
-////     json.to_string(
-////       json.object([#("errors", json.array(messages, json.string))]),
-////     ),
+////   let messages = map(validation_errors, error_message)
+////   create_json_response(
+////     bad_request,
+////     to_string(object([#("errors", array(messages, json.string))])),
 ////   )
 //// }
 ////
@@ -69,16 +68,16 @@
 //// }
 ////
 //// fn user_to_json(user: CreateUser) -> String {
-////   json.object([
+////   object([
 ////     #("name", json.string(user.name)),
 ////     #("email", json.string(user.email)),
 ////     #("age", json.int(user.age)),
 ////   ])
-////   |> json.to_string
+////   |> to_string
 //// }
 ////
 //// fn error_json(message: String) -> String {
-////   json.to_string(json.object([#("error", json.string(message))]))
+////   to_string(object([#("error", json.string(message))]))
 //// }
 //// ```
 ////
@@ -98,12 +97,15 @@
 //// `params.require_json`: it reads the body, parses it and decodes it in one
 //// call.
 
-import gleam/dynamic/decode
-import gleam/json
-import gleam/list
-import gleam/option
-import gleam/result
-import gleam/string
+import gleam/dynamic/decode.{type Decoder}
+import gleam/json.{
+  UnableToDecode, UnexpectedByte, UnexpectedEndOfInput, UnexpectedSequence,
+  parse,
+}
+import gleam/list.{map}
+import gleam/option.{type Option, None, Some}
+import gleam/result.{map_error}
+import gleam/string.{join}
 
 /// Validation error with field-level details
 ///
@@ -122,25 +124,28 @@ import gleam/string
 /// ### A validation error <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_validation_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `validation.ValidationError`.
+///
 /// import dream/http/validation.{type ValidationError, ValidationError}
-/// import gleam/option
+/// import gleam/option.{Some}
 ///
 /// pub fn email_error() -> ValidationError {
 ///   // Example error when expecting string but got number
 ///   ValidationError(
 ///     message: "Expected String but found Int at user.email",
-///     field: option.Some("user.email"),
-///     expected: option.Some("String"),
-///     found: option.Some("Int"),
+///     field: Some("user.email"),
+///     expected: Some("String"),
+///     found: Some("Int"),
 ///   )
 /// }
 /// ```
 pub type ValidationError {
+  /// Identify the invalid field and explain the validation failure.
   ValidationError(
     message: String,
-    field: option.Option(String),
-    expected: option.Option(String),
-    found: option.Option(String),
+    field: Option(String),
+    expected: Option(String),
+    found: Option(String),
   )
 }
 
@@ -157,55 +162,58 @@ pub type ValidationError {
 ///
 /// ## Example
 ///
-/// ### Create a post from JSON <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_validate_json.gleam#L1-L50"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Create a post from JSON <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_validate_json.gleam#L1-L53"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/request.{type Request, get_body_as_string}
-/// import dream/http/response.{type Response, json_response}
+/// import dream/http/request.{
+///   type Request, InvalidUtf8, MalformedBody, ReadFailed, get_body_as_string,
+/// }
+/// import dream/http/response.{type Response, create_json_response}
 /// import dream/http/status.{bad_request, created}
 /// import dream/http/validation.{type ValidationError, validate_json}
-/// import gleam/dynamic/decode
-/// import gleam/json
+/// import gleam/dynamic/decode.{type Decoder, success}
+/// import gleam/json.{type Json, array, nullable, object, to_string}
 /// import gleam/option.{type Option}
 ///
 /// pub type CreatePost {
 ///   CreatePost(title: String, body: String, published: Bool)
 /// }
 ///
-/// fn post_decoder() -> decode.Decoder(CreatePost) {
-///   use title <- decode.field("title", decode.string)
-///   use body <- decode.field("body", decode.string)
-///   use published <- decode.field("published", decode.bool)
-///   decode.success(CreatePost(title, body, published))
-/// }
-///
 /// pub fn create_post(request: Request, _context, _services) -> Response {
 ///   case get_body_as_string(request) {
 ///     Ok(body) -> create_post_from_json(body)
-///     Error(Nil) -> json_response(bad_request, not_text_json())
+///     Error(InvalidUtf8) | Error(ReadFailed(MalformedBody)) ->
+///       create_json_response(bad_request, not_text_json())
 ///   }
+/// }
+///
+/// fn post_decoder() -> Decoder(CreatePost) {
+///   use title <- decode.field("title", decode.string)
+///   use body <- decode.field("body", decode.string)
+///   use published <- decode.field("published", decode.bool)
+///   success(CreatePost(title, body, published))
 /// }
 ///
 /// fn create_post_from_json(body: String) -> Response {
 ///   case validate_json(body, post_decoder()) {
 ///     Ok(post) -> {
 ///       // Valid post data - proceed with business logic
-///       json_response(created, post_to_json(post))
+///       create_json_response(created, post_to_json(post))
 ///     }
 ///
 ///     Error(validation_errors) -> {
 ///       // One object for each field that failed
 ///       let errors_json =
-///         json.object([
-///           #("errors", json.array(validation_errors, validation_error_to_json)),
+///         object([
+///           #("errors", array(validation_errors, validation_error_to_json)),
 ///         ])
-///       json_response(bad_request, json.to_string(errors_json))
+///       create_json_response(bad_request, to_string(errors_json))
 ///     }
 ///   }
 /// }
 ///
-/// fn validation_error_to_json(validation_error: ValidationError) -> json.Json {
-///   json.object([
+/// fn validation_error_to_json(validation_error: ValidationError) -> Json {
+///   object([
 ///     #("error", json.string(validation_error.message)),
 ///     #("field", format_field_as_json(validation_error.field)),
 ///   ])
@@ -222,37 +230,34 @@ pub type ValidationError {
 /// Guide: [Read request data safely](https://hexdocs.pm/dream/3.0.0/guides/request-data.html).
 pub fn validate_json(
   body: String,
-  decoder: decode.Decoder(decoded_type),
+  decoder: Decoder(decoded_type),
 ) -> Result(decoded_type, List(ValidationError)) {
-  json.parse(body, decoder)
-  |> result.map_error(json_error_to_validation)
+  parse(body, decoder)
+  |> map_error(json_error_to_validation)
 }
 
 fn json_error_to_validation(
   json_error: json.DecodeError,
 ) -> List(ValidationError) {
   case json_error {
-    json.UnableToDecode(errors) -> list.map(errors, format_single_decode_error)
-    json.UnexpectedEndOfInput -> [syntax_error("Unexpected end of JSON input")]
-    json.UnexpectedByte(byte) -> [syntax_error("Unexpected byte: " <> byte)]
-    json.UnexpectedSequence(sequence) -> [
-      syntax_error("Unexpected sequence: " <> sequence),
+    UnableToDecode(errors) -> map(errors, format_single_decode_error)
+    UnexpectedEndOfInput -> [
+      create_syntax_error("Unexpected end of JSON input"),
+    ]
+    UnexpectedByte(byte) -> [create_syntax_error("Unexpected byte: " <> byte)]
+    UnexpectedSequence(sequence) -> [
+      create_syntax_error("Unexpected sequence: " <> sequence),
     ]
   }
 }
 
-fn syntax_error(message: String) -> ValidationError {
-  ValidationError(
-    message: message,
-    field: option.None,
-    expected: option.None,
-    found: option.None,
-  )
+fn create_syntax_error(message: String) -> ValidationError {
+  ValidationError(message: message, field: None, expected: None, found: None)
 }
 
 fn format_single_decode_error(error: decode.DecodeError) -> ValidationError {
   let decode.DecodeError(expected, found, path) = error
-  let field_path = string.join(path, ".")
+  let field_path = join(path, ".")
 
   ValidationError(
     message: "Expected "
@@ -261,8 +266,8 @@ fn format_single_decode_error(error: decode.DecodeError) -> ValidationError {
       <> found
       <> " at "
       <> field_path,
-    field: option.Some(field_path),
-    expected: option.Some(expected),
-    found: option.Some(found),
+    field: Some(field_path),
+    expected: Some(expected),
+    found: Some(found),
   )
 }

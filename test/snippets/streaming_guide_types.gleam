@@ -5,11 +5,12 @@
 
 import dream/http/request.{type BodyReadError, type Request, Request}
 import dream/http/response.{
-  type Response, type ResponseBody, Bytes, Stream, Text, stream_response,
+  type Response, type ResponseBody, Bytes, File, Stream, Text, Upgrade,
+  create_stream_response,
 }
-import dream/http/status
-import gleam/bit_array
-import gleam/int
+import dream/http/status.{ok}
+import gleam/bit_array.{byte_size}
+import gleam/int.{to_string}
 import gleam/yielder.{type Yielder}
 
 // Buffered text response: the entire response is in memory
@@ -29,7 +30,7 @@ pub fn create_stream_body(file_chunks: Yielder(BitArray)) -> ResponseBody {
 
 // Stream with a custom content type
 pub fn create_csv_download(csv_rows: Yielder(BitArray)) -> Response {
-  stream_response(status.ok, csv_rows, "text/csv")
+  create_stream_response(ok, csv_rows, "text/csv")
 }
 
 // A streaming route gives the controller a request like this one
@@ -47,8 +48,10 @@ pub fn describe_body(body: ResponseBody) -> String {
     // Buffered text response
     Text(text) -> "Text: " <> text
     // Buffered binary response
-    Bytes(bytes) -> "Bytes: " <> int.to_string(bit_array.byte_size(bytes))
+    Bytes(bytes) -> "Bytes: " <> to_string(byte_size(bytes))
     // Streaming response
+    File(_) -> "File on disk"
+    Upgrade(_) -> "Protocol upgrade"
     Stream(_chunks) -> "Stream"
   }
 }

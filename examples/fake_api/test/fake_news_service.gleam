@@ -1,14 +1,14 @@
 //// The fake news service of the tests: two mock servers on localhost,
 //// started one time for a suite and stopped after its last test.
 
-import dream_http_client/client.{type ClientRequest}
+import dream_http_client/client.{type ClientRequest, timeout}
 import dream_mock_server/config.{type MockRoute, Exact, MockRoute}
-import dream_mock_server/server.{type ServerHandle}
-import gleam/http
+import dream_mock_server/server.{type ServerHandle, start_with_config}
+import gleam/http.{Get, Http}
 import gleam/option.{Some}
-import gleam/result
-import gleam/string
-import news_service
+import gleam/result.{map_error, try}
+import gleam/string.{inspect}
+import news_service.{feed_request}
 
 /// The two servers of the fake: one with our own answers, and one with
 /// the built-in endpoints of `dream_mock_server` for slow and streamed
@@ -32,7 +32,7 @@ pub fn news_routes() -> List(MockRoute) {
     MockRoute(
       path: "/v2/headlines",
       path_match: Exact,
-      method: Some(http.Get),
+      method: Some(Get),
       status: 200,
       body: "{\"headlines\":["
         <> "{\"title\":\"Gleam on the BEAM\",\"url\":\"https://news.example.com/1\"},"
@@ -42,14 +42,14 @@ pub fn news_routes() -> List(MockRoute) {
     MockRoute(
       path: "/v2/headlines-unavailable",
       path_match: Exact,
-      method: Some(http.Get),
+      method: Some(Get),
       status: 503,
       body: "Service Unavailable",
     ),
     MockRoute(
       path: "/v2/headlines-not-json",
       path_match: Exact,
-      method: Some(http.Get),
+      method: Some(Get),
       status: 200,
       body: "<html>Down for maintenance</html>",
     ),
@@ -59,15 +59,15 @@ pub fn news_routes() -> List(MockRoute) {
 /// Starts both servers. When the second one cannot start, it stops the
 /// first one, so that no server stays on after a failed setup.
 pub fn start() -> Result(FakeNews, String) {
-  use answers <- result.try(
-    server.start_with_config(answers_port, news_routes())
-    |> result.map_error(string.inspect),
+  use answers <- try(
+    start_with_config(answers_port, news_routes())
+    |> map_error(inspect),
   )
   case server.start(failures_port) {
     Ok(failures) -> Ok(FakeNews(answers:, failures:))
     Error(start_error) -> {
       server.stop(answers)
-      Error(string.inspect(start_error))
+      Error(inspect(start_error))
     }
   }
 }
@@ -81,6 +81,6 @@ pub fn stop(fake: FakeNews) -> Result(Nil, String) {
 /// The request of a feed at `path` on the fake, with a timeout of 500 ms,
 /// so that the test of a slow answer is fast.
 pub fn feed(port: Int, path: String) -> ClientRequest {
-  news_service.feed_request(http.Http, "localhost", port, path)
-  |> client.timeout(500)
+  feed_request(Http, "localhost", port, path)
+  |> timeout(500)
 }

@@ -44,3 +44,15 @@ gleam deps download
 - [dream](https://hexdocs.pm/dream) - v2.3.2
 
 ---
+
+## What's New
+
+Starting a second server on an occupied port reports the startup failure immediately.
+
+## Testing
+
+Bind a local port, then start a second instance on it and check the error.
+
+## Community
+
+When [reporting a problem](https://github.com/TrustBound/dream/issues), include the Dream 2.3.2 version and a minimal reproduction.

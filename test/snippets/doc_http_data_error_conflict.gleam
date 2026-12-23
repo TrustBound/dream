@@ -1,13 +1,13 @@
 //// Example for the doc of `error.Conflict`.
 
 import dream/http/error.{type Error, Conflict}
-import gleam/list
+import gleam/list.{contains}
 
 pub fn check_email(
   email: String,
   registered: List(String),
 ) -> Result(String, Error) {
-  case list.contains(registered, email) {
+  case contains(registered, email) {
     True -> Error(Conflict("Email already registered"))
     False -> Ok(email)
   }

@@ -4,17 +4,41 @@
 //// shown in docs/guides/api-patterns.md.
 
 import dream/context.{type AppContext}
-import dream/http.{
-  type Request, type Response, get_query_param, internal_server_error,
-  json_response, ok,
+import dream/http/api.{
+  type Request, type Response, create_json_response, get_query_param,
+  internal_server_error, ok,
 }
-import dream/http/error.{type Error}
-import gleam/int
-import gleam/json
-import gleam/list
+import dream/http/error.{type Error, error_to_status_code}
+import gleam/int.{parse, to_string as status_text}
+import gleam/io.{println_error}
+import gleam/json.{type Json, array, object, to_string}
+import gleam/list.{filter}
 import gleam/option.{type Option, None, Some}
 import gleam/order.{type Order}
 import gleam/string
+
+// services.gleam, models/product.gleam and views/product_view.gleam
+
+pub type Product {
+  Product(name: String, category: String, price: Int)
+}
+
+pub type ProductFilters {
+  ProductFilters(
+    category: Option(String),
+    min_price: Option(Int),
+    max_price: Option(Int),
+  )
+}
+
+pub type ProductSort {
+  SortByName
+  SortByPrice
+}
+
+pub type Services {
+  Services(products: List(Product))
+}
 
 pub fn index(
   request: Request,
@@ -25,9 +49,27 @@ pub fn index(
   let sort = parse_sort(request.query)
 
   case list_filtered(services.products, filters, sort) {
-    Ok(products) -> json_response(ok, list_to_json(products))
-    Error(_) -> internal_error_response()
+    Ok(products) -> create_json_response(ok, list_to_json(products))
+    Error(reason) -> {
+      println_error(
+        "Product query failed with status "
+        <> status_text(error_to_status_code(reason)),
+      )
+      internal_error_response()
+    }
   }
+}
+
+pub fn list_filtered(
+  products: List(Product),
+  filters: ProductFilters,
+  sort: ProductSort,
+) -> Result(List(Product), Error) {
+  // A real app filters and sorts in its database query here
+  products
+  |> filter(matches_filters(_, filters))
+  |> list.sort(compare_products(sort))
+  |> Ok
 }
 
 fn parse_filters(query: String) -> ProductFilters {
@@ -53,55 +95,22 @@ fn parse_optional_int(value: Option(String)) -> Option(Int) {
 }
 
 fn parse_int_string(text: String) -> Option(Int) {
-  case int.parse(text) {
+  case parse(text) {
     Ok(number) -> Some(number)
-    Error(_) -> None
+    Error(Nil) -> None
   }
 }
 
 fn internal_error_response() -> Response {
-  json_response(internal_server_error, "{\"error\": \"Internal server error\"}")
-}
-
-// services.gleam, models/product.gleam and views/product_view.gleam
-
-pub type Product {
-  Product(name: String, category: String, price: Int)
-}
-
-pub type ProductFilters {
-  ProductFilters(
-    category: Option(String),
-    min_price: Option(Int),
-    max_price: Option(Int),
+  create_json_response(
+    internal_server_error,
+    "{\"error\": \"Internal server error\"}",
   )
-}
-
-pub type ProductSort {
-  SortByName
-  SortByPrice
-}
-
-pub type Services {
-  Services(products: List(Product))
-}
-
-pub fn list_filtered(
-  products: List(Product),
-  filters: ProductFilters,
-  sort: ProductSort,
-) -> Result(List(Product), Error) {
-  // A real app filters and sorts in its database query here
-  products
-  |> list.filter(matches_filters(_, filters))
-  |> list.sort(compare_products(sort))
-  |> Ok
 }
 
 fn matches_filters(product: Product, filters: ProductFilters) -> Bool {
   matches_category(product, filters.category)
-  && is_at_least(product.price, filters.min_price)
-  && is_at_most(product.price, filters.max_price)
+  && is_in_price_range(product.price, filters)
 }
 
 fn matches_category(product: Product, category: Option(String)) -> Bool {
@@ -141,14 +150,18 @@ fn compare_by_price(first: Product, second: Product) -> Order {
 }
 
 fn list_to_json(products: List(Product)) -> String {
-  json.array(products, product_to_json)
-  |> json.to_string
+  array(products, product_to_json)
+  |> to_string
 }
 
-fn product_to_json(product: Product) -> json.Json {
-  json.object([
+fn product_to_json(product: Product) -> Json {
+  object([
     #("name", json.string(product.name)),
     #("category", json.string(product.category)),
     #("price", json.int(product.price)),
   ])
+}
+
+fn is_in_price_range(price: Int, filters: ProductFilters) -> Bool {
+  is_at_least(price, filters.min_price) && is_at_most(price, filters.max_price)
 }

@@ -4,18 +4,18 @@
 //// shown in the Recipes section of docs/reference/streaming-api.md.
 
 import dream/http/request.{type BodyReadError, type Request, Post, Stream}
-import dream/http/response.{type Response, text_response}
-import dream/http/status
-import dream/router.{type Router, router, stream_route}
-import gleam/bit_array
-import gleam/int
-import gleam/result
-import gleam/yielder
+import dream/http/response.{type Response, create_text_response}
+import dream/http/status.{bad_request, ok}
+import dream/router.{type Router, route_stream, router}
+import gleam/bit_array.{byte_size}
+import gleam/int.{to_string}
+import gleam/result.{map}
+import gleam/yielder.{try_fold}
 
 // Router
 pub fn create_router() -> Router(context, services) {
   router()
-  |> stream_route(
+  |> route_stream(
     method: Post,
     path: "/upload",
     controller: upload_file,
@@ -27,22 +27,22 @@ pub fn create_router() -> Router(context, services) {
 pub fn upload_file(request: Request, _context, _services) -> Response {
   case request.body {
     Stream(stream) ->
-      yielder.try_fold(stream, 0, add_chunk_size)
+      try_fold(stream, 0, add_chunk_size)
       |> respond_with_total
-    _ -> text_response(status.bad_request, "Expected streaming upload")
+    _ -> create_text_response(bad_request, "Expected streaming upload")
   }
 }
 
 fn respond_with_total(counted: Result(Int, BodyReadError)) -> Response {
   case counted {
     Ok(total_bytes) ->
-      text_response(
-        status.ok,
-        "Uploaded " <> int.to_string(total_bytes) <> " bytes",
+      create_text_response(
+        ok,
+        "Uploaded " <> to_string(total_bytes) <> " bytes",
       )
     // The connection broke before the client sent the whole body
     Error(_read_error) ->
-      text_response(status.bad_request, "The upload stopped before its end")
+      create_text_response(bad_request, "The upload stopped before its end")
   }
 }
 
@@ -50,6 +50,6 @@ fn add_chunk_size(
   total_bytes: Int,
   item: Result(BitArray, BodyReadError),
 ) -> Result(Int, BodyReadError) {
-  use chunk <- result.map(item)
-  total_bytes + bit_array.byte_size(chunk)
+  use chunk <- map(item)
+  total_bytes + byte_size(chunk)
 }

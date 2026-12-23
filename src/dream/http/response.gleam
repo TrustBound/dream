@@ -10,87 +10,101 @@
 //// ### Build responses <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_response_module.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
-//// import dream/http/response
-//// import dream/http/status
-//// import gleam/json
+//// import dream/http/response.{
+////   create_html_response, create_json_response, create_redirect_response,
+////   create_text_response,
+//// }
+//// import dream/http/status.{ok, see_other}
+//// import gleam/json.{type Json, to_string}
 ////
 //// // Text response
 //// pub fn greeting() {
-////   response.text_response(status.ok, "Hello, World!")
+////   create_text_response(ok, "Hello, World!")
 //// }
 ////
 //// // JSON response
-//// pub fn user(user_json: json.Json) {
-////   response.json_response(status.ok, json.to_string(user_json))
+//// pub fn user(user_json: Json) {
+////   create_json_response(ok, to_string(user_json))
 //// }
 ////
 //// // HTML response
 //// pub fn welcome_page() {
-////   response.html_response(status.ok, "<h1>Welcome</h1>")
+////   create_html_response(ok, "<h1>Welcome</h1>")
 //// }
 ////
 //// // Redirect
 //// pub fn login_redirect() {
-////   response.redirect_response(status.see_other, "/login")
+////   create_redirect_response(see_other, "/login")
 //// }
 //// ```
 
 import dream/http/cookie.{type Cookie}
 import dream/http/header.{type Header, Header}
-import gleam/option
-import gleam/yielder
+import dream/servers/mist/upgrade
+import gleam/option.{type Option, None, Some}
+import gleam/yielder.{type Yielder}
 
 /// Response body types
 ///
 /// Supports text, binary data, and streaming for different use cases:
 /// - `Text(String)` - For JSON, HTML, plain text, XML, etc.
 /// - `Bytes(BitArray)` - For images, PDFs, files, binary data
+/// - `File(path)` - A whole file on disk. Supply a trusted server path.
 /// - `Stream(Yielder)` - For large files, real-time data, AI responses
 ///
 /// Most responses use `Text` since JSON and HTML are text-based.
-/// Use `Bytes` for binary files and `Stream` for large or real-time data.
+/// Use `Bytes` for buffered data, `File` for a trusted local path and `Stream` for live data.
 ///
 /// ## Examples
 ///
 /// ### Response bodies <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_response_body.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/response.{type ResponseBody, Bytes, Stream, Text}
-/// import gleam/json
+/// import dream/http/response.{type ResponseBody, Bytes, File, Stream, Text}
+/// import gleam/json.{type Json, to_string}
 /// import gleam/yielder.{type Yielder}
 ///
 /// pub fn response_bodies(
-///   data: json.Json,
+///   data: Json,
 ///   image_data: BitArray,
 ///   file_chunks: Yielder(BitArray),
 /// ) -> List(ResponseBody) {
 ///   [
 ///     // Text responses (most common)
 ///     Text("Hello, World!"),
-///     Text(json.to_string(data)),
+///     Text(to_string(data)),
 ///     // Binary response
 ///     Bytes(image_data),
+///     File("public/sample.pdf"),
 ///     // Streaming response
 ///     Stream(file_chunks),
 ///   ]
 /// }
 /// ```
 pub type ResponseBody {
+  /// The body is already decoded as UTF-8 text.
   Text(String)
+  /// Keep binary data intact without attempting to decode it.
   Bytes(BitArray)
-  Stream(yielder.Yielder(BitArray))
+  /// Send the whole file from byte zero when the adapter writes the reply.
+  /// Never use an unchecked request path. For public folders use `static.serve`.
+  File(path: String)
+  /// Consume the body one chunk at a time.
+  Stream(Yielder(BitArray))
+  /// A protocol switch for the transport to run after the middleware chain.
+  Upgrade(upgrade.Upgrade)
 }
 
 /// HTTP response type
 ///
 /// Represents a complete HTTP response with status code, body, headers, and cookies.
-/// Use the response builder functions (`text_response`, `json_response`, etc.) rather
+/// Use the response builder functions (`create_text_response`, `create_json_response`, etc.) rather
 /// than constructing this directly.
 ///
 /// ## Fields
 ///
 /// - `status`: HTTP status code (200, 404, 500, etc.) - use constants from `dream/http/status`
-/// - `body`: Response body as Text, Bytes, or Stream
+/// - `body`: Response body as Text, Bytes, File, Stream or Upgrade
 /// - `headers`: List of HTTP headers
 /// - `cookies`: List of cookies to set (each becomes a separate `Set-Cookie` header)
 /// - `content_type`: Content-Type header value (automatically set by builders)
@@ -101,13 +115,13 @@ pub type ResponseBody {
 ///
 /// ```gleam
 /// import dream/http/header.{Header}
-/// import dream/http/response.{type Response, Response, Text}
-/// import dream/http/status
+/// import dream/http/response.{type Response, Response, Text, create_json_response}
+/// import dream/http/status.{ok}
 /// import gleam/option.{Some}
 ///
 /// // Using builder (recommended)
 /// pub fn with_builder(user_json: String) -> Response {
-///   response.json_response(status.ok, user_json)
+///   create_json_response(ok, user_json)
 /// }
 ///
 /// // Constructing directly (not recommended)
@@ -122,12 +136,13 @@ pub type ResponseBody {
 /// }
 /// ```
 pub type Response {
+  /// The status, body and metadata returned to the client.
   Response(
     status: Int,
     body: ResponseBody,
     headers: List(Header),
     cookies: List(Cookie),
-    content_type: option.Option(String),
+    content_type: Option(String),
   )
 }
 
@@ -141,20 +156,20 @@ pub type Response {
 /// ### Text response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_text_response.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/response.{text_response}
+/// import dream/http/response.{create_text_response}
 /// import dream/http/status.{ok}
 ///
 /// pub fn healthcheck(_request, _context, _services) {
-///   text_response(ok, "OK")
+///   create_text_response(ok, "OK")
 /// }
 /// ```
-pub fn text_response(status: Int, body: String) -> Response {
+pub fn create_text_response(status: Int, body: String) -> Response {
   Response(
     status: status,
     body: Text(body),
     headers: [Header("Content-Type", "text/plain; charset=utf-8")],
     cookies: [],
-    content_type: option.Some("text/plain; charset=utf-8"),
+    content_type: Some("text/plain; charset=utf-8"),
   )
 }
 
@@ -169,27 +184,27 @@ pub fn text_response(status: Int, body: String) -> Response {
 /// ### JSON response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_json_response.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/response.{json_response}
+/// import dream/http/response.{create_json_response}
 /// import dream/http/status.{ok}
-/// import gleam/json
+/// import gleam/json.{int, object, string, to_string}
 ///
 /// pub fn show_user(_request, _context, _services) {
 ///   let user_json =
-///     json.object([
-///       #("id", json.int(123)),
-///       #("name", json.string("Alice")),
+///     object([
+///       #("id", int(123)),
+///       #("name", string("Alice")),
 ///     ])
 ///
-///   json_response(ok, json.to_string(user_json))
+///   create_json_response(ok, to_string(user_json))
 /// }
 /// ```
-pub fn json_response(status: Int, body: String) -> Response {
+pub fn create_json_response(status: Int, body: String) -> Response {
   Response(
     status: status,
     body: Text(body),
     headers: [Header("Content-Type", "application/json; charset=utf-8")],
     cookies: [],
-    content_type: option.Some("application/json; charset=utf-8"),
+    content_type: Some("application/json; charset=utf-8"),
   )
 }
 
@@ -203,8 +218,8 @@ pub fn json_response(status: Int, body: String) -> Response {
 /// ### HTML response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_html_response.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/response
-/// import dream/http/status
+/// import dream/http/response.{create_html_response}
+/// import dream/http/status.{ok}
 ///
 /// pub fn index(_request, _context, _services) {
 ///   let html =
@@ -215,18 +230,18 @@ pub fn json_response(status: Int, body: String) -> Response {
 ///     </html>
 ///   "
 ///
-///   response.html_response(status.ok, html)
+///   create_html_response(ok, html)
 /// }
 /// ```
 ///
 /// Guide: [Render HTML and other formats](https://hexdocs.pm/dream/3.0.0/guides/templates.html).
-pub fn html_response(status: Int, body: String) -> Response {
+pub fn create_html_response(status: Int, body: String) -> Response {
   Response(
     status: status,
     body: Text(body),
     headers: [Header("Content-Type", "text/html; charset=utf-8")],
     cookies: [],
-    content_type: option.Some("text/html; charset=utf-8"),
+    content_type: Some("text/html; charset=utf-8"),
   )
 }
 
@@ -245,28 +260,25 @@ pub fn html_response(status: Int, body: String) -> Response {
 /// ### Redirect after a POST <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_redirect_response.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/response
-/// import dream/http/status
-/// import gleam/int
+/// import dream/http/response.{create_redirect_response}
+/// import dream/http/status.{see_other}
+/// import gleam/int.{to_string}
 ///
 /// pub fn create_post(_request, _context, _services) {
 ///   // After creating post, redirect to view it
 ///   let post_id = 123
-///   response.redirect_response(
-///     status.see_other,
-///     "/posts/" <> int.to_string(post_id),
-///   )
+///   create_redirect_response(see_other, "/posts/" <> to_string(post_id))
 /// }
 /// ```
 ///
 /// Guide: [Send responses, cookies and files](https://hexdocs.pm/dream/3.0.0/guides/responses.html).
-pub fn redirect_response(status: Int, location: String) -> Response {
+pub fn create_redirect_response(status: Int, location: String) -> Response {
   Response(
     status: status,
     body: Text(""),
     headers: [Header("Location", location)],
     cookies: [],
-    content_type: option.None,
+    content_type: None,
   )
 }
 
@@ -281,9 +293,12 @@ pub fn redirect_response(status: Int, location: String) -> Response {
 /// ### Empty response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_empty_response.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// import dream/http/error.{get_error_message}
 /// import dream/http/request.{type Request, get_int_param}
-/// import dream/http/response.{type Response}
-/// import dream/http/status
+/// import dream/http/response.{
+///   type Response, create_empty_response, create_text_response,
+/// }
+/// import dream/http/status.{bad_request, no_content}
 ///
 /// pub type Services {
 ///   Services(delete_user: fn(Int) -> Nil)
@@ -294,19 +309,20 @@ pub fn redirect_response(status: Int, location: String) -> Response {
 ///     Ok(user_id) -> {
 ///       // After successful deletion, return 204 with no body
 ///       services.delete_user(user_id)
-///       response.empty_response(status.no_content)
+///       create_empty_response(no_content)
 ///     }
-///     Error(message) -> response.text_response(status.bad_request, message)
+///     Error(reason) ->
+///       create_text_response(bad_request, get_error_message(reason))
 ///   }
 /// }
 /// ```
-pub fn empty_response(status: Int) -> Response {
+pub fn create_empty_response(status: Int) -> Response {
   Response(
     status: status,
     body: Text(""),
     headers: [],
     cookies: [],
-    content_type: option.None,
+    content_type: None,
   )
 }
 
@@ -320,19 +336,22 @@ pub fn empty_response(status: Int) -> Response {
 /// ### Binary response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_binary_response.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/response
-/// import dream/http/status
-/// import simplifile
+/// import dream/http/response.{create_binary_response, create_empty_response}
+/// import dream/http/status.{not_found, ok}
+/// import gleam/io.{println_error}
+/// import simplifile.{describe_error, read_bits}
 ///
 /// pub fn serve_image(_request, _context, _services) {
-///   case simplifile.read_bits("logo.png") {
-///     Ok(image_data) ->
-///       response.binary_response(status.ok, image_data, "image/png")
-///     Error(_) -> response.empty_response(status.not_found)
+///   case read_bits("logo.png") {
+///     Ok(image_data) -> create_binary_response(ok, image_data, "image/png")
+///     Error(reason) -> {
+///       println_error("Cannot read the logo. " <> describe_error(reason))
+///       create_empty_response(not_found)
+///     }
 ///   }
 /// }
 /// ```
-pub fn binary_response(
+pub fn create_binary_response(
   status: Int,
   body: BitArray,
   content_type: String,
@@ -342,7 +361,7 @@ pub fn binary_response(
     body: Bytes(body),
     headers: [Header("Content-Type", content_type)],
     cookies: [],
-    content_type: option.Some(content_type),
+    content_type: Some(content_type),
   )
 }
 
@@ -358,9 +377,9 @@ pub fn binary_response(
 /// ### Stream a CSV file <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_stream_response.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/response
-/// import dream/http/status
-/// import gleam/yielder
+/// import dream/http/response.{create_stream_response}
+/// import dream/http/status.{ok}
+/// import gleam/yielder.{from_list, map}
 ///
 /// pub type Services {
 ///   Services(user_names: List(String))
@@ -369,11 +388,11 @@ pub fn binary_response(
 /// pub fn export_users(_request, _context, services: Services) {
 ///   let user_stream =
 ///     services.user_names
-///     |> yielder.from_list
-///     |> yielder.map(user_to_csv_row)
-///     |> yielder.map(fn(row) { <<row:utf8>> })
+///     |> from_list
+///     |> map(user_to_csv_row)
+///     |> map(fn(row) { <<row:utf8>> })
 ///
-///   response.stream_response(status.ok, user_stream, "text/csv")
+///   create_stream_response(ok, user_stream, "text/csv")
 /// }
 ///
 /// fn user_to_csv_row(name: String) -> String {
@@ -382,9 +401,9 @@ pub fn binary_response(
 /// ```
 ///
 /// Guide: [Stream responses and uploads](https://hexdocs.pm/dream/3.0.0/guides/streaming.html).
-pub fn stream_response(
+pub fn create_stream_response(
   status: Int,
-  stream: yielder.Yielder(BitArray),
+  stream: Yielder(BitArray),
   content_type: String,
 ) -> Response {
   Response(
@@ -392,7 +411,7 @@ pub fn stream_response(
     body: Stream(stream),
     headers: [Header("Content-Type", content_type)],
     cookies: [],
-    content_type: option.Some(content_type),
+    content_type: Some(content_type),
   )
 }
 
@@ -418,20 +437,22 @@ pub fn stream_response(
 /// ### Create an SSE response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_sse_response.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/response.{type Response, sse_response}
+/// //// Example for the doc of `response.sse_response`.
+///
+/// import dream/http/response.{type Response, create_sse_response}
 /// import dream/http/status.{ok}
-/// import gleam/yielder
+/// import gleam/yielder.{from_list}
 ///
 /// pub fn events() -> Response {
-///   let stream = yielder.from_list([<<"data: hello\n\n":utf8>>])
+///   let stream = from_list([<<"data: hello\n\n":utf8>>])
 ///   // Headers: Content-Type: text/event-stream, Cache-Control: no-cache,
 ///   // Connection: keep-alive
-///   sse_response(ok, stream, "text/event-stream")
+///   create_sse_response(ok, stream, "text/event-stream")
 /// }
 /// ```
-pub fn sse_response(
+pub fn create_sse_response(
   status: Int,
-  stream: yielder.Yielder(BitArray),
+  stream: Yielder(BitArray),
   content_type: String,
 ) -> Response {
   Response(
@@ -443,6 +464,6 @@ pub fn sse_response(
       Header("Connection", "keep-alive"),
     ],
     cookies: [],
-    content_type: option.Some(content_type),
+    content_type: Some(content_type),
   )
 }

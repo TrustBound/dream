@@ -3,13 +3,15 @@
 //// A middleware that finds the user for a token, puts the user in a custom
 //// context, and passes the new context to the controller.
 
-import dream/http.{type Request, type Response, ok, text_response, unauthorized}
+import dream/http/api.{
+  type Request, type Response, create_text_response, ok, unauthorized,
+}
 import dream/http/header.{get_header}
 import dream/http/request.{Get}
 import dream/router.{type Router, route, router}
-import gleam/list
-import gleam/option.{type Option, None, Some}
-import gleam/result
+import gleam/list.{key_find}
+import gleam/option.{type Option, None, Some, to_result}
+import gleam/result.{try}
 
 pub type User {
   User(name: String)
@@ -34,15 +36,8 @@ pub fn auth_middleware(
       let updated_context = AuthContext(..context, user: Some(user))
       next(request, updated_context, services)
     }
-    Error(Nil) -> text_response(unauthorized, "Unauthorized")
+    Error(Nil) -> create_text_response(unauthorized, "Unauthorized")
   }
-}
-
-fn find_user(request: Request, services: Services) -> Result(User, Nil) {
-  use token <- result.try(
-    get_header(request.headers, "Authorization") |> option.to_result(Nil),
-  )
-  list.key_find(services.users_by_token, token)
 }
 
 pub fn show_profile(
@@ -51,8 +46,8 @@ pub fn show_profile(
   _services: Services,
 ) -> Response {
   case context.user {
-    Some(user) -> text_response(ok, "Hello, " <> user.name)
-    None -> text_response(unauthorized, "Unauthorized")
+    Some(user) -> create_text_response(ok, "Hello, " <> user.name)
+    None -> create_text_response(unauthorized, "Unauthorized")
   }
 }
 
@@ -61,4 +56,11 @@ pub fn create_router() -> Router(AuthContext, Services) {
   |> route(method: Get, path: "/profile", controller: show_profile, middleware: [
     auth_middleware,
   ])
+}
+
+fn find_user(request: Request, services: Services) -> Result(User, Nil) {
+  use token <- try(
+    get_header(request.headers, "Authorization") |> to_result(Nil),
+  )
+  key_find(services.users_by_token, token)
 }

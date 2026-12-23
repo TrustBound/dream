@@ -61,8 +61,8 @@ Dream apps should read configuration from environment variables (12-factor app s
 
 ```gleam
 // config.gleam
-import envoy
-import gleam/int
+import envoy.{get}
+import gleam/int.{parse}
 import gleam/result.{replace_error, try}
 
 pub type Config {
@@ -71,14 +71,14 @@ pub type Config {
 
 pub fn load() -> Result(Config, String) {
   use database_url <- try(
-    envoy.get("DATABASE_URL")
+    get("DATABASE_URL")
     |> replace_error("DATABASE_URL not set"),
   )
 
   use port <- try(read_port())
 
   use secret_key <- try(
-    envoy.get("SECRET_KEY")
+    get("SECRET_KEY")
     |> replace_error("SECRET_KEY not set"),
   )
 
@@ -87,10 +87,10 @@ pub fn load() -> Result(Config, String) {
 
 // PORT is optional, but a PORT that is not a number is an error
 fn read_port() -> Result(Int, String) {
-  case envoy.get("PORT") {
+  case get("PORT") {
     Error(Nil) -> Ok(3000)
     Ok(value) ->
-      int.parse(value)
+      parse(value)
       |> replace_error("PORT must be a number, got: " <> value)
   }
 }
@@ -98,7 +98,7 @@ fn read_port() -> Result(Int, String) {
 
 Start the server with the port from `Config`. `start_server` keeps running until the server stops:
 
-### Start the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/deployment_guide_app.gleam#L38-L50"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/deployment_guide_app.gleam#L43-L55"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_server(services: Services) {
@@ -106,13 +106,13 @@ pub fn create_server(services: Services) {
   |> server.services(services)
   |> server.router(create_router())
   // Listen on all interfaces
-  |> server.bind("0.0.0.0")
+  |> bind("0.0.0.0")
 }
 
 pub fn start_server(services: Services, port: Int) {
   let assert Ok(Nil) =
     create_server(services)
-    |> server.listen(port)
+    |> listen(port)
 }
 ```
 
@@ -120,7 +120,7 @@ pub fn start_server(services: Services, port: Int) {
 
 Add a health endpoint. `check_database` is a function in `Services`, so a test can give a stub. In production, make it run `SELECT 1` through dream_postgres:
 
-### The health check controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/deployment_guide_app.gleam#L13-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The health check controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/deployment_guide_app.gleam#L14-L31"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Services {
@@ -133,15 +133,19 @@ pub fn health_check(
   services: Services,
 ) -> Response {
   case services.check_database() {
-    Ok(Nil) -> text_response(ok, "OK")
-    Error(_reason) -> text_response(service_unavailable, "Database unavailable")
+    Ok(Nil) -> create_text_response(ok, "OK")
+    Error(reason) -> {
+      println_error("Service request failed. " <> reason)
+
+      create_text_response(service_unavailable, "Database unavailable")
+    }
   }
 }
 ```
 
 Add to router:
 
-### The health route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/deployment_guide_app.gleam#L28-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The health route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/deployment_guide_app.gleam#L33-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_router() -> Router(EmptyContext, Services) {
@@ -345,14 +349,14 @@ Log to stdout/stderr. Let your infrastructure handle log aggregation:
 ### JSON log lines <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/deployment_guide_logging.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import gleam/io
-import gleam/json.{type Json}
-import gleam/time/calendar
-import gleam/time/timestamp.{type Timestamp}
+import gleam/io.{println}
+import gleam/json.{type Json, object, string, to_string}
+import gleam/time/calendar.{utc_offset}
+import gleam/time/timestamp.{type Timestamp, system_time, to_rfc3339}
 
 pub fn log_info(message: String, metadata: Json) -> Nil {
-  format_info_line(message, metadata, timestamp.system_time())
-  |> io.println
+  format_info_line(message, metadata, system_time())
+  |> println
 }
 
 pub fn format_info_line(
@@ -360,14 +364,14 @@ pub fn format_info_line(
   metadata: Json,
   time: Timestamp,
 ) -> String {
-  json.object([
-    #("level", json.string("info")),
-    #("message", json.string(message)),
+  object([
+    #("level", string("info")),
+    #("message", string(message)),
     #("metadata", metadata),
     // ISO 8601 in UTC, for example 2026-01-31T09:30:00Z
-    #("timestamp", json.string(timestamp.to_rfc3339(time, calendar.utc_offset))),
+    #("timestamp", string(to_rfc3339(time, utc_offset))),
   ])
-  |> json.to_string
+  |> to_string
 }
 ```
 
@@ -382,13 +386,13 @@ Log key metrics:
 ##### Request log lines <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/deployment_guide_request_log.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream/http.{type Request, type Response, method_to_string}
-import gleam/io
-import gleam/json
+import dream/http/api.{type Request, type Response, method_to_string}
+import gleam/io.{println}
+import gleam/json.{int, object, string, to_string}
 
 pub fn log_request(request: Request, response: Response, duration_ms: Int) {
   format_request_line(request, response, duration_ms)
-  |> io.println
+  |> println
 }
 
 pub fn format_request_line(
@@ -396,14 +400,14 @@ pub fn format_request_line(
   response: Response,
   duration_ms: Int,
 ) -> String {
-  json.object([
-    #("type", json.string("request")),
-    #("method", json.string(method_to_string(request.method))),
-    #("path", json.string(request.path)),
-    #("status", json.int(response.status)),
-    #("duration_ms", json.int(duration_ms)),
+  object([
+    #("type", string("request")),
+    #("method", string(method_to_string(request.method))),
+    #("path", string(request.path)),
+    #("status", int(response.status)),
+    #("duration_ms", int(duration_ms)),
   ])
-  |> json.to_string
+  |> to_string
 }
 ```
 
@@ -501,12 +505,12 @@ Standard container deployment:
 #### Pool size <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/deployment_guide_postgres.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_postgres/config.{type Config, default_config, pool_size}
+import dream_postgres/config.{type Config, default_config, set_pool_size}
 
 pub fn create_database_config() -> Config {
   default_config()
   // Adjust based on load
-  |> pool_size(15)
+  |> set_pool_size(15)
 }
 ```
 
@@ -520,7 +524,7 @@ The BEAM handles thousands of concurrent connections per core. You don't need to
 
 Serve static assets from CDN or object storage (S3, Cloudflare, etc.). Don't serve them from your Dream app. Use Dream for dynamic content only.
 
-In development, or for a small number of files, `dream/controllers/static` can serve files from a directory. `static.serve` sends a file, and stops paths that try to leave the root directory. It takes a `Config`. `static.default_config` serves `index.html` for a directory and does not list directories. `static.with_directory_listing` turns on the directory listing, `static.without_index` turns off `index.html`, and `static.with_custom_404` sets your own controller for a file that is not there. Each function has an example in its doc comment on [HexDocs](https://hexdocs.pm/dream/3.0.0/dream/controllers/static.html).
+In development, or for a small number of files, `dream/controllers/static` can serve files from a directory. `static.serve` sends a file, and stops paths that try to leave the root directory. It takes a `Config`. `static.default_config` serves `index.html` for a directory and does not list directories. `static.set_directory_listing` turns on the directory listing, `static.remove_index` turns off `index.html`, and `static.set_custom_404` sets your own controller for a file that is not there. Each function has an example in its doc comment on [HexDocs](https://hexdocs.pm/dream/3.0.0/dream/controllers/static.html).
 
 ## Security checklist
 
@@ -546,44 +550,14 @@ The health check gets its database check from `Services`, so a test gives it a s
 //// database check is a function in Services, so a test gives a stub.
 
 import dream/context.{EmptyContext}
-import dream/dream
+import dream/dream.{route_request}
 import dream/http/request.{type Request, Get, Http, Http1, Request}
 import dream/http/response.{Text}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/option
-import snippets/deployment_guide_app.{Services}
-
-fn health_request() -> Request {
-  Request(
-    method: Get,
-    protocol: Http,
-    version: Http1,
-    path: "/health",
-    query: "",
-    params: [],
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
-    body: request.Text(""),
-    headers: [],
-    cookies: [],
-    content_type: option.None,
-    content_length: option.None,
-  )
-}
-
-fn ask_health(
-  check_database: fn() -> Result(Nil, String),
-) -> response.Response {
-  dream.route_request(
-    deployment_guide_app.create_router(),
-    health_request(),
-    EmptyContext,
-    Services(check_database: check_database),
-  )
-}
+import gleam/option.{None}
+import snippets/deployment_guide_app.{Services, create_router}
 
 pub fn tests() -> TestSuite {
   describe("GET /health", [
@@ -618,6 +592,36 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("the body should say the database is unavailable")
     }),
   ])
+}
+
+fn health_request() -> Request {
+  Request(
+    method: Get,
+    protocol: Http,
+    version: Http1,
+    path: "/health",
+    query: "",
+    params: [],
+    host: None,
+    port: None,
+    remote_address: None,
+    body: request.Text(""),
+    headers: [],
+    cookies: [],
+    content_type: None,
+    content_length: None,
+  )
+}
+
+fn ask_health(
+  check_database: fn() -> Result(Nil, String),
+) -> response.Response {
+  route_request(
+    create_router(),
+    health_request(),
+    EmptyContext,
+    Services(check_database: check_database),
+  )
 }
 ```
 

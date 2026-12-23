@@ -1,22 +1,25 @@
 //// Concepts: a logging middleware, and middleware on routes
 
-import dream/http.{type Request, type Response, forbidden, ok, text_response}
+import dream/http/api.{
+  type Request, type Response, create_text_response, forbidden, method_to_string,
+  ok,
+}
 import dream/http/request.{Get, Post}
 import dream/router.{type Router, route, router}
-import gleam/int
-import gleam/io
+import gleam/int.{to_string}
+import gleam/io.{println}
 import gleam/option.{Some}
 import gleam/time/duration.{type Duration}
-import gleam/time/timestamp
+import gleam/time/timestamp.{difference, system_time}
 import snippets/concepts_context.{type AuthContext, User, auth_middleware}
 
 pub fn logging_middleware(request, context, services, next) {
-  let start_time = timestamp.system_time()
+  let start_time = system_time()
 
   // Call next (could be another middleware or the controller action)
   let response = next(request, context, services)
 
-  let duration = timestamp.difference(start_time, timestamp.system_time())
+  let duration = difference(start_time, system_time())
   log_request(request, response, duration)
 
   // Return (possibly modified) response
@@ -42,14 +45,14 @@ fn log_request(
   response: Response,
   duration: Duration,
 ) -> Nil {
-  io.println(
-    http.method_to_string(request.method)
+  println(
+    method_to_string(request.method)
     <> " "
     <> request.path
     <> " "
-    <> int.to_string(response.status)
+    <> to_string(response.status)
     <> " in "
-    <> int.to_string(duration.to_milliseconds(duration))
+    <> to_string(duration.to_milliseconds(duration))
     <> " ms",
   )
 }
@@ -62,7 +65,7 @@ fn admin_check_middleware(
 ) -> Response {
   case context.user {
     Some(User(role: "admin", ..)) -> next(request, context, services)
-    _ -> text_response(forbidden, "Admins only")
+    _ -> create_text_response(forbidden, "Admins only")
   }
 }
 
@@ -71,7 +74,7 @@ fn home(
   _context: AuthContext,
   _services: services,
 ) -> Response {
-  text_response(ok, "Welcome")
+  create_text_response(ok, "Welcome")
 }
 
 fn admin(
@@ -79,5 +82,5 @@ fn admin(
   _context: AuthContext,
   _services: services,
 ) -> Response {
-  text_response(ok, "Admin area")
+  create_text_response(ok, "Admin area")
 }

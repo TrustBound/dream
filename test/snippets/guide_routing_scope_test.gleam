@@ -2,7 +2,7 @@
 ////
 //// The app is test/snippets/guide_routing_scope_app.gleam.
 
-import dream/dream
+import dream/dream.{route_request}
 import dream/http/header.{type Header, Header, get_header}
 import dream/http/request.{
   type Method, type Request, Get, Http, Http1, Post, Request,
@@ -12,46 +12,8 @@ import dream/router.{EmptyServices}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/option.{type Option}
-import snippets/guide_routing_scope_app.{Context}
-
-fn request(method: Method, path: String, headers: List(Header)) -> Request {
-  Request(
-    method: method,
-    protocol: Http,
-    version: Http1,
-    path: path,
-    query: "",
-    params: [],
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
-    body: request.Text(""),
-    headers: headers,
-    cookies: [],
-    content_type: option.None,
-    content_length: option.None,
-  )
-}
-
-/// The status and the body of the answer
-fn send(request: Request) -> #(Int, ResponseBody) {
-  let response = answer(request)
-  #(response.status, response.body)
-}
-
-fn answer(request: Request) -> response.Response {
-  dream.route_request(
-    guide_routing_scope_app.create_router(),
-    request,
-    Context(request_id: "request-1"),
-    EmptyServices,
-  )
-}
-
-fn header_of(request: Request, name: String) -> Option(String) {
-  get_header(answer(request).headers, name)
-}
+import gleam/option.{type Option, None, Some}
+import snippets/guide_routing_scope_app.{Context, create_router}
 
 pub fn tests() -> TestSuite {
   describe("scopes", [
@@ -104,7 +66,7 @@ pub fn tests() -> TestSuite {
       // Assert
       allow
       |> should
-      |> be_equal(option.Some("GET"))
+      |> be_equal(Some("GET"))
       |> or_fail_with("POST /members/teams/7 should get Allow: GET")
     }),
     it("adds the Cache-Control header to /about", fn() {
@@ -117,8 +79,46 @@ pub fn tests() -> TestSuite {
       // Assert
       cache_control
       |> should
-      |> be_equal(option.Some("public, max-age=60"))
+      |> be_equal(Some("public, max-age=60"))
       |> or_fail_with("GET /about should have Cache-Control")
     }),
   ])
+}
+
+fn request(method: Method, path: String, headers: List(Header)) -> Request {
+  Request(
+    method: method,
+    protocol: Http,
+    version: Http1,
+    path: path,
+    query: "",
+    params: [],
+    host: None,
+    port: None,
+    remote_address: None,
+    body: request.Text(""),
+    headers: headers,
+    cookies: [],
+    content_type: None,
+    content_length: None,
+  )
+}
+
+/// The status and the body of the answer
+fn send(request: Request) -> #(Int, ResponseBody) {
+  let response = answer(request)
+  #(response.status, response.body)
+}
+
+fn answer(request: Request) -> response.Response {
+  route_request(
+    create_router(),
+    request,
+    Context(request_id: "request-1"),
+    EmptyServices,
+  )
+}
+
+fn header_of(request: Request, name: String) -> Option(String) {
+  get_header(answer(request).headers, name)
 }

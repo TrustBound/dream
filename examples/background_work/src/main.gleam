@@ -5,27 +5,36 @@
 ////   curl -i -X POST --data 'one two three' http://localhost:3000/jobs
 ////   curl -i http://localhost:3000/jobs/1
 
-import app
-import dream/servers/mist/server
-import gleam/io
+import app.{start}
+import dream/servers/mist/server.{bind, listen}
+import gleam/io.{println, println_error}
 import job_worker.{Settings}
-import report
+import report.{summarise}
 import router.{create_router}
 import services.{type Services}
 
+/// Start the background work application and listen for incoming requests.
+///
+/// ```gleam
+/// import main.{main}
+///
+/// pub fn start_example() {
+///   main()
+/// }
+/// ```
 pub fn main() -> Nil {
   let settings =
     Settings(
-      run_job: report.summarise,
+      run_job: summarise,
       max_queued: 100,
       job_timeout: 30_000,
       cleanup_interval: 60_000,
-      log: io.println,
+      log: println,
     )
   // The job worker starts before the server, so the first request finds it
-  case app.start("jobs", settings) {
+  case start("jobs", settings) {
     Ok(started) -> start_server(started.services)
-    Error(message) -> io.println_error("The app did not start: " <> message)
+    Error(message) -> println_error("The app did not start: " <> message)
   }
 }
 
@@ -34,7 +43,7 @@ fn start_server(services: Services) -> Nil {
     server.server()
     |> server.services(services)
     |> server.router(create_router())
-    |> server.bind("localhost")
-    |> server.listen(3000)
+    |> bind("localhost")
+    |> listen(3000)
   Nil
 }

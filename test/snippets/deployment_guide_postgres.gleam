@@ -1,7 +1,7 @@
-import dream_postgres/config.{type Config, default_config, pool_size}
+import dream_postgres/config.{type Config, default_config, set_pool_size}
 
 pub fn create_database_config() -> Config {
   default_config()
   // Adjust based on load
-  |> pool_size(15)
+  |> set_pool_size(15)
 }

@@ -4,38 +4,40 @@
 //// Each test runs snippet code and checks one exact value.
 
 import dream/context.{EmptyContext}
-import dream/dream
-import dream/http/error.{BadRequest, NotFound}
+import dream/dream.{route_request}
+import dream/http/error.{BadRequest, InternalServerError, NotFound}
 import dream/http/header.{Header}
 import dream/http/request.{type Request, Get, Post, Request}
 import dream/http/response.{type Response}
 import dream/router.{route, router}
-import dream/servers/mist/server.{listen_with_handle, stop}
+import dream/servers/mist/server.{start_with_handle, stop}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
-import fixtures/request as test_request
-import gleam/bit_array
+import fixtures/request.{
+  create_request, create_request_with_body, create_request_with_params,
+} as _
+import gleam/bit_array.{to_string}
 import gleam/dynamic.{type Dynamic}
-import gleam/json
+import gleam/json.{int, object}
 import gleam/option.{None}
-import gleam/string
-import gleam/time/timestamp
+import gleam/string.{split_once}
+import gleam/time/timestamp.{from_unix_seconds}
 import matchers/extract_body_text.{extract_body_text}
 import matchers/extract_response_status.{extract_response_status}
-import snippets/authentication_guide_app
+import snippets/authentication_guide_app.{show_profile}
 import snippets/authentication_guide_context.{User, default_context}
-import snippets/deployment_guide_app
-import snippets/deployment_guide_logging
-import snippets/deployment_guide_request_log
-import snippets/multiple_formats_guide_task_view
-import snippets/multiple_formats_guide_tasks
-import snippets/operations_guide_posts.{Post as BlogPost}
-import snippets/operations_guide_tasks
-import snippets/templates_guide_components
-import snippets/templates_guide_forms
-import snippets/templates_guide_greeting
-import snippets/templates_guide_layouts
+import snippets/deployment_guide_app.{create_server}
+import snippets/deployment_guide_logging.{format_info_line, log_info}
+import snippets/deployment_guide_request_log.{format_request_line, log_request}
+import snippets/multiple_formats_guide_task_view.{to_json}
+import snippets/multiple_formats_guide_tasks.{detect_format, show}
+import snippets/operations_guide_posts.{Post as BlogPost, publish_post}
+import snippets/operations_guide_tasks.{reorder, reorder_task}
+import snippets/templates_guide_components.{save_button, task_card}
+import snippets/templates_guide_forms.{task_form}
+import snippets/templates_guide_greeting.{greet}
+import snippets/templates_guide_layouts.{build_page}
 import snippets/templates_guide_pages
 import snippets/templates_guide_task.{Tag, Task}
 import snippets/templates_guide_views
@@ -61,7 +63,7 @@ fn authentication_services() -> authentication_guide_app.Services {
 }
 
 fn route_authentication_request(request: Request) -> Response {
-  dream.route_request(
+  route_request(
     authentication_guide_app.create_router(),
     request,
     default_context,
@@ -90,7 +92,7 @@ fn authentication_tests() -> UnitNode {
     }),
     it("GET / needs no token", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
 
       // Act
       let response = route_authentication_request(request)
@@ -104,7 +106,7 @@ fn authentication_tests() -> UnitNode {
     }),
     it("GET /profile without a header returns 401", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/profile")
+      let request = create_request(Get, "/profile")
 
       // Act
       let response = route_authentication_request(request)
@@ -118,7 +120,7 @@ fn authentication_tests() -> UnitNode {
     }),
     it("GET /profile without a header says the header is missing", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/profile")
+      let request = create_request(Get, "/profile")
 
       // Act
       let response = route_authentication_request(request)
@@ -133,7 +135,7 @@ fn authentication_tests() -> UnitNode {
     it("GET /profile with an unknown token says the token is invalid", fn() {
       // Arrange
       let request =
-        test_request.create_request(Get, "/profile")
+        create_request(Get, "/profile")
         |> with_header("Authorization", "Bearer not-a-real-token")
 
       // Act
@@ -149,7 +151,7 @@ fn authentication_tests() -> UnitNode {
     it("GET /profile with a token but no Bearer prefix is invalid", fn() {
       // Arrange
       let request =
-        test_request.create_request(Get, "/profile")
+        create_request(Get, "/profile")
         |> with_header("Authorization", "token-ada-123")
 
       // Act
@@ -165,7 +167,7 @@ fn authentication_tests() -> UnitNode {
     it("GET /profile with a valid token returns the user as JSON", fn() {
       // Arrange
       let request =
-        test_request.create_request(Get, "/profile")
+        create_request(Get, "/profile")
         |> with_header("Authorization", "Bearer token-ada-123")
 
       // Act
@@ -183,7 +185,7 @@ fn authentication_tests() -> UnitNode {
     it("POST /posts with a valid token returns 201", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_body(Post, "/posts", "Hello")
+        create_request_with_body(Post, "/posts", "Hello")
         |> with_header("Authorization", "Bearer token-ada-123")
 
       // Act
@@ -198,15 +200,11 @@ fn authentication_tests() -> UnitNode {
     }),
     it("show_profile with no user in the context returns 401", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/profile")
+      let request = create_request(Get, "/profile")
 
       // Act
       let response =
-        authentication_guide_app.show_profile(
-          request,
-          default_context,
-          authentication_services(),
-        )
+        show_profile(request, default_context, authentication_services())
 
       // Assert
       response
@@ -233,9 +231,9 @@ fn unhealthy_services() -> deployment_guide_app.Services {
 }
 
 fn route_health_request(services: deployment_guide_app.Services) -> Response {
-  dream.route_request(
+  route_request(
     deployment_guide_app.create_router(),
-    test_request.create_request(Get, "/health"),
+    create_request(Get, "/health"),
     EmptyContext,
     services,
   )
@@ -300,16 +298,11 @@ fn deployment_tests() -> UnitNode {
     }),
     it("format_info_line writes one JSON line", fn() {
       // Arrange
-      let metadata = json.object([#("port", json.int(3000))])
-      let time = timestamp.from_unix_seconds(1_767_225_600)
+      let metadata = object([#("port", int(3000))])
+      let time = from_unix_seconds(1_767_225_600)
 
       // Act
-      let line =
-        deployment_guide_logging.format_info_line(
-          "Server started",
-          metadata,
-          time,
-        )
+      let line = format_info_line("Server started", metadata, time)
 
       // Assert
       line
@@ -321,10 +314,10 @@ fn deployment_tests() -> UnitNode {
     }),
     it("log_info prints and returns Nil", fn() {
       // Arrange
-      let metadata = json.object([#("test", json.string("log_info"))])
+      let metadata = object([#("test", json.string("log_info"))])
 
       // Act
-      let result = deployment_guide_logging.log_info("Snippet test", metadata)
+      let result = log_info("Snippet test", metadata)
 
       // Assert
       result
@@ -334,12 +327,11 @@ fn deployment_tests() -> UnitNode {
     }),
     it("format_request_line writes one JSON line", fn() {
       // Arrange
-      let request = test_request.create_request(Post, "/tasks")
-      let response = response.text_response(201, "Created")
+      let request = create_request(Post, "/tasks")
+      let response = response.create_text_response(201, "Created")
 
       // Act
-      let line =
-        deployment_guide_request_log.format_request_line(request, response, 12)
+      let line = format_request_line(request, response, 12)
 
       // Assert
       line
@@ -351,12 +343,11 @@ fn deployment_tests() -> UnitNode {
     }),
     it("log_request prints and returns Nil", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/health")
-      let response = response.text_response(200, "OK")
+      let request = create_request(Get, "/health")
+      let response = response.create_text_response(200, "OK")
 
       // Act
-      let result =
-        deployment_guide_request_log.log_request(request, response, 3)
+      let result = log_request(request, response, 3)
 
       // Assert
       result
@@ -369,8 +360,8 @@ fn deployment_tests() -> UnitNode {
 
 fn request_health_over_tcp(port: Int) -> Result(String, String) {
   let started =
-    deployment_guide_app.create_server(healthy_services())
-    |> listen_with_handle(port)
+    create_server(healthy_services())
+    |> start_with_handle(port)
   case started {
     Ok(handle) -> {
       let reply =
@@ -398,14 +389,14 @@ fn extract_http_body(
 }
 
 fn split_http_body(bytes: BitArray) -> Result(String, String) {
-  case bit_array.to_string(bytes) {
+  case to_string(bytes) {
     Ok(text) -> body_after_headers(text)
     Error(Nil) -> Error("response is not UTF-8")
   }
 }
 
 fn body_after_headers(text: String) -> Result(String, String) {
-  case string.split_once(text, "\r\n\r\n") {
+  case split_once(text, "\r\n\r\n") {
     Ok(#(_headers, body)) -> Ok(body)
     Error(Nil) -> Error("response has no header end: " <> text)
   }
@@ -439,13 +430,8 @@ const fix_bug_card =
 fn route_task_request(request: Request) -> Response {
   let task_router =
     router()
-    |> route(
-      method: Get,
-      path: "/tasks/:id",
-      controller: multiple_formats_guide_tasks.show,
-      middleware: [],
-    )
-  dream.route_request(
+    |> route(method: Get, path: "/tasks/:id", controller: show, middleware: [])
+  route_request(
     task_router,
     request,
     EmptyContext,
@@ -457,7 +443,7 @@ fn multiple_formats_tests() -> UnitNode {
   group("multiple formats guide", [
     it("GET /tasks/1 returns JSON by default", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/tasks/1")
+      let request = create_request(Get, "/tasks/1")
 
       // Act
       let response = route_task_request(request)
@@ -471,7 +457,7 @@ fn multiple_formats_tests() -> UnitNode {
     }),
     it("GET /tasks/1.json returns JSON", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/tasks/1.json")
+      let request = create_request(Get, "/tasks/1.json")
 
       // Act
       let response = route_task_request(request)
@@ -485,7 +471,7 @@ fn multiple_formats_tests() -> UnitNode {
     }),
     it("GET /tasks/1.html returns the full page", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/tasks/1.html")
+      let request = create_request(Get, "/tasks/1.html")
 
       // Act
       let response = route_task_request(request)
@@ -504,7 +490,7 @@ fn multiple_formats_tests() -> UnitNode {
     it("GET /tasks/1 with HX-Request returns the card partial", fn() {
       // Arrange
       let request =
-        test_request.create_request(Get, "/tasks/1")
+        create_request(Get, "/tasks/1")
         |> with_header("HX-Request", "true")
 
       // Act
@@ -519,7 +505,7 @@ fn multiple_formats_tests() -> UnitNode {
     }),
     it("GET /tasks/9 returns 404", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/tasks/9")
+      let request = create_request(Get, "/tasks/9")
 
       // Act
       let response = route_task_request(request)
@@ -533,7 +519,7 @@ fn multiple_formats_tests() -> UnitNode {
     }),
     it("GET /tasks/abc returns 400", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/tasks/abc")
+      let request = create_request(Get, "/tasks/abc")
 
       // Act
       let response = route_task_request(request)
@@ -548,11 +534,11 @@ fn multiple_formats_tests() -> UnitNode {
     it("detect_format with HX-Request false falls back to json", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_params(Get, "/tasks/1", [#("id", "1")])
+        create_request_with_params(Get, "/tasks/1", [#("id", "1")])
         |> with_header("HX-Request", "false")
 
       // Act
-      let format = multiple_formats_guide_tasks.detect_format(request)
+      let format = detect_format(request)
 
       // Assert
       format
@@ -565,7 +551,7 @@ fn multiple_formats_tests() -> UnitNode {
       let task = fix_bug
 
       // Act
-      let body = multiple_formats_guide_task_view.to_json(task)
+      let body = to_json(task)
 
       // Assert
       body
@@ -594,10 +580,10 @@ fn route_reorder_request(request: Request) -> Response {
     |> route(
       method: Post,
       path: "/tasks/:id/reorder",
-      controller: operations_guide_tasks.reorder,
+      controller: reorder,
       middleware: [],
     )
-  dream.route_request(task_router, request, EmptyContext, task_services())
+  route_request(task_router, request, EmptyContext, task_services())
 }
 
 fn post_services(
@@ -617,7 +603,7 @@ fn operations_tests() -> UnitNode {
       let services = task_services()
 
       // Act
-      let result = operations_guide_tasks.reorder_task(services, 3, 1)
+      let result = reorder_task(services, 3, 1)
 
       // Assert
       result
@@ -636,7 +622,7 @@ fn operations_tests() -> UnitNode {
       let services = task_services()
 
       // Act
-      let result = operations_guide_tasks.reorder_task(services, 9, 1)
+      let result = reorder_task(services, 9, 1)
 
       // Assert
       result
@@ -649,7 +635,7 @@ fn operations_tests() -> UnitNode {
       let services = task_services()
 
       // Act
-      let result = operations_guide_tasks.reorder_task(services, 1, 4)
+      let result = reorder_task(services, 1, 4)
 
       // Assert
       result
@@ -662,11 +648,7 @@ fn operations_tests() -> UnitNode {
     it("POST /tasks/1/reorder returns the new order", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_body(
-          Post,
-          "/tasks/1/reorder",
-          "position=3",
-        )
+        create_request_with_body(Post, "/tasks/1/reorder", "position=3")
 
       // Act
       let response = route_reorder_request(request)
@@ -681,11 +663,7 @@ fn operations_tests() -> UnitNode {
     it("POST /tasks/1/reorder with no position returns 400", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_body(
-          Post,
-          "/tasks/1/reorder",
-          "other=1",
-        )
+        create_request_with_body(Post, "/tasks/1/reorder", "other=1")
 
       // Act
       let response = route_reorder_request(request)
@@ -702,7 +680,7 @@ fn operations_tests() -> UnitNode {
       let services = post_services(Ok(Nil))
 
       // Act
-      let result = operations_guide_posts.publish_post(services, 4)
+      let result = publish_post(services, 4)
 
       // Assert
       result
@@ -712,11 +690,11 @@ fn operations_tests() -> UnitNode {
     }),
     it("publish_post returns the error of a failed side effect", fn() {
       // Arrange
-      let failure = error.InternalServerError("search index is down")
+      let failure = InternalServerError("search index is down")
       let services = post_services(Error(failure))
 
       // Act
-      let result = operations_guide_posts.publish_post(services, 4)
+      let result = publish_post(services, 4)
 
       // Assert
       result
@@ -729,7 +707,7 @@ fn operations_tests() -> UnitNode {
       let services = post_services(Ok(Nil))
 
       // Act
-      let result = operations_guide_posts.publish_post(services, 5)
+      let result = publish_post(services, 5)
 
       // Assert
       result
@@ -754,7 +732,7 @@ fn templates_tests() -> UnitNode {
       let name = "Dream"
 
       // Act
-      let html = templates_guide_greeting.greet(name)
+      let html = greet(name)
 
       // Assert
       html
@@ -768,7 +746,7 @@ fn templates_tests() -> UnitNode {
         "<button id=\"submit-btn\" type=\"submit\" hx-post=\"/tasks\">Save Task</button>"
 
       // Act
-      let html = templates_guide_components.save_button()
+      let html = save_button()
 
       // Assert
       html
@@ -781,7 +759,7 @@ fn templates_tests() -> UnitNode {
       let task = write_docs
 
       // Act
-      let html = templates_guide_components.task_card(task)
+      let html = task_card(task)
 
       // Assert
       html
@@ -794,7 +772,7 @@ fn templates_tests() -> UnitNode {
       let task = fix_bug
 
       // Act
-      let html = templates_guide_components.task_card(task)
+      let html = task_card(task)
 
       // Assert
       html
@@ -807,7 +785,7 @@ fn templates_tests() -> UnitNode {
       let expected = task_form_html
 
       // Act
-      let html = templates_guide_forms.task_form()
+      let html = task_form()
 
       // Assert
       html
@@ -840,7 +818,7 @@ fn templates_tests() -> UnitNode {
       let content = "<p>Hi</p>"
 
       // Act
-      let html = templates_guide_layouts.build_page("Home", content)
+      let html = build_page("Home", content)
 
       // Assert
       html

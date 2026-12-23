@@ -1,16 +1,16 @@
 //// Example for the doc of `error.get_error_message`.
 
-import dream/http/error.{BadRequest}
-import gleam/json
+import dream/http/error.{BadRequest, error_to_status_code, get_error_message}
+import gleam/json.{type Json, int, object, string}
 
-pub fn bad_request_json() -> json.Json {
+pub fn bad_request_json() -> Json {
   let bad_request = BadRequest("Invalid email format")
   // Returns "Invalid email format"
-  let error_message = error.get_error_message(bad_request)
+  let error_message = get_error_message(bad_request)
 
   // Build JSON error response
-  json.object([
-    #("error", json.string(error_message)),
-    #("status", json.int(error.to_status_code(bad_request))),
+  object([
+    #("error", string(error_message)),
+    #("status", int(error_to_status_code(bad_request))),
   ])
 }

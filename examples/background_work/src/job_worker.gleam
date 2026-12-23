@@ -4,26 +4,34 @@
 //// so a request reads it without a call to the worker.
 
 import gleam/dynamic.{type Dynamic}
-import gleam/dynamic/decode
-import gleam/erlang/atom
+import gleam/dynamic/decode.{field, run, success}
+import gleam/erlang/atom.{create}
 import gleam/erlang/process.{
   type ExitMessage, type ExitReason, type Name, type Pid, type Subject,
-  type Timer, Abnormal, ExitMessage, Killed, Normal,
+  type Timer, Abnormal, ExitMessage, Killed, Normal, call, cancel_timer,
+  demonitor_process, kill, new_selector, new_subject, select, select_map,
+  select_specific_monitor, select_trapped_exits, selector_receive_forever, send,
+  send_after, spawn, spawn_unlinked, subject_owner, trap_exits,
 }
-import gleam/int
-import gleam/list
+import gleam/int.{to_string}
+import gleam/list.{append, each, filter, length}
 import gleam/option.{type Option, None, Some}
-import gleam/otp/actor
-import gleam/otp/supervision.{type ChildSpecification}
+import gleam/otp/actor.{
+  type Initialised, type Next, type StartResult, continue, initialised,
+  new_with_initialiser, on_message, returning, selecting, stop_abnormal,
+}
+import gleam/otp/supervision.{type ChildSpecification, Transient, restart}
 import gleam/result
-import gleam/set.{type Set}
-import gleam/string
+import gleam/set.{type Set, contains, insert, new}
+import gleam/string.{inspect}
 import job_table.{
   type Job, type JobState, type JobTable, Cancelled, Done, Failed, Job, Lost,
-  Queued, Running, TimedOut,
+  Queued, Running, TimedOut, get_next_id, get_state_name, now_milliseconds,
 }
 
+/// Resource limits and dependencies supplied when the worker starts.
 pub type Settings {
+  /// Build the settings for this service.
   Settings(
     /// The work of one job: it gets the input and gives the result
     run_job: fn(String) -> String,
@@ -39,15 +47,23 @@ pub type Settings {
   )
 }
 
+/// A command or lifecycle event handled by the job worker.
 pub type Message {
+  /// Queue the input and reply to the waiting caller.
   Submit(input: String, reply: Subject(Result(Int, SubmitError)))
+  /// Stop accepting work and notify the caller when shutdown completes.
   Stop(reply: Subject(Nil))
+  /// Record the result delivered by the worker.
   JobFinished(id: Int, result: String)
+  /// Handle a monitored process leaving the worker pool.
   JobExited(exit: ExitMessage)
+  /// Enforce the deadline of a running job.
   JobTimedOut(id: Int)
+  /// Remove results past their retention period.
   CleanUp
 }
 
+/// Why the worker could not accept a new job.
 pub type SubmitError {
   /// `max_queued` jobs wait already
   QueueFull
@@ -84,47 +100,94 @@ type State {
 /// The child specification of the worker for a supervisor. `Transient`:
 /// the supervisor starts the worker again after a crash, and not after
 /// `stop`.
+///
+/// ```gleam
+/// import job_worker.{supervised}
+///
+/// pub fn preview(name, table, settings) {
+///   supervised(name, table, settings)
+/// }
+/// ```
 pub fn supervised(
   name: Name(Message),
   table: JobTable,
   settings: Settings,
 ) -> ChildSpecification(Subject(Message)) {
   supervision.worker(fn() { start(name, table, settings) })
-  |> supervision.restart(supervision.Transient)
+  |> restart(Transient)
 }
 
 /// Starts the worker, registered under `name`
+///
+/// ```gleam
+/// import job_worker.{start}
+///
+/// pub fn preview(name, table, settings) {
+///   start(name, table, settings)
+/// }
+/// ```
 pub fn start(
   name: Name(Message),
   table: JobTable,
   settings: Settings,
-) -> actor.StartResult(Subject(Message)) {
-  actor.new_with_initialiser(1000, fn(named) {
-    initialise(named, table, settings)
-  })
+) -> StartResult(Subject(Message)) {
+  new_with_initialiser(1000, fn(named) { initialise(named, table, settings) })
   |> actor.named(name)
-  |> actor.on_message(handle_message)
+  |> on_message(handle_message)
   |> actor.start
+}
+
+/// Gives `input` to the worker. Waits at most `within` milliseconds for
+/// the id of the new job.
+///
+/// ```gleam
+/// import job_worker.{submit}
+///
+/// pub fn preview(worker) {
+///   submit(worker, "one two three", within: 2000)
+/// }
+/// ```
+pub fn submit(
+  worker: Subject(Message),
+  input: String,
+  within timeout: Int,
+) -> Result(Int, SubmitError) {
+  case run_worker(worker, timeout, Submit(input, _)) {
+    Ok(result) -> result
+    Error(Nil) -> Error(NoAnswer)
+  }
+}
+
+/// Stops the worker after the job that runs now. The jobs that wait are
+/// cancelled. Waits at most `within` milliseconds for the running job.
+///
+/// ```gleam
+/// import job_worker.{stop}
+///
+/// pub fn preview(worker) {
+///   stop(worker, within: 2000)
+/// }
+/// ```
+pub fn stop(worker: Subject(Message), within timeout: Int) -> Result(Nil, Nil) {
+  run_worker(worker, timeout, Stop)
 }
 
 fn initialise(
   named: Subject(Message),
   table: JobTable,
   settings: Settings,
-) -> Result(actor.Initialised(State, Message, Subject(Message)), String) {
+) -> Result(Initialised(State, Message, Subject(Message)), String) {
   // The exit of a linked job becomes a message, and does not stop the worker
-  process.trap_exits(True)
-  let lost = mark_unfinished_jobs_lost(table, settings)
-  settings.log(
-    "the job worker started (lost jobs: " <> int.to_string(lost) <> ")",
-  )
-  let own = process.new_subject()
-  process.send_after(own, settings.cleanup_interval, CleanUp)
+  trap_exits(True)
+  let lost = set_unfinished_jobs_lost(table, settings)
+  settings.log("the job worker started (lost jobs: " <> to_string(lost) <> ")")
+  let own = new_subject()
+  send_after(own, settings.cleanup_interval, CleanUp)
   let selector =
-    process.new_selector()
-    |> process.select(named)
-    |> process.select(own)
-    |> process.select_trapped_exits(JobExited)
+    new_selector()
+    |> select(named)
+    |> select(own)
+    |> select_trapped_exits(JobExited)
   State(
     settings:,
     table:,
@@ -133,31 +196,28 @@ fn initialise(
     queued: 0,
     running: None,
     stop_replies: [],
-    ended_jobs: set.new(),
+    ended_jobs: new(),
   )
-  |> actor.initialised
-  |> actor.selecting(selector)
-  |> actor.returning(named)
+  |> initialised
+  |> selecting(selector)
+  |> returning(named)
   |> Ok
 }
 
 /// A new worker after a crash of the old one: the jobs that waited or ran
 /// in the old worker are gone, so their state becomes `Lost`.
-fn mark_unfinished_jobs_lost(table: JobTable, settings: Settings) -> Int {
-  let now = job_table.now_milliseconds()
+fn set_unfinished_jobs_lost(table: JobTable, settings: Settings) -> Int {
+  let now = now_milliseconds()
   let unfinished =
-    read_jobs(table, settings)
-    |> list.filter(fn(job) { job.finished_at == None })
-  list.each(unfinished, fn(job) {
+    load_jobs(table, settings)
+    |> filter(fn(job) { job.finished_at == None })
+  each(unfinished, fn(job) {
     save(table, settings, Job(id: job.id, state: Lost, finished_at: Some(now)))
   })
-  list.length(unfinished)
+  length(unfinished)
 }
 
-fn handle_message(
-  state: State,
-  message: Message,
-) -> actor.Next(State, Message) {
+fn handle_message(state: State, message: Message) -> Next(State, Message) {
   case message {
     Submit(input:, reply:) -> submit_job(state, input, reply)
     Stop(reply:) -> stop_worker(state, reply)
@@ -172,15 +232,8 @@ fn submit_job(
   state: State,
   input: String,
   reply: Subject(Result(Int, SubmitError)),
-) -> actor.Next(State, Message) {
-  let accepted = case
-    state.stop_replies,
-    state.queued >= state.settings.max_queued
-  {
-    [_, ..], _ -> Error(Stopping)
-    [], True -> Error(QueueFull)
-    [], False -> new_job_id(state)
-  }
+) -> Next(State, Message) {
+  let accepted = create_submission(state)
   case accepted {
     Ok(id) -> {
       save(
@@ -192,23 +245,23 @@ fn submit_job(
       let state =
         State(
           ..state,
-          queue: list.append(state.queue, [#(id, input)]),
+          queue: append(state.queue, [#(id, input)]),
           queued: state.queued + 1,
         )
         |> start_next_job
-      process.send(reply, Ok(id))
-      actor.continue(state)
+      send(reply, Ok(id))
+      continue(state)
     }
     Error(error) -> {
-      process.send(reply, Error(error))
-      actor.continue(state)
+      send(reply, Error(error))
+      continue(state)
     }
   }
 }
 
-fn new_job_id(state: State) -> Result(Int, SubmitError) {
-  job_table.next_id(state.table)
-  |> result.map_error(fn(error) { NotSaved(string.inspect(error)) })
+fn create_job_id(state: State) -> Result(Int, SubmitError) {
+  get_next_id(state.table)
+  |> result.map_error(fn(error) { NotSaved(inspect(error)) })
 }
 
 /// Starts the oldest job in the queue when no job runs
@@ -219,18 +272,14 @@ fn start_next_job(state: State) -> State {
       let run_job = state.settings.run_job
       // Linked: the job ends when the worker ends. The worker traps
       // exits, so a crash of the job is a message.
-      let pid =
-        process.spawn(fn() {
-          process.send(own, JobFinished(id, run_job(input)))
-        })
-      let timer =
-        process.send_after(own, state.settings.job_timeout, JobTimedOut(id))
+      let pid = spawn(fn() { send(own, JobFinished(id, run_job(input))) })
+      let timer = send_after(own, state.settings.job_timeout, JobTimedOut(id))
       save(
         state.table,
         state.settings,
         Job(id:, state: Running, finished_at: None),
       )
-      state.settings.log("job " <> int.to_string(id) <> " started")
+      state.settings.log("job " <> to_string(id) <> " started")
       State(
         ..state,
         queue: rest,
@@ -242,59 +291,55 @@ fn start_next_job(state: State) -> State {
   }
 }
 
-fn finish_job(
-  state: State,
-  id: Int,
-  result: String,
-) -> actor.Next(State, Message) {
+fn finish_job(state: State, id: Int, result: String) -> Next(State, Message) {
   case state.running {
     Some(running) if running.id == id -> {
-      process.cancel_timer(running.timer)
+      cancel_timer(running.timer)
       // Its normal exit message comes next
-      let ended_jobs = set.insert(state.ended_jobs, running.pid)
+      let ended_jobs = insert(state.ended_jobs, running.pid)
       end_job(State(..state, ended_jobs:), id, Done(result))
     }
     // A late result of a job that timed out
-    _ -> actor.continue(state)
+    _ -> continue(state)
   }
 }
 
-fn time_out_job(state: State, id: Int) -> actor.Next(State, Message) {
+fn time_out_job(state: State, id: Int) -> Next(State, Message) {
   case state.running {
     Some(running) if running.id == id -> {
-      process.kill(running.pid)
+      kill(running.pid)
       // Its exit message with the reason `Killed` comes next
-      let ended_jobs = set.insert(state.ended_jobs, running.pid)
+      let ended_jobs = insert(state.ended_jobs, running.pid)
       end_job(State(..state, ended_jobs:), id, TimedOut)
     }
     // The job finished just before its timer
-    _ -> actor.continue(state)
+    _ -> continue(state)
   }
 }
 
 /// An exit message: from the running job, from a job that ended, or from
 /// the supervisor that stops the worker
-fn handle_exit(state: State, exit: ExitMessage) -> actor.Next(State, Message) {
+fn handle_exit(state: State, exit: ExitMessage) -> Next(State, Message) {
   let ExitMessage(pid:, reason:) = exit
-  case state.running, set.contains(state.ended_jobs, pid) {
-    Some(running), _ if running.pid == pid -> {
-      process.cancel_timer(running.timer)
-      end_job(state, running.id, Failed(describe_exit(reason)))
-    }
+  handle_worker_exit(state, pid, reason)
+}
+
+fn handle_worker_exit(state: State, pid, reason: ExitReason) {
+  case state.running, contains(state.ended_jobs, pid) {
+    Some(running), _ if running.pid == pid ->
+      handle_running_exit(state, running, reason)
     _, True ->
-      actor.continue(
-        State(..state, ended_jobs: set.delete(state.ended_jobs, pid)),
-      )
+      continue(State(..state, ended_jobs: set.delete(state.ended_jobs, pid)))
     // Not a job: the supervisor stops the worker. The running job ends too,
     // because it is linked.
     _, False -> exit_with(reason)
   }
 }
 
-fn exit_with(reason: ExitReason) -> actor.Next(State, Message) {
+fn exit_with(reason: ExitReason) -> Next(State, Message) {
   case reason {
     Normal -> actor.stop()
-    Killed -> actor.stop_abnormal("killed")
+    Killed -> stop_abnormal("killed")
     Abnormal(reason:) -> exit_process(reason)
   }
 }
@@ -302,64 +347,58 @@ fn exit_with(reason: ExitReason) -> actor.Next(State, Message) {
 /// Ends this process with `reason`, so the supervisor sees the reason that
 /// it sent, for example `shutdown`
 @external(erlang, "erlang", "exit")
-fn exit_process(reason: Dynamic) -> actor.Next(State, Message)
+fn exit_process(reason: Dynamic) -> Next(State, Message)
 
-fn end_job(
-  state: State,
-  id: Int,
-  job_state: JobState,
-) -> actor.Next(State, Message) {
-  let now = job_table.now_milliseconds()
+fn end_job(state: State, id: Int, job_state: JobState) -> Next(State, Message) {
+  let now = now_milliseconds()
   save(
     state.table,
     state.settings,
     Job(id:, state: job_state, finished_at: Some(now)),
   )
   state.settings.log(
-    "job " <> int.to_string(id) <> " " <> job_table.state_name(job_state),
+    "job " <> to_string(id) <> " " <> get_state_name(job_state),
   )
   let state = State(..state, running: None)
   case state.stop_replies {
-    [] -> actor.continue(start_next_job(state))
+    [] -> continue(start_next_job(state))
     replies -> stop_now(state, replies)
   }
 }
 
 /// The reason of a crash, as the status route shows it. A panic gives its
 /// message.
-fn describe_exit(reason: ExitReason) -> String {
+fn format_exit(reason: ExitReason) -> String {
   case reason {
     Normal -> "the job ended with no result"
     Killed -> "the job was killed"
-    Abnormal(reason:) -> describe_abnormal(reason)
+    Abnormal(reason:) -> format_abnormal(reason)
   }
 }
 
-fn describe_abnormal(reason: Dynamic) -> String {
+fn format_abnormal(reason: Dynamic) -> String {
   let panic_message = {
-    use message <- decode.field(
-      0,
-      decode.field(atom.create("message"), decode.string, decode.success),
-    )
-    decode.success(message)
+    use message <- field(0, field(create("message"), decode.string, success))
+    success(message)
   }
-  case decode.run(reason, panic_message) {
+  case run(reason, panic_message) {
     Ok(message) -> message
-    Error(_errors) -> string.inspect(reason)
+    Error(problems) ->
+      inspect(reason)
+      <> " (cannot decode worker exit "
+      <> inspect(problems)
+      <> ")"
   }
 }
 
-fn stop_worker(
-  state: State,
-  reply: Subject(Nil),
-) -> actor.Next(State, Message) {
+fn stop_worker(state: State, reply: Subject(Nil)) -> Next(State, Message) {
   let replies = [reply, ..state.stop_replies]
   case state.running {
     Some(running) -> {
       state.settings.log(
-        "stopping after job " <> int.to_string(running.id) <> " ends",
+        "stopping after job " <> to_string(running.id) <> " ends",
       )
-      actor.continue(State(..state, stop_replies: replies))
+      continue(State(..state, stop_replies: replies))
     }
     None -> stop_now(state, replies)
   }
@@ -367,12 +406,9 @@ fn stop_worker(
 
 /// Cancels the jobs that wait, answers each caller of `stop`, and ends the
 /// worker with a normal exit
-fn stop_now(
-  state: State,
-  replies: List(Subject(Nil)),
-) -> actor.Next(State, Message) {
-  let now = job_table.now_milliseconds()
-  list.each(state.queue, fn(queued) {
+fn stop_now(state: State, replies: List(Subject(Nil))) -> Next(State, Message) {
+  let now = now_milliseconds()
+  each(state.queue, fn(queued) {
     let #(id, _input) = queued
     save(
       state.table,
@@ -381,34 +417,32 @@ fn stop_now(
     )
   })
   state.settings.log(
-    "the job worker stopped (cancelled jobs: "
-    <> int.to_string(state.queued)
-    <> ")",
+    "the job worker stopped (cancelled jobs: " <> to_string(state.queued) <> ")",
   )
-  list.each(replies, process.send(_, Nil))
+  each(replies, send(_, Nil))
   actor.stop()
 }
 
 /// Removes the jobs that finished one `cleanup_interval` ago or before,
 /// and sets the timer for the next cleanup
-fn clean_up(state: State) -> actor.Next(State, Message) {
-  let limit = job_table.now_milliseconds() - state.settings.cleanup_interval
+fn clean_up(state: State) -> Next(State, Message) {
+  let limit = now_milliseconds() - state.settings.cleanup_interval
   let old_jobs =
-    read_jobs(state.table, state.settings)
-    |> list.filter(finished_before(_, limit))
-  list.each(old_jobs, fn(job) { remove(state.table, state.settings, job.id) })
+    load_jobs(state.table, state.settings)
+    |> filter(is_finished_before(_, limit))
+  each(old_jobs, fn(job) { remove(state.table, state.settings, job.id) })
   case old_jobs {
     [] -> Nil
     _ ->
       state.settings.log(
-        "removed finished jobs: " <> int.to_string(list.length(old_jobs)),
+        "removed finished jobs: " <> to_string(length(old_jobs)),
       )
   }
-  process.send_after(state.own, state.settings.cleanup_interval, CleanUp)
-  actor.continue(state)
+  send_after(state.own, state.settings.cleanup_interval, CleanUp)
+  continue(state)
 }
 
-fn finished_before(job: Job, limit: Int) -> Bool {
+fn is_finished_before(job: Job, limit: Int) -> Bool {
   case job.finished_at {
     Some(time) -> time <= limit
     None -> False
@@ -421,10 +455,7 @@ fn save(table: JobTable, settings: Settings, job: Job) -> Nil {
     Ok(Nil) -> Nil
     Error(error) ->
       settings.log(
-        "job "
-        <> int.to_string(job.id)
-        <> " was not saved: "
-        <> string.inspect(error),
+        "job " <> to_string(job.id) <> " was not saved: " <> inspect(error),
       )
   }
 }
@@ -434,55 +465,31 @@ fn remove(table: JobTable, settings: Settings, id: Int) -> Nil {
     Ok(Nil) -> Nil
     Error(error) ->
       settings.log(
-        "job "
-        <> int.to_string(id)
-        <> " was not removed: "
-        <> string.inspect(error),
+        "job " <> to_string(id) <> " was not removed: " <> inspect(error),
       )
   }
 }
 
 /// Every job in the table. A failed read goes to the log, and gives no jobs.
-fn read_jobs(table: JobTable, settings: Settings) -> List(Job) {
+fn load_jobs(table: JobTable, settings: Settings) -> List(Job) {
   case job_table.list(table) {
     Ok(jobs) -> jobs
     Error(error) -> {
-      settings.log("the job table was not read: " <> string.inspect(error))
+      settings.log("the job table was not read: " <> inspect(error))
       []
     }
   }
 }
 
-/// Gives `input` to the worker. Waits at most `within` milliseconds for
-/// the id of the new job.
-pub fn submit(
-  worker: Subject(Message),
-  input: String,
-  within timeout: Int,
-) -> Result(Int, SubmitError) {
-  case call_worker(worker, timeout, Submit(input, _)) {
-    Ok(result) -> result
-    Error(Nil) -> Error(NoAnswer)
-  }
-}
-
-/// Stops the worker after the job that runs now. The jobs that wait are
-/// cancelled. Waits at most `within` milliseconds for the running job.
-pub fn stop(worker: Subject(Message), within timeout: Int) -> Result(Nil, Nil) {
-  call_worker(worker, timeout, Stop)
-}
-
 /// Calls the worker, and waits at most `timeout` milliseconds. Gives
 /// `Error(Nil)` at once when no worker is registered under the name.
-fn call_worker(
+fn run_worker(
   worker: Subject(Message),
   timeout: Int,
   make_message: fn(Subject(reply)) -> Message,
 ) -> Result(reply, Nil) {
-  use _worker_pid <- result.try(process.subject_owner(worker))
-  run_in_helper(fn() {
-    process.call(worker, waiting: timeout, sending: make_message)
-  })
+  use _worker_pid <- result.try(subject_owner(worker))
+  run_in_helper(fn() { call(worker, waiting: timeout, sending: make_message) })
 }
 
 /// Runs `work` in a new process that is not linked, and monitors it.
@@ -490,14 +497,27 @@ fn call_worker(
 /// that times out, or a worker that does not run. A late reply goes to
 /// the helper, which has ended, so it never stays in the caller's mailbox.
 fn run_in_helper(work: fn() -> a) -> Result(a, Nil) {
-  let reply = process.new_subject()
-  let helper = process.spawn_unlinked(fn() { process.send(reply, work()) })
+  let reply = new_subject()
+  let helper = spawn_unlinked(fn() { send(reply, work()) })
   let monitor = process.monitor(helper)
   let result =
-    process.new_selector()
-    |> process.select_map(reply, Ok)
-    |> process.select_specific_monitor(monitor, fn(_down) { Error(Nil) })
-    |> process.selector_receive_forever
-  process.demonitor_process(monitor)
+    new_selector()
+    |> select_map(reply, Ok)
+    |> select_specific_monitor(monitor, fn(_down) { Error(Nil) })
+    |> selector_receive_forever
+  demonitor_process(monitor)
   result
+}
+
+fn create_submission(state: State) {
+  case state.stop_replies, state.queued >= state.settings.max_queued {
+    [_, ..], _ -> Error(Stopping)
+    [], True -> Error(QueueFull)
+    [], False -> create_job_id(state)
+  }
+}
+
+fn handle_running_exit(state: State, running: RunningJob, reason: ExitReason) {
+  cancel_timer(running.timer)
+  end_job(state, running.id, Failed(format_exit(reason)))
 }

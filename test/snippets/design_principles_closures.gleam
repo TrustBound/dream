@@ -4,12 +4,13 @@
 //// database in a closure. The second one gets it from Services.
 
 import dream/context.{type EmptyContext}
-import dream/http.{
-  type Request, type Response, not_found, ok, require_string, text_response,
+import dream/http/api.{
+  type Request, type Response, create_text_response, not_found, ok,
+  require_string,
 }
 import dream/router.{type EmptyServices}
-import gleam/list
-import gleam/result
+import gleam/list.{key_find}
+import gleam/result.{replace_error, try}
 
 pub type Database {
   Database(user_names_by_id: List(#(String, String)))
@@ -39,13 +40,11 @@ pub fn controller(
 
 fn show_user_name(database: Database, request: Request) -> Response {
   let user_name = {
-    use id <- result.try(
-      require_string(request, "id") |> result.replace_error(Nil),
-    )
-    list.key_find(database.user_names_by_id, id)
+    use id <- try(require_string(request, "id") |> replace_error(Nil))
+    key_find(database.user_names_by_id, id)
   }
   case user_name {
-    Ok(name) -> text_response(ok, name)
-    Error(Nil) -> text_response(not_found, "User not found")
+    Ok(name) -> create_text_response(ok, name)
+    Error(Nil) -> create_text_response(not_found, "User not found")
   }
 }

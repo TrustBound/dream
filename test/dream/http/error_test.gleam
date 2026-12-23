@@ -2,7 +2,7 @@
 
 import dream/http/error.{
   BadRequest, Conflict, Forbidden, InternalServerError, NotFound, Unauthorized,
-  UnprocessableContent, get_error_message, to_status_code,
+  UnprocessableContent, error_to_status_code, get_error_message,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -16,13 +16,13 @@ pub fn tests() -> TestSuite {
 }
 
 fn to_status_code_tests() -> UnitNode {
-  group("to_status_code", [
+  group("error_to_status_code", [
     it("BadRequest returns 400", fn() {
       // Arrange
       let error = BadRequest("Invalid parameter")
 
       // Act
-      let result = to_status_code(error)
+      let result = error_to_status_code(error)
 
       // Assert
       result
@@ -35,7 +35,7 @@ fn to_status_code_tests() -> UnitNode {
       let error = Unauthorized("Authentication required")
 
       // Act
-      let result = to_status_code(error)
+      let result = error_to_status_code(error)
 
       // Assert
       result
@@ -48,7 +48,7 @@ fn to_status_code_tests() -> UnitNode {
       let error = Forbidden("Access denied")
 
       // Act
-      let result = to_status_code(error)
+      let result = error_to_status_code(error)
 
       // Assert
       result
@@ -61,7 +61,7 @@ fn to_status_code_tests() -> UnitNode {
       let error = NotFound("Resource not found")
 
       // Act
-      let result = to_status_code(error)
+      let result = error_to_status_code(error)
 
       // Assert
       result
@@ -74,7 +74,7 @@ fn to_status_code_tests() -> UnitNode {
       let error = Conflict("Email already registered")
 
       // Act
-      let result = to_status_code(error)
+      let result = error_to_status_code(error)
 
       // Assert
       result
@@ -87,7 +87,7 @@ fn to_status_code_tests() -> UnitNode {
       let error = UnprocessableContent("Validation failed")
 
       // Act
-      let result = to_status_code(error)
+      let result = error_to_status_code(error)
 
       // Assert
       result
@@ -100,7 +100,7 @@ fn to_status_code_tests() -> UnitNode {
       let error = InternalServerError("Database error")
 
       // Act
-      let result = to_status_code(error)
+      let result = error_to_status_code(error)
 
       // Assert
       result

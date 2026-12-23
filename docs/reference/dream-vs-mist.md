@@ -9,20 +9,36 @@ Side-by-side comparison showing exactly what Dream adds over raw Mist.
 #### Raw Mist: hello world <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/dream_vs_mist_simple_mist.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import gleam/bytes_tree
-import gleam/erlang/process
+import gleam/bytes_tree.{from_string}
+import gleam/erlang/process.{sleep_forever}
 import gleam/http.{Get}
 import gleam/http/request.{type Request}
-import gleam/http/response.{type Response}
-import gleam/io
-import mist.{type Connection, type ResponseData}
+import gleam/http/response.{type Response, set_body, set_header}
+import gleam/io.{println, println_error}
+import gleam/string.{inspect}
+import mist.{type Connection, type ResponseData, Bytes, port, read_body, start}
 
 pub fn handle_request(request: Request(Connection)) -> Response(ResponseData) {
-  case mist.read_body(request, max_body_limit: 1_000_000) {
+  case read_body(request, max_body_limit: 1_000_000) {
     Ok(request_with_body) -> route_request(request_with_body)
-    Error(_read_error) ->
+    Error(reason) -> {
+      println_error("Request failed. " <> inspect(reason))
+
       response.new(400)
-      |> response.set_body(mist.Bytes(bytes_tree.new()))
+      |> set_body(Bytes(bytes_tree.new()))
+    }
+  }
+}
+
+pub fn main() {
+  let started =
+    mist.new(handle_request)
+    |> port(3000)
+    |> start()
+
+  case started {
+    Ok(_server) -> sleep_forever()
+    Error(reason) -> println("The server did not start. " <> inspect(reason))
   }
 }
 
@@ -30,23 +46,11 @@ fn route_request(request: Request(BitArray)) -> Response(ResponseData) {
   case request.method, request.path {
     Get, "/" ->
       response.new(200)
-      |> response.set_body(mist.Bytes(bytes_tree.from_string("Hello, World!")))
-      |> response.set_header("content-type", "text/plain")
+      |> set_body(Bytes(from_string("Hello, World!")))
+      |> set_header("content-type", "text/plain")
     _, _ ->
       response.new(404)
-      |> response.set_body(mist.Bytes(bytes_tree.from_string("Not Found")))
-  }
-}
-
-pub fn main() {
-  let started =
-    mist.new(handle_request)
-    |> mist.port(3000)
-    |> mist.start()
-
-  case started {
-    Ok(_server) -> process.sleep_forever()
-    Error(_start_error) -> io.println("The server did not start")
+      |> set_body(Bytes(from_string("Not Found")))
   }
 }
 ```
@@ -62,14 +66,10 @@ pub fn main() {
 #### Dream: hello world <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/dream_vs_mist_simple_dream.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream/http.{type Request, type Response, ok, text_response}
+import dream/http/api.{type Request, type Response, create_text_response, ok}
 import dream/http/request.{Get}
 import dream/router.{route}
 import dream/servers/mist/server.{listen, router, server}
-
-fn show_home(_request: Request, _context, _services) -> Response {
-  text_response(ok, "Hello, World!")
-}
 
 pub fn create_router() {
   router.router()
@@ -81,6 +81,10 @@ pub fn main() {
     server()
     |> router(create_router())
     |> listen(3000)
+}
+
+fn show_home(_request: Request, _context, _services) -> Response {
+  create_text_response(ok, "Hello, World!")
 }
 ```
 
@@ -96,7 +100,7 @@ pub fn main() {
 
 ### With Raw Mist
 
-#### Raw Mist: parse the path by hand <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/dream_vs_mist_params_mist.gleam#L14-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Raw Mist: parse the path by hand <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/dream_vs_mist_params_mist.gleam#L14-L38"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn handle_request(request: Request(Connection)) -> Response(ResponseData) {
@@ -107,8 +111,8 @@ pub fn handle_request(request: Request(Connection)) -> Response(ResponseData) {
 }
 
 fn parse_user_path(path: String) -> Result(Int, Nil) {
-  case string.split(path, "/") {
-    ["", "users", id_text] -> int.parse(id_text)
+  case split(path, "/") {
+    ["", "users", id_text] -> parse(id_text)
     _ -> Error(Nil)
   }
 }
@@ -116,15 +120,13 @@ fn parse_user_path(path: String) -> Result(Int, Nil) {
 fn show_user(id: Int) -> Response(ResponseData) {
   // How does this function reach the database? A global? The process
   // dictionary? One more argument on every function in between?
-  response.new(200)
-  |> response.set_body(
-    mist.Bytes(bytes_tree.from_string("User " <> int.to_string(id))),
-  )
+  new(200)
+  |> set_body(Bytes(from_string("User " <> to_string(id))))
 }
 
 fn not_found() -> Response(ResponseData) {
-  response.new(404)
-  |> response.set_body(mist.Bytes(bytes_tree.from_string("Not Found")))
+  new(404)
+  |> set_body(Bytes(from_string("Not Found")))
 }
 ```
 
@@ -139,16 +141,19 @@ fn not_found() -> Response(ResponseData) {
 
 ```gleam
 import dream/context.{type EmptyContext}
-import dream/http.{
-  type Request, type Response, json_response, ok, require_int, text_response,
+import dream/http/api.{
+  type Request, type Response, create_json_response, create_text_response, ok,
+  require_int,
 }
-import dream/http/error.{type Error, NotFound}
+import dream/http/error.{
+  type Error, NotFound, error_to_status_code, get_error_message,
+}
 import dream/http/request.{Get}
 import dream/router.{route}
 import dream/servers/mist/server.{listen, router, server, services}
-import gleam/json
-import gleam/list
-import gleam/result
+import gleam/json.{int, object, string, to_string}
+import gleam/list.{find}
+import gleam/result.{replace_error, try}
 
 pub type User {
   User(id: Int, name: String)
@@ -164,28 +169,18 @@ pub fn show_user(
   services: Services,
 ) -> Response {
   let user_result = {
-    use id <- result.try(require_int(request, "id"))
+    use id <- try(require_int(request, "id"))
     find_user(services.users, id)
   }
 
   case user_result {
-    Ok(user) -> json_response(ok, user_to_json(user))
+    Ok(user) -> create_json_response(ok, user_to_json(user))
     Error(http_error) ->
-      text_response(
-        error.to_status_code(http_error),
-        error.get_error_message(http_error),
+      create_text_response(
+        error_to_status_code(http_error),
+        get_error_message(http_error),
       )
   }
-}
-
-fn find_user(users: List(User), id: Int) -> Result(User, Error) {
-  list.find(users, fn(user) { user.id == id })
-  |> result.replace_error(NotFound("User not found"))
-}
-
-fn user_to_json(user: User) -> String {
-  json.object([#("id", json.int(user.id)), #("name", json.string(user.name))])
-  |> json.to_string()
 }
 
 pub fn initialize_services() -> Services {
@@ -209,6 +204,16 @@ pub fn main() {
     |> router(create_router())
     |> listen(3000)
 }
+
+fn find_user(users: List(User), id: Int) -> Result(User, Error) {
+  find(users, fn(user) { user.id == id })
+  |> replace_error(NotFound("User not found"))
+}
+
+fn user_to_json(user: User) -> String {
+  object([#("id", int(user.id)), #("name", string(user.name))])
+  |> to_string()
+}
 ```
 
 **Dream provides:**
@@ -222,7 +227,7 @@ pub fn main() {
 
 ### With Raw Mist
 
-#### Raw Mist: check the token in the handler <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/dream_vs_mist_middleware_mist.gleam#L17-L57"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Raw Mist: check the token in the handler <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/dream_vs_mist_middleware_mist.gleam#L17-L54"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn handle_request(request: Request(Connection)) -> Response(ResponseData) {
@@ -234,7 +239,7 @@ pub fn handle_request(request: Request(Connection)) -> Response(ResponseData) {
 }
 
 fn authenticate(request: Request(Connection)) -> Result(User, Nil) {
-  use token <- result.try(request.get_header(request, "authorization"))
+  use token <- try(request.get_header(request, "authorization"))
   verify_token(token)
 }
 
@@ -251,7 +256,7 @@ fn handle_route(
 ) -> Response(ResponseData) {
   case request.method, request.path {
     Get, "/" -> show_home(user)
-    Post, "/posts" -> create_post(request, user)
+    Post, "/posts" -> create_post(user)
     _, _ -> send_text(404, "Not Found")
   }
 }
@@ -260,10 +265,7 @@ fn show_home(user: User) -> Response(ResponseData) {
   send_text(200, "Welcome, " <> user.name)
 }
 
-fn create_post(
-  _request: Request(Connection),
-  user: User,
-) -> Response(ResponseData) {
+fn create_post(user: User) -> Response(ResponseData) {
   send_text(201, "Post created by " <> user.name)
 }
 ```
@@ -275,7 +277,7 @@ fn create_post(
 
 ### With Dream
 
-#### Dream: auth middleware on one route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/dream_vs_mist_middleware_dream.gleam#L29-L90"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Dream: auth middleware on one route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/dream_vs_mist_middleware_dream.gleam#L29-L91"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn auth_middleware(
@@ -289,15 +291,8 @@ pub fn auth_middleware(
       let enriched_context = Context(..context, user: Some(user))
       next(request, enriched_context, services)
     }
-    Error(Nil) -> text_response(unauthorized, "Unauthorized")
+    Error(Nil) -> create_text_response(unauthorized, "Unauthorized")
   }
-}
-
-fn authenticate(request: Request, services: Services) -> Result(User, Nil) {
-  use token <- result.try(
-    get_header(request.headers, "Authorization") |> option.to_result(Nil),
-  )
-  list.key_find(services.users_by_token, token)
 }
 
 pub fn show_home(
@@ -305,7 +300,7 @@ pub fn show_home(
   _context: Context,
   _services: Services,
 ) -> Response {
-  text_response(ok, "Welcome")
+  create_text_response(ok, "Welcome")
 }
 
 pub fn create_post(
@@ -314,8 +309,8 @@ pub fn create_post(
   _services: Services,
 ) -> Response {
   case context.user {
-    Some(user) -> text_response(created, "Post created by " <> user.name)
-    None -> text_response(unauthorized, "Unauthorized")
+    Some(user) -> create_text_response(created, "Post created by " <> user.name)
+    None -> create_text_response(unauthorized, "Unauthorized")
   }
 }
 
@@ -340,6 +335,14 @@ pub fn main() {
     |> services(initialize_services())
     |> router(create_router())
     |> listen(3000)
+}
+
+fn authenticate(request: Request, services: Services) -> Result(User, Nil) {
+  use token <- try(
+    get_header(request.headers, "Authorization") |> to_result(Nil),
+  )
+  key_find(services.users_by_token, token)
+}
 ```
 
 **Dream provides:**
@@ -354,17 +357,14 @@ pub fn main() {
 
 ### With Raw Mist
 
-#### Raw Mist: handlers with different signatures <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/dream_vs_mist_middleware_mist.gleam#L48-L57"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Raw Mist: handlers with different signatures <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/dream_vs_mist_middleware_mist.gleam#L48-L54"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn show_home(user: User) -> Response(ResponseData) {
   send_text(200, "Welcome, " <> user.name)
 }
 
-fn create_post(
-  _request: Request(Connection),
-  user: User,
-) -> Response(ResponseData) {
+fn create_post(user: User) -> Response(ResponseData) {
   send_text(201, "Post created by " <> user.name)
 }
 ```
@@ -373,7 +373,7 @@ Each handler takes different arguments. Nothing ties them together, so the compi
 
 ### With Dream
 
-#### Dream: one controller type for every route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/dream_vs_mist_middleware_dream.gleam#L51-L78"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Dream: one controller type for every route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/dream_vs_mist_middleware_dream.gleam#L44-L71"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn show_home(
@@ -381,7 +381,7 @@ pub fn show_home(
   _context: Context,
   _services: Services,
 ) -> Response {
-  text_response(ok, "Welcome")
+  create_text_response(ok, "Welcome")
 }
 
 pub fn create_post(
@@ -390,8 +390,8 @@ pub fn create_post(
   _services: Services,
 ) -> Response {
   case context.user {
-    Some(user) -> text_response(created, "Post created by " <> user.name)
-    None -> text_response(unauthorized, "Unauthorized")
+    Some(user) -> create_text_response(created, "Post created by " <> user.name)
+    None -> create_text_response(unauthorized, "Unauthorized")
   }
 }
 
@@ -424,7 +424,7 @@ The router has the type `Router(Context, Services)`, and every controller has th
 | **Dependencies** | Globals or process dictionary | Type-safe Services parameter |
 | **Per-request data** | Thread manually or use process dictionary | Type-safe Context parameter |
 | **Middleware** | Reimplement per project | Built-in, composable |
-| **Response building** | Manual status + headers | `json_response(200, body)` |
+| **Response building** | Manual status + headers | `create_json_response(200, body)` |
 | **JSON validation** | Manual decode + error handling | `validate_json(body, decoder)` |
 | **Type safety** | Routes are isolated | Compiler verifies whole app |
 

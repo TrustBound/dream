@@ -4,8 +4,8 @@
 //// pattern.
 
 import dream/context.{type EmptyContext}
-import dream/http.{
-  type Request, type Response, created, ok, text_response, unauthorized,
+import dream/http/api.{
+  type Request, type Response, create_text_response, created, ok, unauthorized,
 }
 import dream/http/header.{get_header}
 import dream/http/request.{Get, Post}
@@ -17,7 +17,7 @@ pub fn show_home(
   _context: EmptyContext,
   _services: EmptyServices,
 ) -> Response {
-  text_response(ok, "Home")
+  create_text_response(ok, "Home")
 }
 
 pub fn create_user(
@@ -25,7 +25,7 @@ pub fn create_user(
   _context: EmptyContext,
   _services: EmptyServices,
 ) -> Response {
-  text_response(created, "User created")
+  create_text_response(created, "User created")
 }
 
 pub fn require_token(
@@ -36,7 +36,7 @@ pub fn require_token(
 ) -> Response {
   case get_header(request.headers, "Authorization") {
     Some(_token) -> next(request, context, services)
-    None -> text_response(unauthorized, "Unauthorized")
+    None -> create_text_response(unauthorized, "Unauthorized")
   }
 }
 

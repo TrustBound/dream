@@ -248,13 +248,13 @@ Step 3: Create the Model
 
 In `src/models/user.gleam`, add a function that gets one user:
 
-### Get a user by ID <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L26-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Get a user by ID <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L42-L45"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-pub fn get(db: Connection, id: Int) -> Result(User, Error) {
-  sql.get_user(db, id)
-  |> result.map(row_to_user)
-  |> result.map_error(to_http_error)
+pub fn get(id: Int, database: Connection) -> Result(User, Error) {
+  get_user(id, database)
+  |> map(row_to_user)
+  |> map_error(error_to_http_error)
 ```
 
 This function:
@@ -369,9 +369,9 @@ pub fn match_path(
   pattern: String,
   path: String,
 ) -> Option(List(#(String, String))) {
-  let pattern_segments = string.split(pattern, "/")
-  let path_segments = string.split(path, "/")
-  case list.strict_zip(pattern_segments, path_segments) {
+  let pattern_segments = split(pattern, "/")
+  let path_segments = split(path, "/")
+  case strict_zip(pattern_segments, path_segments) {
     Ok(segment_pairs) -> collect_params(segment_pairs, [])
     Error(Nil) -> None
   }
@@ -515,13 +515,13 @@ This code does X by doing Y.
 **Example:**
 
 ````markdown
-### Get a user by ID <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L26-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Get a user by ID <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L42-L45"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-pub fn get(db: Connection, id: Int) -> Result(User, Error) {
-  sql.get_user(db, id)
-  |> result.map(row_to_user)
-  |> result.map_error(to_http_error)
+pub fn get(id: Int, database: Connection) -> Result(User, Error) {
+  get_user(id, database)
+  |> map(row_to_user)
+  |> map_error(error_to_http_error)
 ```
 
 This function takes a database connection explicitly as a parameter.
@@ -638,13 +638,13 @@ Here's an example:
 
 Here's a typical model:
 
-### Get a user by ID <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L26-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Get a user by ID <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L42-L45"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-pub fn get(db: Connection, id: Int) -> Result(User, Error) {
-  sql.get_user(db, id)
-  |> result.map(row_to_user)
-  |> result.map_error(to_http_error)
+pub fn get(id: Int, database: Connection) -> Result(User, Error) {
+  get_user(id, database)
+  |> map(row_to_user)
+  |> map_error(error_to_http_error)
 ```
 
 This is the repository pattern: functions that handle data access 

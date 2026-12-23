@@ -61,33 +61,49 @@ So the plan is: one process that makes the tables at startup, and lives as long 
 
 The shop app has two tables: the catalog, which stands in for a slow database, and the product cache. `start_services` starts the owner process, and waits up to five seconds for the services that it makes:
 
-### Start the process that owns the tables <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/cache/src/services.gleam#L34-L60"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start the process that owns the tables <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/cache/src/services.gleam#L40-L82"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Starts the process that owns the tables, and gives the services that
 /// hold them.
+///
+/// ```gleam
+/// import services.{start_services}
+///
+/// pub fn configure_application(settings) {
+///   start_services(settings)
+/// }
+/// ```
 pub fn start_services(settings: Settings) -> Result(Services, String) {
-  let reply = process.new_subject()
-  process.spawn(fn() { own_tables(settings, reply) })
-  process.receive(reply, within: 5000)
-  |> result.replace_error("The table owner did not start in 5 seconds")
-  |> result.flatten
+  let reply = new_subject()
+  spawn(fn() { own_tables(settings, reply) })
+  receive(reply, within: 5000)
+  |> replace_error("The table owner did not start in 5 seconds")
+  |> flatten
 }
 
 /// Stops the process that owns the tables. The tables go away with it.
+///
+/// ```gleam
+/// import services.{stop_services}
+///
+/// pub fn configure_application(services) {
+///   stop_services(services)
+/// }
+/// ```
 pub fn stop_services(services: Services) -> Nil {
-  process.send(services.table_owner, Nil)
+  send(services.table_owner, Nil)
 }
 
 /// Runs in the owner process: makes the tables, sends the services back,
 /// and waits for the stop message. The tables live while this process
 /// lives.
 fn own_tables(settings: Settings, reply: Subject(Result(Services, String))) {
-  let stop = process.new_subject()
+  let stop = new_subject()
   let started = create_services(settings, stop)
-  process.send(reply, started)
-  case result.is_ok(started) {
-    True -> process.receive_forever(stop)
+  send(reply, started)
+  case is_ok(started) {
+    True -> receive_forever(stop)
     False -> Nil
   }
 }
@@ -97,7 +113,7 @@ The owner process makes the tables in `create_services`, sends the services back
 
 `main` gives the settings, and starts the server only when the services started:
 
-### Start the shop <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/cache/src/main.gleam#L14-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start the shop <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/cache/src/main.gleam#L23-L35"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn main() -> Nil {
@@ -105,12 +121,12 @@ pub fn main() -> Nil {
     Settings(
       table_prefix: "shop",
       catalog_delay_milliseconds: 500,
-      time_to_live: duration.seconds(60),
+      time_to_live: seconds(60),
       clock: SystemClock,
     )
   case start_services(settings) {
     Ok(services) -> start_server(services)
-    Error(message) -> io.println_error("The shop did not start: " <> message)
+    Error(message) -> println_error("The shop did not start: " <> message)
   }
 }
 ```
@@ -121,7 +137,7 @@ The catalog waits 500 milliseconds on each read, as a query on a busy database c
 
 A cache entry expires, and a rate limit window ends. Both depend on the time. A test that waits 60 seconds for an entry to expire is slow, and a test that waits for a real clock is flaky. So the app does not read the clock of the computer directly. It reads a `Clock` from its services:
 
-### The clock <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/cache/src/clock.gleam#L7-L20"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The clock <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/cache/src/clock.gleam#L8-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Clock {
@@ -132,9 +148,17 @@ pub type Clock {
 }
 
 /// The current time of `clock`
+///
+/// ```gleam
+/// import clock.{read_time}
+///
+/// pub fn load_example(clock) {
+///   read_time(clock)
+/// }
+/// ```
 pub fn read_time(clock: Clock) -> Timestamp {
   case clock {
-    SystemClock -> timestamp.system_time()
+    SystemClock -> system_time()
     FixedClock(time:) -> time
   }
 }
@@ -147,7 +171,7 @@ The running app uses `SystemClock`. A test uses `FixedClock`, and moves time for
 ```gleam
 /// The same services, with the clock `seconds` after `start_time`
 pub fn at_second(services: Services, seconds: Int) -> Services {
-  let time = timestamp.add(start_time(), duration.seconds(seconds))
+  let time = add(start_time(), duration.seconds(seconds))
   services.Services(..services, clock: FixedClock(time))
 }
 ```
@@ -158,54 +182,88 @@ A read-through cache sits in front of the slow lookup. On a read, it looks in th
 
 The cache table holds a product and its expiry. `dream_ets` stores any Gleam value when you give it an encoder and a decoder:
 
-### Make the cache table <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/cache/src/product_cache.gleam#L32-L44"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Make the cache table <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/cache/src/product_cache.gleam#L36-L56"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Makes the cache table. The process that calls this function owns the
 /// table. Each entry stays for `time_to_live`.
+///
+/// ```gleam
+/// import product_cache.{new}
+///
+/// pub fn preview(time_to_live) {
+///   new("Alex", time_to_live)
+/// }
+/// ```
 pub fn new(
   name: String,
   time_to_live: Duration,
 ) -> Result(ProductCache, EtsError) {
   config.new(name)
-  |> config.key_string()
-  |> config.value(encode_entry, entry_decoder())
-  |> config.read_concurrency(True)
-  |> config.create()
-  |> result.map(fn(entries) { ProductCache(entries:, time_to_live:) })
+  |> key_string()
+  |> value(encode_entry, entry_decoder())
+  |> read_concurrency(True)
+  |> create()
+  |> map(fn(entries) { ProductCache(entries:, time_to_live:) })
 }
 ```
 
 `find_product` takes the time as a parameter. The controller reads it from the clock in services:
 
-### Read through the cache <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/cache/src/product_cache.gleam#L46-L86"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Read through the cache <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/cache/src/product_cache.gleam#L58-L123"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The product with `id`: from the cache while its entry is fresh at `now`,
 /// otherwise from the catalog, and then into the cache.
+///
+/// ```gleam
+/// import product_cache.{find_product}
+///
+/// pub fn load_example(cache, catalog, now) {
+///   find_product(cache, catalog, "item-7", now)
+/// }
+/// ```
 pub fn find_product(
   cache: ProductCache,
   catalog: Catalog,
   id: String,
   now: Timestamp,
 ) -> Result(Lookup, CatalogError) {
-  case operations.get(cache.entries, id) {
-    Ok(Some(entry)) -> use_entry(cache, catalog, id, entry, now)
+  case get(cache.entries, id) {
+    Ok(Some(entry)) -> handle_entry(cache, catalog, id, entry, now)
     Ok(None) -> load_product(cache, catalog, id, now)
     Error(error) -> Error(catalog.store_failed(error))
   }
 }
 
-fn use_entry(
+/// Removes the entry of `id`, so that the next read gets the product from
+/// the catalog. Call it after each write to the catalog.
+///
+/// ```gleam
+/// import product_cache.{remove_product}
+///
+/// pub fn change_example(cache) {
+///   remove_product(cache, "item-7")
+/// }
+/// ```
+pub fn remove_product(
+  cache: ProductCache,
+  id: String,
+) -> Result(Nil, CatalogError) {
+  delete(cache.entries, id)
+  |> map_error(catalog.store_failed)
+}
+
+fn handle_entry(
   cache: ProductCache,
   catalog: Catalog,
   id: String,
   entry: Entry,
   now: Timestamp,
 ) -> Result(Lookup, CatalogError) {
-  case timestamp.compare(now, entry.expires_at) {
-    order.Lt -> Ok(Hit(entry.product))
-    order.Eq | order.Gt -> load_product(cache, catalog, id, now)
+  case compare(now, entry.expires_at) {
+    Lt -> Ok(Hit(entry.product))
+    Eq | Gt -> load_product(cache, catalog, id, now)
   }
 }
 
@@ -215,29 +273,32 @@ fn load_product(
   id: String,
   now: Timestamp,
 ) -> Result(Lookup, CatalogError) {
-  use product <- result.try(catalog.find_product(catalog, id))
-  let entry =
-    Entry(product:, expires_at: timestamp.add(now, cache.time_to_live))
-  operations.set(cache.entries, id, entry)
-  |> result.map_error(catalog.store_failed)
-  |> result.replace(Miss(product))
+  use product <- try(catalog.find_product(catalog, id))
+  let entry = Entry(product:, expires_at: add(now, cache.time_to_live))
+  set(cache.entries, id, entry)
+  |> map_error(catalog.store_failed)
+  |> replace(Miss(product))
 }
 ```
 
 The controller turns a `Hit` or a `Miss` into an `x-cache` header, so the client and the tests can see where the product came from. The test reads the lamp at second 0, at second 10 and at second 61, with a time to live of 60 seconds:
 
-### A miss, a hit, and a miss after expiry <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/cache/test/cache_tests.gleam#L22-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A miss, a hit, and a miss after expiry <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/cache/test/cache_tests.gleam#L22-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
       it(
         "reads the catalog, then the cache, then the catalog after 60 s",
         fn(services: Services) {
+          // Arrange
           let first = get(services, 0, "/products/lamp")
           let second = get(services, 10, "/products/lamp")
           let third = get(services, 61, "/products/lamp")
 
-          [first, second, third]
-          |> match_output("cache_read_through")
+          // Act
+          let actual_value = [first, second, third]
+
+          // Assert
+          actual_value |> match_output("cache_read_through")
         },
       ),
 ```
@@ -262,21 +323,13 @@ The first read is a miss, so it waits for the catalog. The second read is a hit,
 
 Expiry alone is not enough when the data changes. After a price change, the cache can show the old price for up to 60 seconds. So the write removes the entry:
 
-### Change the price, then remove the entry <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/cache/src/products_controller.gleam#L75-L87"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Change the price, then remove the entry <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/cache/src/products_controller.gleam#L87-L91"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-fn change_price(
-  services: Services,
-  id: String,
-  price_in_cents: Int,
-) -> Response {
+fn set_price(services: Services, id: String, price_in_cents: Int) -> Response {
   let changed = {
-    use _product <- result.try(catalog.change_price(
-      services.catalog,
-      id,
-      price_in_cents,
-    ))
-    product_cache.forget_product(services.cache, id)
+    use _product <- try(catalog.set_price(services.catalog, id, price_in_cents))
+    remove_product(services.cache, id)
   }
 ```
 
@@ -309,16 +362,24 @@ A counter looks simple: read the count, add one, write it back. But two requests
 
 `dream_ets` has this step. A counter table holds `String` keys and `Int` values, and [`helpers.increment`](https://hexdocs.pm/dream_ets/3.0.0/dream_ets/helpers.html#increment) adds one to a key in one atomic ETS operation, `ets:update_counter`. A key that is not in the table starts at 0. The rate limiter keeps two counter tables: the time of the first request of each client, and the count of each window:
 
-### Make the two counter tables <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/rate_limiter/src/services/rate_limiter_service.gleam#L50-L69"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Make the two counter tables <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/rate_limiter/src/services/rate_limiter_service.gleam#L62-L89"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Makes the two tables. The process that calls this function owns them:
 /// call it in a process that lives as long as the app.
+///
+/// ```gleam
+/// import services/rate_limiter_service.{new}
+///
+/// pub fn preview(config) {
+///   new("Alex", config)
+/// }
+/// ```
 pub fn new(
   name: String,
   config: RateLimitConfig,
 ) -> Result(RateLimiter, EtsError) {
-  use starts <- result.try(
+  use starts <- try(
     config.new(name <> "_starts")
     |> config.counter()
     |> config.write_concurrency(True)
@@ -336,27 +397,53 @@ pub fn new(
 
 `count_request` finds the first request of the client, finds the window that holds the time now, and adds one to the count of that window:
 
-### Count each request in one step <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/rate_limiter/src/services/rate_limiter_service.gleam#L71-L104"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Count each request in one step <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/rate_limiter/src/services/rate_limiter_service.gleam#L91-L150"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Counts one request of `client` at `now`, and says if it can go on
+///
+/// ```gleam
+/// import services/rate_limiter_service.{count_request}
+///
+/// pub fn preview(limiter, now) {
+///   count_request(limiter, "reader-7", now)
+/// }
+/// ```
 pub fn count_request(
   limiter: RateLimiter,
   client: String,
   now: Timestamp,
 ) -> Result(Decision, RateLimitError) {
-  let now_milliseconds = to_milliseconds(now)
-  use first_start <- result.try(find_first_start(
-    limiter,
-    client,
-    now_milliseconds,
-  ))
+  let now_milliseconds = duration_to_milliseconds(now)
+  use first_start <- try(find_first_start(limiter, client, now_milliseconds))
   let window_start = find_window_start(limiter, first_start, now_milliseconds)
   use count <- result.map(
-    helpers.increment(limiter.counts, count_key(window_start, client))
-    |> result.map_error(store_failed),
+    increment(limiter.counts, count_key(window_start, client))
+    |> map_error(store_failed),
   )
   decide(limiter, count, window_start, now_milliseconds)
+}
+
+/// Deletes the counts of the windows that ended before `now`, and the start
+/// of each client with no request in its current window. Gives the number
+/// of rows that it deleted. Without it, the tables keep rows for each
+/// client that ever sent a request.
+///
+/// ```gleam
+/// import services/rate_limiter_service.{sweep}
+///
+/// pub fn preview(limiter, now) {
+///   sweep(limiter, now)
+/// }
+/// ```
+pub fn sweep(
+  limiter: RateLimiter,
+  now: Timestamp,
+) -> Result(Int, RateLimitError) {
+  let now_milliseconds = duration_to_milliseconds(now)
+  use counts <- try(remove_expired_counts(limiter, now_milliseconds))
+  use starts <- result.map(remove_expired_starts(limiter, now_milliseconds))
+  counts + starts
 }
 
 /// The time of the first request of `client`. `insert_new` is atomic: when
@@ -367,9 +454,9 @@ fn find_first_start(
   client: String,
   now_milliseconds: Int,
 ) -> Result(Int, RateLimitError) {
-  case operations.insert_new(limiter.starts, client, now_milliseconds) {
+  case insert_new(limiter.starts, client, now_milliseconds) {
     Ok(True) -> Ok(now_milliseconds)
-    Ok(False) -> read_first_start(limiter, client, now_milliseconds)
+    Ok(False) -> get_first_start(limiter, client, now_milliseconds)
     Error(error) -> Error(store_failed(error))
   }
 }
@@ -377,7 +464,7 @@ fn find_first_start(
 
 Each step is atomic on its own. `operations.insert_new` writes the start only when the client has no start yet. When two first requests come at the same time, one of them writes its time, and both read that time. `helpers.increment` gives back the new count, so the decision uses the count that this request made, not a count that it read before:
 
-### Decide with the new count <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/rate_limiter/src/services/rate_limiter_service.gleam#L119-L144"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Decide with the new count <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/rate_limiter/src/services/rate_limiter_service.gleam#L165-L191"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The start of the window that holds `now`. The windows of a client follow
@@ -387,7 +474,7 @@ fn find_window_start(
   first_start: Int,
   now_milliseconds: Int,
 ) -> Int {
-  let window = window_milliseconds(limiter)
+  let window = get_window_milliseconds(limiter)
   first_start + { now_milliseconds - first_start } / window * window
 }
 
@@ -401,7 +488,8 @@ fn decide(
   case count <= limit {
     True -> Allowed(limit:, remaining: limit - count)
     False -> {
-      let left = window_start + window_milliseconds(limiter) - now_milliseconds
+      let left =
+        window_start + get_window_milliseconds(limiter) - now_milliseconds
       Denied(limit:, retry_after_seconds: { left + 999 } / 1000)
     }
   }
@@ -412,18 +500,24 @@ The window that holds the time now starts a whole number of windows after the fi
 
 The test sends 100 requests of one client at the same time, each in its own process, and counts the requests that got through:
 
-### 100 requests at the same time <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/rate_limiter/test/rate_limit_tests.gleam#L52-L66"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### 100 requests at the same time <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/rate_limiter/test/rate_limit_tests.gleam#L62-L82"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
     it(
       "allows exactly 10 of 100 requests that arrive at the same time",
       fn(_services: Services) {
-        use limiter <- result.try(new_limiter("rate_limit_concurrent"))
+        // Arrange
+        use limiter <- try(new_limiter("rate_limit_concurrent"))
 
         let decisions = count_at_the_same_time(limiter, "192.0.2.50", 100)
 
-        decisions
-        |> list.count(is_allowed)
+        // Act
+        let actual_value =
+          decisions
+          |> count(is_allowed)
+
+        // Assert
+        actual_value
         |> should
         |> be_equal(10)
         |> or_fail_with("exactly 10 requests should get through")
@@ -438,57 +532,40 @@ Exactly 10 get through, on each run.
 
 Dream has no global middleware. You put middleware on the routes that need it, so the welcome page stays free:
 
-### Put the rate limit on the API routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/rate_limiter/src/router.gleam#L24-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Put the rate limit on the API routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/rate_limiter/src/router.gleam#L27-L33"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-  |> route(
-    method: Get,
-    path: "/api",
-    controller: api_controller.index,
-    middleware: [rate_limit_middleware.rate_limit_middleware],
-  )
+  |> route(method: Get, path: "/api", controller: index, middleware: [
+    apply_rate_limit_middleware,
+  ])
   // Rate-limited status endpoint
-  |> route(
-    method: Get,
-    path: "/api/status",
-    controller: api_controller.status,
-    middleware: [rate_limit_middleware.rate_limit_middleware],
-  )
+  |> route(method: Get, path: "/api/status", controller: status, middleware: [
+    apply_rate_limit_middleware,
+  ])
 ```
 
 The middleware finds the client, reads the time from the clock in services, and counts the request. It calls the controller only when the rate limit allows the request:
 
-### The rate limit middleware <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/rate_limiter/src/middleware/rate_limit_middleware.gleam#L16-L55"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The rate limit middleware <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/rate_limiter/src/middleware/rate_limit_middleware.gleam#L27-L55"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-pub fn rate_limit_middleware(
+pub fn apply_rate_limit_middleware(
   request: Request,
   context: EmptyContext,
   services: Services,
   next: fn(Request, EmptyContext, Services) -> Response,
 ) -> Response {
-  let client = identify_client(request)
-  let now = clock.read_time(services.clock)
-  case rate_limiter_service.count_request(services.rate_limiter, client, now) {
-    Ok(Allowed(limit:, remaining:)) ->
-      next(request, context, services)
-      |> add_rate_limit_headers(limit, remaining)
-    Ok(Denied(limit:, retry_after_seconds:)) ->
-      deny_request(limit, retry_after_seconds)
-    Error(StoreFailed(reason:)) ->
-      text_response(
-        status.service_unavailable,
-        "The rate limit store failed: " <> reason,
-      )
-  }
+  let client = get_client_key(request)
+  let now = read_time(services.clock)
+  handle_limit(services, client, now, next, request, context)
 }
 
-fn deny_request(limit: Int, retry_after_seconds: Int) -> Response {
+fn handle_denial(limit: Int, retry_after_seconds: Int) -> Response {
   let response =
-    text_response(
-      status.too_many_requests,
+    create_text_response(
+      too_many_requests,
       "Rate limit exceeded. Maximum "
-        <> int.to_string(limit)
+        <> to_string(limit)
         <> " requests per minute.",
     )
     |> add_rate_limit_headers(limit, 0)
@@ -497,7 +574,7 @@ fn deny_request(limit: Int, retry_after_seconds: Int) -> Response {
     headers: add_header(
       response.headers,
       "Retry-After",
-      int.to_string(retry_after_seconds),
+      to_string(retry_after_seconds),
     ),
   )
 }
@@ -531,37 +608,45 @@ The middleware takes the client from the first address of `X-Forwarded-For`, or 
 
 Each client gets a start row, and each window gets a count row. Without a cleanup, the tables keep rows for each client that ever came. The `sweep` function deletes the counts of the windows that ended, and the start of each client with no request in its current window:
 
-### Delete the rows of ended windows <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/rate_limiter/src/services/rate_limiter_service.gleam#L146-L158"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Delete the rows of ended windows <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/rate_limiter/src/services/rate_limiter_service.gleam#L115-L135"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Deletes the counts of the windows that ended before `now`, and the start
 /// of each client with no request in its current window. Gives the number
 /// of rows that it deleted. Without it, the tables keep rows for each
 /// client that ever sent a request.
+///
+/// ```gleam
+/// import services/rate_limiter_service.{sweep}
+///
+/// pub fn preview(limiter, now) {
+///   sweep(limiter, now)
+/// }
+/// ```
 pub fn sweep(
   limiter: RateLimiter,
   now: Timestamp,
 ) -> Result(Int, RateLimitError) {
-  let now_milliseconds = to_milliseconds(now)
-  use counts <- result.try(sweep_counts(limiter, now_milliseconds))
-  use starts <- result.map(sweep_starts(limiter, now_milliseconds))
+  let now_milliseconds = duration_to_milliseconds(now)
+  use counts <- try(remove_expired_counts(limiter, now_milliseconds))
+  use starts <- result.map(remove_expired_starts(limiter, now_milliseconds))
   counts + starts
 }
 ```
 
 The owner process of the tables calls it once in each window, with a timer:
 
-### The owner sweeps once in each window <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/rate_limiter/src/services.gleam#L69-L95"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The owner sweeps once in each window <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/rate_limiter/src/services.gleam#L91-L116"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-fn wait_for_sweep(
+fn run_until_sweep(
   messages: Subject(OwnerMessage),
   limiter: RateLimiter,
   clock: Clock,
   interval_milliseconds: Int,
 ) -> Nil {
-  process.send_after(messages, interval_milliseconds, Sweep)
-  case process.receive_forever(messages) {
+  send_after(messages, interval_milliseconds, Sweep)
+  case receive_forever(messages) {
     Sweep -> sweep(messages, limiter, clock, interval_milliseconds)
     Stop -> Nil
   }
@@ -575,10 +660,9 @@ fn sweep(
 ) -> Nil {
   case rate_limiter_service.sweep(limiter, clock.read_time(clock)) {
     Ok(_deleted) ->
-      wait_for_sweep(messages, limiter, clock, interval_milliseconds)
+      run_until_sweep(messages, limiter, clock, interval_milliseconds)
     // This process owns the tables, so they cannot be gone here
-    Error(rate_limiter_service.StoreFailed(reason:)) ->
-      io.println_error("The sweep failed: " <> reason)
+    Error(StoreFailed(reason:)) -> println_error("The sweep failed: " <> reason)
   }
 }
 ```

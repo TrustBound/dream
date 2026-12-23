@@ -6,19 +6,27 @@
 ////   curl -i -X POST localhost:3000/notes -d '{"title":"Water the garden","body":"Every morning"}'
 ////   curl -i 'localhost:3000/search?q=garden'
 
-import dream/servers/mist/server
-import dream_opensearch/client
-import gleam/io
-import gleam/result
+import dream/servers/mist/server.{bind, listen}
+import dream_opensearch/client.{describe_error}
+import gleam/io.{println_error}
+import gleam/result.{map_error, replace, try}
 import notes/router.{create_router}
-import notes/search_index
+import notes/search_index.{require_index}
 import notes/services.{type Services}
 
+/// Start the main application and listen for incoming requests.
+///
+/// ```gleam
+/// import main.{main}
+///
+/// pub fn start_example() {
+///   main()
+/// }
+/// ```
 pub fn main() -> Nil {
   case start_services() {
     Ok(services) -> start_server(services)
-    Error(message) ->
-      io.println_error("The notes app did not start: " <> message)
+    Error(message) -> println_error("The notes app did not start: " <> message)
   }
 }
 
@@ -26,10 +34,10 @@ pub fn main() -> Nil {
 /// does not start without its index.
 fn start_services() -> Result(Services, String) {
   let opensearch = services.opensearch_client()
-  use started <- result.try(services.start_services(opensearch, "notes"))
-  search_index.ensure_index(started.opensearch, started.index)
-  |> result.replace(started)
-  |> result.map_error(client.describe_error)
+  use started <- try(services.start_services("notes", opensearch))
+  require_index(started.index, started.opensearch)
+  |> replace(started)
+  |> map_error(describe_error)
 }
 
 fn start_server(services: Services) -> Nil {
@@ -37,7 +45,7 @@ fn start_server(services: Services) -> Nil {
     server.server()
     |> server.services(services)
     |> server.router(create_router())
-    |> server.bind("localhost")
-    |> server.listen(3000)
+    |> bind("localhost")
+    |> listen(3000)
   Nil
 }

@@ -766,7 +766,8 @@ src/dream
 src/dream/controllers
 src/dream/http
 src/dream/internal
-src/dream/router
+src/dream/internal/routing
+src/dream/routing
 src/dream/servers
 src/dream/servers/mist
 src/dream/services

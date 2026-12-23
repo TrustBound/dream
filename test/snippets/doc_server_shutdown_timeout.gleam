@@ -1,6 +1,6 @@
 //// Doc comment example: dream/servers/mist/shutdown_timeout
 
-import dream/http.{ok, text_response}
+import dream/http/api.{create_text_response, ok}
 import dream/http/request.{Get}
 import dream/router.{route}
 import dream/servers/mist/server.{listen, router, server, shutdown_timeout}
@@ -22,5 +22,5 @@ fn my_router() {
 }
 
 fn index(_request, _context, _services) {
-  text_response(ok, "Hello")
+  create_text_response(ok, "Hello")
 }

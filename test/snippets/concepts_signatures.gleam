@@ -1,7 +1,7 @@
 //// Concepts: the shape of a controller action and of a middleware
 
 import dream/context.{type AppContext as Context}
-import dream/http.{type Request, type Response, ok, text_response}
+import dream/http/api.{type Request, type Response, create_text_response, ok}
 import dream/http/header.{Header}
 import dream/http/response.{Response}
 import dream/router.{type EmptyServices as Services}
@@ -18,7 +18,7 @@ pub fn say_hello(
   _context: Context,
   _services: Services,
 ) -> Response {
-  text_response(ok, "Hello!")
+  create_text_response(ok, "Hello!")
 }
 
 pub fn add_server_header(

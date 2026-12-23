@@ -2,13 +2,13 @@
 //// them, and the text of a response.
 
 import dream/context.{EmptyContext}
-import dream/dream
+import dream/dream.{route_request}
 import dream/http/request.{Get, Http, Http1, Request}
-import dream/http/response.{type Response, Bytes, Stream, Text}
-import gleam/bit_array
-import gleam/option
-import gleam/yielder
-import router
+import dream/http/response.{type Response, Bytes, File, Stream, Text, Upgrade}
+import gleam/bit_array.{concat, to_string}
+import gleam/option.{None}
+import gleam/yielder.{to_list}
+import router.{create_router}
 import services.{type Services}
 
 /// Sends `GET path` through the routes of the app, with `services`, and
@@ -16,26 +16,22 @@ import services.{type Services}
 /// end.
 pub fn get(services: Services, path: String) -> #(Int, String) {
   let response =
-    dream.route_request(
-      router.create_router(),
-      get_request(path),
-      EmptyContext,
-      services,
-    )
+    route_request(create_router(), get_request(path), EmptyContext, services)
   #(response.status, body_text(response))
 }
 
 fn body_text(response: Response) -> String {
   case response.body {
+    File(_) -> "File on disk"
+    Upgrade(_) -> "(an upgraded connection has no text body)"
     Text(text) -> text
     Bytes(bytes) -> bytes_text(bytes)
-    Stream(chunks) ->
-      chunks |> yielder.to_list |> bit_array.concat |> bytes_text
+    Stream(chunks) -> chunks |> to_list |> concat |> bytes_text
   }
 }
 
 fn bytes_text(bytes: BitArray) -> String {
-  case bit_array.to_string(bytes) {
+  case to_string(bytes) {
     Ok(text) -> text
     Error(Nil) -> "(the body is not UTF-8 text)"
   }
@@ -49,13 +45,13 @@ fn get_request(path: String) -> request.Request {
     path:,
     query: "",
     params: [],
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
+    host: None,
+    port: None,
+    remote_address: None,
     body: request.Text(""),
     headers: [],
     cookies: [],
-    content_type: option.None,
-    content_length: option.None,
+    content_type: None,
+    content_length: None,
   )
 }

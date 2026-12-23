@@ -29,6 +29,7 @@ pub const schema_fingerprint =
 
 /// A row of get_product.sql.
 pub type GetProductRow {
+  /// The columns returned by `get_product`.
   GetProductRow(
     id: Int,
     name: String,
@@ -40,6 +41,7 @@ pub type GetProductRow {
 
 /// A row of list_products.sql.
 pub type ListProductsRow {
+  /// The columns returned by `list_products`.
   ListProductsRow(
     id: Int,
     name: String,
@@ -50,9 +52,17 @@ pub type ListProductsRow {
 }
 
 /// Generated from get_product.sql.
+///
+/// ```gleam
+/// import sql.{get_product}
+///
+/// pub fn run_query(connection) {
+///   get_product(7, connection)
+/// }
+/// ```
 pub fn get_product(
-  connection: Connection,
   id: Int,
+  connection: Connection,
 ) -> Result(GetProductRow, Error(PostgresError)) {
   query(
     "SELECT
@@ -72,7 +82,15 @@ LIMIT 1;",
 }
 
 /// Generated from list_products.sql.
-pub fn list_products(
+///
+/// ```gleam
+/// import sql.{find_products}
+///
+/// pub fn run_query(connection) {
+///   find_products(connection)
+/// }
+/// ```
+pub fn find_products(
   connection: Connection,
 ) -> Result(List(ListProductsRow), Error(PostgresError)) {
   query(
@@ -90,28 +108,18 @@ ORDER BY id;",
   |> all(list_products_row_row(), connection)
 }
 
-fn get_product_row_row() -> Row(GetProductRow) {
-  use id <- column(int)
-  use name <- column(text)
-  use price <- column(float)
-  use stock <- column(int)
-  use created_at <- column(nullable(timestamp))
-  row(GetProductRow(id:, name:, price:, stock:, created_at:))
-}
-
-fn list_products_row_row() -> Row(ListProductsRow) {
-  use id <- column(int)
-  use name <- column(text)
-  use price <- column(float)
-  use stock <- column(int)
-  use created_at <- column(nullable(timestamp))
-  row(ListProductsRow(id:, name:, price:, stock:, created_at:))
-}
-
 /// The check of each query of this module. Give the checks of every
 /// model to `boot_check.verify_queries` when the application starts. It runs
 /// no query. It stops with a message that names the query and the column
 /// when a query no longer fits the schema.
+///
+/// ```gleam
+/// import sql.{queries}
+///
+/// pub fn check_statements() {
+///   queries()
+/// }
+/// ```
 pub fn queries() -> List(QueryCheck) {
   [
     query(
@@ -143,4 +151,22 @@ ORDER BY id;",
       |> named("sql.list_products")
       |> query_check(list_products_row_row()),
   ]
+}
+
+fn get_product_row_row() -> Row(GetProductRow) {
+  use id <- column(int)
+  use name <- column(text)
+  use price <- column(float)
+  use stock <- column(int)
+  use created_at <- column(nullable(timestamp))
+  row(GetProductRow(id:, name:, price:, stock:, created_at:))
+}
+
+fn list_products_row_row() -> Row(ListProductsRow) {
+  use id <- column(int)
+  use name <- column(text)
+  use price <- column(float)
+  use stock <- column(int)
+  use created_at <- column(nullable(timestamp))
+  row(ListProductsRow(id:, name:, price:, stock:, created_at:))
 }

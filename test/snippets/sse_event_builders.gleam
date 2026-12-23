@@ -3,14 +3,16 @@
 //// Example snippet showing how to build SSE events with optional
 //// name, id, and retry fields.
 
-import dream/servers/mist/sse
+import dream/servers/mist/sse.{
+  type Event, event, set_event_id, set_event_name, set_event_retry,
+}
 
-pub fn build_event() -> Result(sse.Event, Nil) {
+pub fn build_event() -> Result(Event, Nil) {
   let ev =
-    sse.event("{\"count\": 1}")
-    |> sse.event_name("tick")
-    |> sse.event_id("42")
-    |> sse.event_retry(5000)
+    event("{\"count\": 1}")
+    |> set_event_name("tick")
+    |> set_event_id("42")
+    |> set_event_retry(5000)
 
   Ok(ev)
 }

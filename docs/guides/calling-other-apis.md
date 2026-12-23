@@ -42,7 +42,7 @@ The app needs the HTTP client, and `gleam_json` to read and write JSON. `gleam_y
 ### The dependencies <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/gleam.toml#L8-L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_http_client = { git = "https://github.com/TrustBound/dream_http_client.git", ref = "670b51b63a9e98e56cc52893321c10f5f13b2488" }
+dream_http_client = ">= 6.0.1 and < 7.0.0"
 gleam_http = ">= 4.3.0 and < 5.0.0"
 gleam_json = ">= 2.2.0 and < 4.0.0"
 gleam_stdlib = ">= 0.44.0 and < 2.0.0"
@@ -55,21 +55,26 @@ Each call to the forecast service shares most of its request: the scheme, the ho
 
 The base request is a dependency of the app, like a database pool. In Dream, dependencies go in the services. The app makes the services one time, when it starts, and gives them to each controller:
 
-### The services of the app <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/services.gleam#L7-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The services of the app <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/services.gleam#L8-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Services {
+  /// Provide the configured forecast client to the controllers.
   Services(forecasts: ClientRequest)
 }
 
 /// The services of the running app: the forecast service at its real
 /// address. The app builds the base request one time, at start.
+///
+/// ```gleam
+/// import services.{initialize_services}
+///
+/// pub fn configure_application() {
+///   initialize_services()
+/// }
+/// ```
 pub fn initialize_services() -> Services {
-  Services(forecasts: forecast_service.base_request(
-    http.Https,
-    "forecasts.example.com",
-    443,
-  ))
+  Services(forecasts: base_request(Https, "forecasts.example.com", 443))
 }
 ```
 
@@ -77,23 +82,27 @@ A test makes its own services. Thus the test can point the same code at a fake s
 
 The client module builds the base request:
 
-### The base request and its timeouts <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/forecast_service.gleam#L34-L48"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The base request and its timeouts <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/forecast_service.gleam#L47-L65"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The base request of the forecast service. Each call waits at most 1
 /// second for a connection, and at most 2 seconds for the answer.
-pub fn base_request(
-  scheme: http.Scheme,
-  host: String,
-  port: Int,
-) -> ClientRequest {
-  client.new()
+///
+/// ```gleam
+/// import forecast_service.{base_request}
+///
+/// pub fn preview(scheme) {
+///   base_request(scheme, "localhost", 3000)
+/// }
+/// ```
+pub fn base_request(scheme: Scheme, host: String, port: Int) -> ClientRequest {
+  new()
   |> client.scheme(scheme)
   |> client.host(host)
   |> client.port(port)
-  |> client.connect_timeout(1000)
-  |> client.timeout(2000)
-  |> client.add_header("accept", "application/json")
+  |> connect_timeout(1000)
+  |> timeout(2000)
+  |> add_header("accept", "application/json")
 }
 ```
 
@@ -105,17 +114,21 @@ A controller can call `client.send` directly. But then each controller must know
 
 The module starts with its types:
 
-### The types of the client module <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/forecast_service.gleam#L16-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The types of the client module <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/forecast_service.gleam#L25-L45"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Forecast {
+  /// Build a forecast from its decoded fields.
   Forecast(city: String, high: Int, low: Int)
 }
 
+/// The subscription returned when a city watch is created.
 pub type Watch {
+  /// Build a watch from its decoded fields.
   Watch(id: String, city: String)
 }
 
+/// An upstream request or response that prevented a forecast.
 pub type ForecastError {
   /// The service does not know the city: it answered 404.
   UnknownCity(city: String)
@@ -131,37 +144,44 @@ pub type ForecastError {
 
 Each function takes the base request as its first parameter, and adds only its own part:
 
-### Get the forecast of a city <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/forecast_service.gleam#L50-L62"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Get the forecast of a city <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/forecast_service.gleam#L67-L87"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The forecast of `city`, from `GET /v1/forecasts/<city>`.
+///
+/// ```gleam
+/// import forecast_service.{get_forecast}
+///
+/// pub fn load_example(service) {
+///   get_forecast(service, "London")
+/// }
+/// ```
 pub fn get_forecast(
   service: ClientRequest,
   city: String,
 ) -> Result(Forecast, ForecastError) {
-  use response <- result.try(
+  use response <- try(
     service
-    |> client.path("/v1/forecasts/" <> city)
-    |> client.send()
-    |> result.map_error(send_error_to_forecast_error(_, city)),
+    |> path("/v1/forecasts/" <> city)
+    |> send()
+    |> map_error(send_error_to_forecast_error(_, city)),
   )
-  decode_body(response.body, forecast_decoder())
+  parse_body(response.body, forecast_decoder())
 }
 ```
 
 `client.send` gives `Ok` only for a status of 200 to 299. Any other status is `ResponseError`, with the full response. A request that gets no answer is `RequestError`, with a `TransportError` that says why. These small functions turn both into a `ForecastError`:
 
-### Turn a failed call into a ForecastError <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/forecast_service.gleam#L121-L157"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Turn a failed call into a ForecastError <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/forecast_service.gleam#L154-L186"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn send_error_to_forecast_error(
-  error: client.SendError,
+  error: SendError,
   city: String,
 ) -> ForecastError {
   case error {
-    client.ResponseError(response:) ->
-      status_to_forecast_error(response.status, city)
-    client.RequestError(error:) -> transport_error_to_forecast_error(error)
+    ResponseError(response:) -> status_to_forecast_error(response.status, city)
+    RequestError(error:) -> transport_error_to_forecast_error(error)
   }
 }
 
@@ -170,9 +190,8 @@ fn stream_failure_to_forecast_error(
   city: String,
 ) -> ForecastError {
   case failure {
-    client.HttpFailure(response:) ->
-      status_to_forecast_error(response.status, city)
-    client.TransportFailure(error:) -> transport_error_to_forecast_error(error)
+    HttpFailure(response:) -> status_to_forecast_error(response.status, city)
+    TransportFailure(error:) -> transport_error_to_forecast_error(error)
   }
 }
 
@@ -183,12 +202,10 @@ fn status_to_forecast_error(status: Int, city: String) -> ForecastError {
   }
 }
 
-fn transport_error_to_forecast_error(
-  error: client.TransportError,
-) -> ForecastError {
+fn transport_error_to_forecast_error(error: TransportError) -> ForecastError {
   case error {
-    client.TimedOut(timeout_ms:) -> NoAnswerInTime(timeout_ms)
-    _ -> ServiceFailed(client.transport_error_to_string(error))
+    TimedOut(timeout_ms:) -> NoAnswerInTime(timeout_ms)
+    _ -> ServiceFailed(transport_error_to_string(error))
   }
 }
 ```
@@ -199,18 +216,26 @@ The stream of Step 5 fails with a `StreamFailure`, not a `SendError`, so it has 
 
 Now the controller. It gets the city from the path, calls the client module, and answers:
 
-### The forecast controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/controllers/forecasts_controller.gleam#L20-L31"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The forecast controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/controllers/forecasts_controller.gleam#L20-L39"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// GET /forecasts/:city: the forecast as JSON.
+///
+/// ```gleam
+/// import controllers/forecasts_controller.{show}
+///
+/// pub fn handle_request(request, context, services) {
+///   show(request, context, services)
+/// }
+/// ```
 pub fn show(
   request: Request,
   _context: EmptyContext,
   services: Services,
 ) -> Response {
   use city <- with_city(request)
-  case forecast_service.get_forecast(services.forecasts, city) {
-    Ok(forecast) -> json_response(status.ok, forecast_json(forecast))
+  case get_forecast(services.forecasts, city) {
+    Ok(forecast) -> create_json_response(ok, format_forecast_json(forecast))
     Error(error) -> error_response(error)
   }
 }
@@ -224,27 +249,30 @@ The choice of status tells your client whose problem it is, and if a retry can h
 
 Do not answer `500` for these. A `500` says that your own code has a bug. The status module of Dream has no constants for `502` and `504`, so the controller names them:
 
-### The answer to each error <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/controllers/forecasts_controller.gleam#L60-L80"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The answer to each error <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/controllers/forecasts_controller.gleam#L84-L107"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The answer to each error of the forecast service.
 fn error_response(error: ForecastError) -> Response {
   case error {
     UnknownCity(city:) ->
-      json_response(status.not_found, error_json("No forecast for " <> city))
+      create_json_response(
+        not_found,
+        format_error_json("No forecast for " <> city),
+      )
     NoAnswerInTime(timeout_ms:) ->
-      json_response(
+      create_json_response(
         gateway_timeout,
-        error_json(
+        format_error_json(
           "The forecast service did not answer in "
           <> int.to_string(timeout_ms)
           <> " ms",
         ),
       )
     ServiceFailed(reason:) ->
-      json_response(
+      create_json_response(
         bad_gateway,
-        error_json("The forecast service failed: " <> reason),
+        format_error_json("The forecast service failed: " <> reason),
       )
   }
 }
@@ -277,26 +305,34 @@ The `502` body holds the reason, so that the tests can show it. If the reason mu
 
 To send data to the service, set the method, the content type and the body on the base request. `json.object` builds the body, so the JSON is always valid:
 
-### Send JSON to the service <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/forecast_service.gleam#L64-L81"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Send JSON to the service <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/forecast_service.gleam#L89-L114"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Asks the service to watch `city`, with `POST /v1/watches` and the
 /// JSON `{"city": city}`.
-pub fn watch_city(
+///
+/// ```gleam
+/// import forecast_service.{get_city_updates}
+///
+/// pub fn load_example(service) {
+///   get_city_updates(service, "London")
+/// }
+/// ```
+pub fn get_city_updates(
   service: ClientRequest,
   city: String,
 ) -> Result(Watch, ForecastError) {
-  let body = json.object([#("city", json.string(city))]) |> json.to_string
-  use response <- result.try(
+  let body = object([#("city", json.string(city))]) |> json.to_string
+  use response <- try(
     service
-    |> client.method(http.Post)
-    |> client.path("/v1/watches")
-    |> client.add_header("content-type", "application/json")
+    |> method(Post)
+    |> path("/v1/watches")
+    |> add_header("content-type", "application/json")
     |> client.body(body)
-    |> client.send()
-    |> result.map_error(send_error_to_forecast_error(_, city)),
+    |> send()
+    |> map_error(send_error_to_forecast_error(_, city)),
   )
-  decode_body(response.body, watch_decoder())
+  parse_body(response.body, watch_decoder())
 }
 ```
 
@@ -313,46 +349,46 @@ POST /forecasts/oslo/watches
 
 ## Step 5: Stream the reply to the client
 
-The hourly forecast can be long. We do not want to hold all of it in memory before we answer. `client.stream_yielder` gives the reply as a yielder of chunks, and Dream's `stream_response` sends a yielder to the client. So we can connect the two.
+The hourly forecast can be long. We do not want to hold all of it in memory before we answer. `client.stream_yielder` gives the reply as a yielder of chunks, and Dream's `create_stream_response` sends a yielder to the client. So we can connect the two.
 
 There is one problem. The status of our response goes out before the first chunk. After that, a `404` or a timeout of the service cannot change it any more. So we take the first chunk in the controller, before we choose the status:
 
-### Stream the hourly forecast <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/forecast_service.gleam#L83-L119"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Stream the hourly forecast <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/forecast_service.gleam#L116-L152"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The hourly forecast of `city`, from `GET /v1/forecasts/<city>/hourly`,
 /// chunk by chunk as the service sends it. The first chunk tells if the
 /// service answered, so a 404 or a timeout is an `Error` here, before the
 /// status of our own response goes out.
-pub fn stream_hourly(
+///
+/// ```gleam
+/// import forecast_service.{get_hourly_stream}
+///
+/// pub fn load_example(service) {
+///   get_hourly_stream(service, "London")
+/// }
+/// ```
+pub fn get_hourly_stream(
   service: ClientRequest,
   city: String,
 ) -> Result(Yielder(BitArray), ForecastError) {
   let chunks =
     service
-    |> client.path("/v1/forecasts/" <> city <> "/hourly")
-    |> client.stream_yielder()
-  case yielder.step(chunks) {
-    yielder.Next(Ok(first), rest) ->
-      Ok(
-        yielder.single(Ok(first))
-        |> yielder.append(rest)
-        |> yielder.map(chunk_or_failure_line),
-      )
-    yielder.Next(Error(failure), _rest) ->
-      Error(stream_failure_to_forecast_error(failure, city))
-    yielder.Done -> Ok(yielder.empty())
-  }
+    |> path("/v1/forecasts/" <> city <> "/hourly")
+    |> stream_yielder()
+  get_forecast_stream(chunks, city)
 }
 
 // After the first chunk, our status is already sent. A failure can only
 // end the stream with a line that says what went wrong.
-fn chunk_or_failure_line(chunk: Result(BytesTree, StreamFailure)) -> BitArray {
+fn format_chunk_or_failure_line(
+  chunk: Result(BytesTree, StreamFailure),
+) -> BitArray {
   case chunk {
-    Ok(bytes) -> bytes_tree.to_bit_array(bytes)
+    Ok(bytes) -> to_bit_array(bytes)
     Error(failure) -> <<
       "The forecast service failed: ":utf8,
-      client.stream_failure_to_string(failure):utf8,
+      stream_failure_to_string(failure):utf8,
       "\n":utf8,
     >>
   }
@@ -361,21 +397,29 @@ fn chunk_or_failure_line(chunk: Result(BytesTree, StreamFailure)) -> BitArray {
 
 `yielder.step` sends the request and waits for the first chunk. A status that is not 2xx comes back as `HttpFailure` in that first step, and a timeout as `TransportFailure`. Then the function puts the first chunk back in front of the rest. The HTTP client reads the rest from the service only as fast as Dream sends it on. Thus a slow client does not fill the memory of the app.
 
-The controller gives the yielder to `stream_response`, or answers the error as in Step 3:
+The controller gives the yielder to `create_stream_response`, or answers the error as in Step 3:
 
-### The hourly controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/controllers/forecasts_controller.gleam#L46-L58"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The hourly controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/src/controllers/forecasts_controller.gleam#L62-L82"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// GET /forecasts/:city/hourly: the hourly forecast, streamed from the
 /// service to the client chunk by chunk.
+///
+/// ```gleam
+/// import controllers/forecasts_controller.{hourly}
+///
+/// pub fn handle_request(request, context, services) {
+///   hourly(request, context, services)
+/// }
+/// ```
 pub fn hourly(
   request: Request,
   _context: EmptyContext,
   services: Services,
 ) -> Response {
   use city <- with_city(request)
-  case forecast_service.stream_hourly(services.forecasts, city) {
-    Ok(lines) -> stream_response(status.ok, lines, "text/plain")
+  case get_hourly_stream(services.forecasts, city) {
+    Ok(lines) -> create_stream_response(ok, lines, "text/plain")
     Error(error) -> error_response(error)
   }
 }
@@ -405,29 +449,26 @@ The client that waits is the problem, not the app. The timeout of Step 1 sets th
 
 The example proves the first part with a test. The fake service holds the request for the city `slow` until the test lets it go. While it holds it, the test asks for `oslo` on another connection:
 
-### Ask for a fast city while a slow one waits <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/test/forecasts_tests.gleam#L161-L183"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Ask for a fast city while a slow one waits <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/test/forecasts_tests.gleam#L234-L253"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-// Sends a request for the slow city, and waits until it reaches the
-// service. While the service holds it, a request for another city must
-// get its answer. Then the test lets the slow request go.
 fn ask_while_slow(
   port: Int,
   slow_requests: Subject(Subject(Nil)),
 ) -> Result(#(String, String), String) {
-  let finished = process.new_subject()
-  process.spawn(fn() {
-    process.send(finished, status_text(ask(port, http.Get, "/forecasts/slow")))
+  let finished = new_subject()
+  spawn(fn() {
+    process.send(finished, status_text(ask(port, Get, "/forecasts/slow")))
   })
-  use release <- result.try(
-    process.receive(slow_requests, 2000)
-    |> result.replace_error("The slow request did not reach the service"),
+  use release <- try(
+    receive(slow_requests, 2000)
+    |> replace_error("The slow request did not reach the service"),
   )
-  let fast = status_text(ask(port, http.Get, "/forecasts/oslo"))
+  let fast = status_text(ask(port, Get, "/forecasts/oslo"))
   process.send(release, Nil)
-  use slow <- result.try(
-    process.receive(finished, 2000)
-    |> result.replace_error("The slow request did not finish"),
+  use slow <- try(
+    receive(finished, 2000)
+    |> replace_error("The slow request did not finish"),
   )
   Ok(#("fast: " <> fast, "slow: " <> slow))
 }
@@ -441,15 +482,15 @@ If each request must call the service, and the service is slow for all of them, 
 
 The tests start a fake forecast service and the app on localhost, each on its own port. Then they send real HTTP requests to the app. The only difference from production is the services. They point the base request at the fake service, and set a short timeout:
 
-### The services of the tests <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/test/forecasts_tests.gleam#L36-L43"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The services of the tests <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/test/forecasts_tests.gleam#L39-L46"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The services of the app in the tests: the fake service on `port`, and
 /// a timeout of 300 ms, so that the test of a slow service is fast.
 pub fn test_services(port: Int) -> Services {
   Services(
-    forecasts: forecast_service.base_request(http.Http, "localhost", port)
-    |> client.timeout(300),
+    forecasts: base_request(Http, "localhost", port)
+    |> timeout(300),
   )
 }
 ```
@@ -458,7 +499,7 @@ pub fn test_services(port: Int) -> Services {
 
 The fake service is a small Dream app with one city for each answer:
 
-### The fake forecast service <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/test/fake_forecast_service.gleam#L63-L78"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The fake forecast service <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/test/fake_forecast_service.gleam#L64-L82"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn forecast(
@@ -468,27 +509,27 @@ fn forecast(
 ) -> Response {
   case require_string(request, "city") {
     Ok("oslo") ->
-      json_response(200, "{\"city\":\"oslo\",\"high\":4,\"low\":-2}")
+      create_json_response(200, "{\"city\":\"oslo\",\"high\":4,\"low\":-2}")
     Ok("lima") ->
-      json_response(200, "{\"city\":\"lima\",\"high\":\"warm\",\"low\":18}")
-    Ok("broken") -> text_response(500, "The database is down")
+      create_json_response(
+        200,
+        "{\"city\":\"lima\",\"high\":\"warm\",\"low\":18}",
+      )
+    Ok("broken") -> create_text_response(500, "The database is down")
     Ok("slow") -> answer_when_released(services.slow_requests)
     Ok(city) -> unknown_city(city)
-    Error(problem) -> text_response(400, error.get_error_message(problem))
+    Error(problem) -> create_text_response(400, get_error_message(problem))
   }
 }
 ```
 
 The setup of the suite starts both servers, and the teardown stops them, also when a test fails:
 
-### Start the fake service and the app <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/test/forecasts_tests.gleam#L189-L207"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start the fake service and the app <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/outbound_http/test/forecasts_tests.gleam#L259-L274"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn start_servers() -> Result(Servers, String) {
-  use service <- result.try(fake_forecast_service.start(
-    service_port,
-    process.new_subject(),
-  ))
+  use service <- try(start(service_port, new_subject()))
   case start_app(app_port, test_services(service_port)) {
     Ok(app) -> Ok(Servers(service:, app:))
     Error(reason) -> {

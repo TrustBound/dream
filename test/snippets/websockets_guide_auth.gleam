@@ -5,10 +5,10 @@
 
 import dream/http/header.{get_header}
 import dream/http/request.{type Request}
-import dream/http/response.{type Response}
-import dream/http/status
-import dream/servers/mist/websocket
-import dream/services/broadcaster
+import dream/http/response.{type Response, create_text_response}
+import dream/http/status.{unauthorized}
+import dream/servers/mist/websocket.{start_websocket}
+import dream/services/broadcaster.{type Broadcaster}
 import gleam/option.{None, Some}
 import snippets/websockets_guide_chat.{
   type ChatMessage, Dependencies, handle_websocket_close, handle_websocket_init,
@@ -20,7 +20,7 @@ pub type User {
 }
 
 pub type Services {
-  Services(chat_bus: broadcaster.Broadcaster(ChatMessage), users: List(User))
+  Services(chat_bus: Broadcaster(ChatMessage), users: List(User))
 }
 
 pub fn handle_upgrade(request, _context, services: Services) -> Response {
@@ -28,7 +28,7 @@ pub fn handle_upgrade(request, _context, services: Services) -> Response {
     Ok(user) -> {
       let dependencies =
         Dependencies(user_name: user.name, chat_bus: services.chat_bus)
-      websocket.upgrade_websocket(
+      start_websocket(
         request,
         dependencies: dependencies,
         on_init: handle_websocket_init,
@@ -36,8 +36,7 @@ pub fn handle_upgrade(request, _context, services: Services) -> Response {
         on_close: handle_websocket_close,
       )
     }
-    Error(Nil) ->
-      response.text_response(status.unauthorized, "Invalid auth token")
+    Error(Nil) -> create_text_response(unauthorized, "Invalid auth token")
   }
 }
 

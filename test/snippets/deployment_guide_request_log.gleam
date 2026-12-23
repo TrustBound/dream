@@ -1,10 +1,10 @@
-import dream/http.{type Request, type Response, method_to_string}
-import gleam/io
-import gleam/json
+import dream/http/api.{type Request, type Response, method_to_string}
+import gleam/io.{println}
+import gleam/json.{int, object, string, to_string}
 
 pub fn log_request(request: Request, response: Response, duration_ms: Int) {
   format_request_line(request, response, duration_ms)
-  |> io.println
+  |> println
 }
 
 pub fn format_request_line(
@@ -12,12 +12,12 @@ pub fn format_request_line(
   response: Response,
   duration_ms: Int,
 ) -> String {
-  json.object([
-    #("type", json.string("request")),
-    #("method", json.string(method_to_string(request.method))),
-    #("path", json.string(request.path)),
-    #("status", json.int(response.status)),
-    #("duration_ms", json.int(duration_ms)),
+  object([
+    #("type", string("request")),
+    #("method", string(method_to_string(request.method))),
+    #("path", string(request.path)),
+    #("status", int(response.status)),
+    #("duration_ms", int(duration_ms)),
   ])
-  |> json.to_string
+  |> to_string
 }

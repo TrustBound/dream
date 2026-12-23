@@ -75,3 +75,15 @@ gleam deps download
 - [dream](https://hexdocs.pm/dream) - v2.4.1
 
 ---
+
+## What's New
+
+An SSE response keeps middleware headers and respects a rejected upgrade.
+
+## Testing
+
+Check the headers of a successful SSE stream and verify that a rejected request returns the middleware status without opening a stream.
+
+## Community
+
+When [reporting a problem](https://github.com/TrustBound/dream/issues), include the Dream 2.4.1 version and a minimal reproduction.

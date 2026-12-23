@@ -2,9 +2,9 @@
 //// Messages". Parses the chat's JSON format and sends each message type to
 //// its own handler.
 
-import gleam/dynamic/decode
-import gleam/json
-import gleam/result
+import gleam/dynamic/decode.{type Decoder, failure, field, string, success}
+import gleam/json.{parse}
+import gleam/result.{replace_error}
 
 pub type ChatEvent {
   TextMessage(user: String, text: String)
@@ -22,24 +22,19 @@ pub fn route_chat_event(json_text: String) -> String {
 }
 
 pub fn parse_chat_event(json_text: String) -> Result(ChatEvent, Nil) {
-  json.parse(from: json_text, using: chat_event_decoder())
-  |> result.replace_error(Nil)
+  parse(from: json_text, using: chat_event_decoder())
+  |> replace_error(Nil)
 }
 
-fn chat_event_decoder() -> decode.Decoder(ChatEvent) {
-  use event_type <- decode.field("type", decode.string)
-  use user <- decode.field("user", decode.string)
-  case event_type {
-    "message" -> text_message_decoder(user)
-    "joined" -> decode.success(UserJoined(user))
-    "left" -> decode.success(UserLeft(user))
-    _ -> decode.failure(UserLeft(user), expected: "ChatEvent")
-  }
+fn chat_event_decoder() -> Decoder(ChatEvent) {
+  use event_type <- field("type", string)
+  use user <- field("user", string)
+  get_event_decoder(event_type, user)
 }
 
-fn text_message_decoder(user: String) -> decode.Decoder(ChatEvent) {
-  use text <- decode.field("text", decode.string)
-  decode.success(TextMessage(user, text))
+fn text_message_decoder(user: String) -> Decoder(ChatEvent) {
+  use text <- field("text", string)
+  success(TextMessage(user, text))
 }
 
 fn handle_text_message(user: String, text: String) -> String {
@@ -52,4 +47,13 @@ fn handle_user_joined(user: String) -> String {
 
 fn handle_user_left(user: String) -> String {
   user <> " left the chat"
+}
+
+fn get_event_decoder(event_type, user) {
+  case event_type {
+    "message" -> text_message_decoder(user)
+    "joined" -> success(UserJoined(user))
+    "left" -> success(UserLeft(user))
+    _ -> failure(UserLeft(user), expected: "ChatEvent")
+  }
 }

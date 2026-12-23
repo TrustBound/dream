@@ -3,10 +3,6 @@
 //// The functions and types below the example stand in for a real package,
 //// so the test needs no database and no network.
 
-pub fn approve(invoice: Invoice, billing: Billing, clerk: Person) {
-  invoice |> approve_invoice(billing, by: clerk)
-}
-
 pub type Invoice {
   Invoice(id: Int)
 }
@@ -17,6 +13,10 @@ pub type Billing {
 
 pub type Person {
   Person(id: Int, organization: String)
+}
+
+pub fn approve(invoice: Invoice, billing: Billing, clerk: Person) {
+  invoice |> approve_invoice(billing, by: clerk)
 }
 
 pub fn approve_invoice(

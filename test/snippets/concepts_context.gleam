@@ -1,7 +1,7 @@
 //// Concepts: a custom context and an auth middleware that enriches it
 
-import dream/http.{
-  type Request, type Response, get_header, text_response, unauthorized,
+import dream/http/api.{
+  type Request, type Response, create_text_response, get_header, unauthorized,
 }
 import gleam/option.{type Option, None, Some}
 
@@ -28,7 +28,7 @@ fn handle_token(request, context, services, next, token) {
       // Controller receives enriched context
       next(request, enriched, services)
     }
-    Error(_) -> unauthorized_response()
+    Error(Nil) -> unauthorized_response()
   }
 }
 
@@ -41,5 +41,5 @@ fn validate_token(token: String) -> Result(User, Nil) {
 }
 
 fn unauthorized_response() -> Response {
-  text_response(unauthorized, "Unauthorized")
+  create_text_response(unauthorized, "Unauthorized")
 }

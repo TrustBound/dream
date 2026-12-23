@@ -25,6 +25,26 @@ pub fn uppercase_middleware(
   }
 }
 
+pub fn line_endings_middleware(
+  request: Request,
+  context: context,
+  services: services,
+  next: fn(Request, context, services) -> Response,
+) -> Response {
+  let response = next(request, context, services)
+
+  case response.body {
+    Stream(stream) -> {
+      let converted_stream =
+        stream
+        |> yielder.map(convert_line_endings)
+
+      Response(..response, body: Stream(converted_stream))
+    }
+    _ -> response
+  }
+}
+
 // An Error item stays as it is, so the controller still sees the failure
 fn uppercase_item(
   item: Result(BitArray, BodyReadError),
@@ -47,29 +67,9 @@ fn uppercase_bytes(remaining: BitArray, uppercased: BitArray) -> BitArray {
 // Only the ASCII letters a to z change. Every byte of a multi-byte UTF-8
 // character is 128 or more, so a character split across two chunks is kept.
 fn uppercase_byte(byte: Int) -> Int {
-  case byte >= 97 && byte <= 122 {
+  case is_lowercase_ascii(byte) {
     True -> byte - 32
     False -> byte
-  }
-}
-
-pub fn line_endings_middleware(
-  request: Request,
-  context: context,
-  services: services,
-  next: fn(Request, context, services) -> Response,
-) -> Response {
-  let response = next(request, context, services)
-
-  case response.body {
-    Stream(stream) -> {
-      let converted_stream =
-        stream
-        |> yielder.map(convert_line_endings)
-
-      Response(..response, body: Stream(converted_stream))
-    }
-    _ -> response
   }
 }
 
@@ -89,4 +89,8 @@ fn convert_line_ending_bytes(
       convert_line_ending_bytes(rest, <<converted:bits, byte>>)
     _ -> converted
   }
+}
+
+fn is_lowercase_ascii(byte: Int) -> Bool {
+  byte >= 97 && byte <= 122
 }

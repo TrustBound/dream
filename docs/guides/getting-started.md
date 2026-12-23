@@ -71,27 +71,51 @@ Put this in `src/hello_dream.gleam` (in the example it's `src/main.gleam`):
 
 import dream/context.{type EmptyContext}
 import dream/http/request.{type Request, Get}
-import dream/http/response.{type Response, text_response}
-import dream/http/status
+import dream/http/response.{type Response, create_text_response}
+import dream/http/status.{ok}
 import dream/router.{type EmptyServices, type Router, route}
 import dream/servers/mist/server.{bind, listen, router, server}
 
 /// The controller of GET / - returns "Hello, World!"
+///
+/// ```gleam
+/// import main.{index}
+///
+/// pub fn preview(request, context, services) {
+///   index(request, context, services)
+/// }
+/// ```
 pub fn index(
   _request: Request,
   _context: EmptyContext,
   _services: EmptyServices,
 ) -> Response {
-  text_response(status.ok, "Hello, World!")
+  create_text_response(ok, "Hello, World!")
 }
 
 /// The routes of the app. Public, so a test can send requests through them.
+///
+/// ```gleam
+/// import main.{app_router}
+///
+/// pub fn preview() {
+///   app_router()
+/// }
+/// ```
 pub fn app_router() -> Router(EmptyContext, EmptyServices) {
   router.router()
   |> route(method: Get, path: "/", controller: index, middleware: [])
 }
 
 /// Starts the server on localhost, port 3000
+///
+/// ```gleam
+/// import main.{main}
+///
+/// pub fn start_example() {
+///   main()
+/// }
+/// ```
 pub fn main() {
   let assert Ok(Nil) =
     server()
@@ -103,7 +127,7 @@ pub fn main() {
 
 There are three pieces, and every Dream app has them:
 
-- **A controller.** `index` is a plain function. It gets the `Request`, the context and the services, and returns a `Response`. This one doesn't need any of its arguments yet, so their names start with `_`. `text_response(status.ok, ...)` builds a `200 OK` with a `text/plain` body.
+- **A controller.** `index` is a plain function. It gets the `Request`, the context and the services, and returns a `Response`. This one doesn't need any of its arguments yet, so their names start with `_`. `create_text_response(status.ok, ...)` builds a `200 OK` with a `text/plain` body.
 - **A router.** `router()` makes an empty router, and `route(...)` adds one route: the method, the path, the controller, and a list of middleware (none yet). The `|>` pipe passes the value on its left as the first argument of the call on its right, so read it as "then".
 - **The server.** `server()` makes a server with the default context and services. `server.router` gives it the routes, `server.bind("localhost")` keeps it on your machine, and `server.listen(3000)` starts it and blocks forever.
 
@@ -131,7 +155,7 @@ connection: keep-alive
 Hello, World!
 ```
 
-Dream filled in the `content-type` from `text_response` and the `content-length` from the body. The `date` line has the real time of your request. On this page it's replaced, so the output stays the same on every run.
+Dream filled in the `content-type` from `create_text_response` and the `content-length` from the body. The `date` line has the real time of your request. On this page it's replaced, so the output stays the same on every run.
 
 ## Step 3: See what an unknown request gets
 
@@ -198,14 +222,10 @@ Gleam infers types, so a small server can leave out its type annotations. This v
 ////
 //// The smallest useful Dream server, as shown in the root README.
 
-import dream/http.{ok, text_response}
+import dream/http/api.{create_text_response, ok}
 import dream/http/request.{Get}
 import dream/router.{route}
 import dream/servers/mist/server.{bind, listen, router, server}
-
-fn index(_request, _context, _services) {
-  text_response(ok, "Hello, world!")
-}
 
 pub fn app_router() {
   router.router()
@@ -218,6 +238,10 @@ pub fn main() {
     |> router(app_router())
     |> bind("localhost")
     |> listen(3000)
+}
+
+fn index(_request, _context, _services) {
+  create_text_response(ok, "Hello, world!")
 }
 ```
 
@@ -234,49 +258,24 @@ You don't need a running server to test your routes. `dream.route_request` sends
 //// the app is `import hello_dream as app`.
 
 import dream/context.{EmptyContext}
-import dream/dream
+import dream/dream.{route_request}
 import dream/http/request.{type Request, Get, Http, Http1, Post, Request}
 import dream/http/response.{Text}
 import dream/router.{EmptyServices}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/reporters/bdd
-import dream_test/runner
+import dream_test/runner.{exit_on_failure, results_reporters, run}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/option
-import snippets/guide_getting_started_app as app
+import gleam/option.{None}
+import snippets/guide_getting_started_app.{app_router}
 
 // gleam test runs this: it runs the tests and prints the report
 pub fn main() {
   runner.new([tests()])
-  |> runner.results_reporters([bdd.new()])
-  |> runner.exit_on_failure()
-  |> runner.run()
-}
-
-// A request with no body, headers or cookies
-fn request_to(method: request.Method, path: String) -> Request {
-  Request(
-    method: method,
-    protocol: Http,
-    version: Http1,
-    path: path,
-    query: "",
-    params: [],
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
-    body: request.Text(""),
-    headers: [],
-    cookies: [],
-    content_type: option.None,
-    content_length: option.None,
-  )
-}
-
-// Sends the request through the routes of the app, as the server does
-fn send(request: Request) -> response.Response {
-  dream.route_request(app.app_router(), request, EmptyContext, EmptyServices)
+  |> results_reporters([bdd.new()])
+  |> exit_on_failure()
+  |> run()
 }
 
 pub fn tests() -> TestSuite {
@@ -334,6 +333,31 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("POST / should answer 405")
     }),
   ])
+}
+
+// A request with no body, headers or cookies
+fn request_to(method: request.Method, path: String) -> Request {
+  Request(
+    method: method,
+    protocol: Http,
+    version: Http1,
+    path: path,
+    query: "",
+    params: [],
+    host: None,
+    port: None,
+    remote_address: None,
+    body: request.Text(""),
+    headers: [],
+    cookies: [],
+    content_type: None,
+    content_length: None,
+  )
+}
+
+// Sends the request through the routes of the app, as the server does
+fn send(request: Request) -> response.Response {
+  route_request(app_router(), request, EmptyContext, EmptyServices)
 }
 ```
 

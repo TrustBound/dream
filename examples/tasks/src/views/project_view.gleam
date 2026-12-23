@@ -1,43 +1,69 @@
 //// Project view - presentation layer
 
-import gleam/json
-import gleam/option
-import templates/components/layout_components
-import templates/components/project_components
-import templates/components/task_components
-import templates/pages/project as project_page
+import gleam/json.{type Json, array, int, null, object, string, to_string}
+import gleam/option.{type Option, None, Some, unwrap}
+import templates/components/layout_components.{build_page}
+import templates/components/project_components.{
+  create_project_card, create_project_list, project_form_html,
+}
+import templates/components/task_components.{create_task_list}
+import templates/pages/project.{render} as _
 import types/project.{type Project}
 import types/tag.{type Tag}
 import types/task.{type Task}
 
 /// Render project card for HTMX swap
+///
+/// ```gleam
+/// import views/project_view.{card}
+///
+/// pub fn render_example(project) {
+///   card(project)
+/// }
+/// ```
 pub fn card(project: Project) -> String {
-  project_components.project_card(project)
+  create_project_card(project)
 }
 
 /// Render project detail page
-pub fn show_page(
+///
+/// ```gleam
+/// import views/project_view.{create_show_page}
+///
+/// pub fn render_example(project, tasks, tags_by_task) {
+///   create_show_page(project, tasks, tags_by_task)
+/// }
+/// ```
+pub fn create_show_page(
   project: Project,
   tasks: List(Task),
   tags_by_task: List(#(Int, List(Tag))),
 ) -> String {
-  let description = option.unwrap(project.description, "")
-  let task_list = task_components.task_list(tasks, tags_by_task)
+  let description = unwrap(project.description, "")
+  let task_list = create_task_list(tasks, tags_by_task)
 
   let content =
-    project_page.render(
+    render(
       project_name: project.name,
       project_description: description,
       task_list: task_list,
     )
 
-  layout_components.build_page(project.name, content)
+  build_page(project.name, content)
 }
 
 /// Render list of projects
-pub fn list_page(projects: List(Project)) -> String {
-  let form = project_components.project_form_html()
-  let list = project_components.project_list(projects)
+///
+/// ```gleam
+/// import views/project_view.{find_page}
+///
+/// pub fn render_example(projects) {
+///   find_page(projects)
+/// }
+/// ```
+pub fn find_page(projects: List(Project)) -> String {
+  let form = project_form_html()
+  let list = create_project_list(projects)
   let content =
     "<section>"
     <> "<header><h1>Projects</h1></header>"
@@ -45,40 +71,56 @@ pub fn list_page(projects: List(Project)) -> String {
     <> list
     <> "</section>"
 
-  layout_components.build_page("Projects", content)
+  build_page("Projects", content)
 }
 
 /// Convert project to JSON
-pub fn to_json(project: Project) -> String {
-  json.object([
-    #("id", json.int(project.id)),
-    #("name", json.string(project.name)),
+///
+/// ```gleam
+/// import views/project_view.{record_to_json}
+///
+/// pub fn render_example(project) {
+///   record_to_json(project)
+/// }
+/// ```
+pub fn record_to_json(project: Project) -> String {
+  object([
+    #("id", int(project.id)),
+    #("name", string(project.name)),
     #("description", json_option_string(project.description)),
     #("color", json_option_string(project.color)),
-    #("created_at", json.string(project.created_at)),
+    #("created_at", string(project.created_at)),
   ])
-  |> json.to_string
+  |> to_string
 }
 
 /// Convert list of projects to JSON
+///
+/// ```gleam
+/// import views/project_view.{list_to_json}
+///
+/// pub fn render_example(projects) {
+///   list_to_json(projects)
+/// }
+/// ```
 pub fn list_to_json(projects: List(Project)) -> String {
-  json.array(projects, project_to_json_object)
-  |> json.to_string
+  array(projects, project_to_json_object)
+  |> to_string
 }
 
-fn project_to_json_object(project: Project) -> json.Json {
-  json.object([
-    #("id", json.int(project.id)),
-    #("name", json.string(project.name)),
+fn project_to_json_object(project: Project) -> Json {
+  object([
+    #("id", int(project.id)),
+    #("name", string(project.name)),
     #("description", json_option_string(project.description)),
     #("color", json_option_string(project.color)),
-    #("created_at", json.string(project.created_at)),
+    #("created_at", string(project.created_at)),
   ])
 }
 
-fn json_option_string(opt: option.Option(String)) -> json.Json {
+fn json_option_string(opt: Option(String)) -> Json {
   case opt {
-    option.Some(val) -> json.string(val)
-    option.None -> json.null()
+    Some(value) -> string(value)
+    None -> null()
   }
 }

@@ -3,12 +3,12 @@
 //// One handler checks the token for every route, public or not, and passes
 //// the user to each route handler by hand.
 
-import gleam/bytes_tree
+import gleam/bytes_tree.{from_string}
 import gleam/http.{Get, Post}
 import gleam/http/request.{type Request}
-import gleam/http/response.{type Response}
-import gleam/result
-import mist.{type Connection, type ResponseData}
+import gleam/http/response.{type Response, new, set_body}
+import gleam/result.{try}
+import mist.{type Connection, type ResponseData, Bytes}
 
 pub type User {
   User(name: String)
@@ -23,7 +23,7 @@ pub fn handle_request(request: Request(Connection)) -> Response(ResponseData) {
 }
 
 fn authenticate(request: Request(Connection)) -> Result(User, Nil) {
-  use token <- result.try(request.get_header(request, "authorization"))
+  use token <- try(request.get_header(request, "authorization"))
   verify_token(token)
 }
 
@@ -40,7 +40,7 @@ fn handle_route(
 ) -> Response(ResponseData) {
   case request.method, request.path {
     Get, "/" -> show_home(user)
-    Post, "/posts" -> create_post(request, user)
+    Post, "/posts" -> create_post(user)
     _, _ -> send_text(404, "Not Found")
   }
 }
@@ -49,14 +49,11 @@ fn show_home(user: User) -> Response(ResponseData) {
   send_text(200, "Welcome, " <> user.name)
 }
 
-fn create_post(
-  _request: Request(Connection),
-  user: User,
-) -> Response(ResponseData) {
+fn create_post(user: User) -> Response(ResponseData) {
   send_text(201, "Post created by " <> user.name)
 }
 
 fn send_text(status: Int, text: String) -> Response(ResponseData) {
-  response.new(status)
-  |> response.set_body(mist.Bytes(bytes_tree.from_string(text)))
+  new(status)
+  |> set_body(Bytes(from_string(text)))
 }

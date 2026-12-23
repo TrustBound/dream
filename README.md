@@ -105,14 +105,14 @@ Packages with the same naming, style and testing as Dream. Each one works with D
 ### Hello, world <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/readme_hello_server.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream/blob/3.0.0/docs/guides/getting-started.md#hello-world-"><img align="right" alt="Guide: Build your first Dream server" title="Guide: Build your first Dream server" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```gleam
-import dream/http.{ok, text_response}
+//// README: A Quick Example
+////
+//// The smallest useful Dream server, as shown in the root README.
+
+import dream/http/api.{create_text_response, ok}
 import dream/http/request.{Get}
 import dream/router.{route}
 import dream/servers/mist/server.{bind, listen, router, server}
-
-fn index(_request, _context, _services) {
-  text_response(ok, "Hello, world!")
-}
 
 pub fn app_router() {
   router.router()
@@ -126,9 +126,17 @@ pub fn main() {
     |> bind("localhost")
     |> listen(3000)
 }
+
+fn index(_request, _context, _services) {
+  create_text_response(ok, "Hello, world!")
+}
 ```
 
 **Run this:** `gleam run` → visit `http://localhost:3000/` → see `Hello, world!`
+
+## Installation
+
+Run `gleam add dream` in your Gleam project to install the latest published release from Hex. These examples target Dream 3. If Hex still lists Dream 2, use the [documentation for the published release](https://hexdocs.pm/dream/) or run the examples in the `release/3.0.0` checkout. See the [upgrade guide](docs/guides/upgrading-to-3.md) before changing a Dream 2 application.
 
 ## Guides
 

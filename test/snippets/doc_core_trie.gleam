@@ -1,6 +1,6 @@
-//// Examples for the doc comments of `dream/router/trie`.
+//// Examples for the doc comments of `dream/routing/trie`.
 
-import dream/router/trie.{Literal, Match, Param, insert, lookup, new}
+import dream/routing/trie.{Literal, Match, Param, insert, lookup, new}
 import gleam/option.{None, Some}
 
 pub fn users_trie(user_handler) {

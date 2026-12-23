@@ -122,7 +122,7 @@ src/views/api_view.gleam
 
 The services start **once**, in `main`. `start_services` starts the process that owns the tables, and waits for the services that it makes. A request never makes a table: a table goes away when the process that made it ends.
 
-### Start the services <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/rate_limiter/src/services.gleam#L31-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start the services <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/rate_limiter/src/services.gleam#L45-L55"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn start_services(
@@ -130,11 +130,11 @@ pub fn start_services(
   config: RateLimitConfig,
   clock: Clock,
 ) -> Result(Services, String) {
-  let reply = process.new_subject()
-  process.spawn(fn() { own_tables(table_name, config, clock, reply) })
-  process.receive(reply, within: 5000)
-  |> result.replace_error("The table owner did not start in 5 seconds")
-  |> result.flatten
+  let reply = new_subject()
+  spawn(fn() { init_tables(table_name, config, clock, reply) })
+  receive(reply, within: 5000)
+  |> replace_error("The table owner did not start in 5 seconds")
+  |> flatten
 }
 ```
 

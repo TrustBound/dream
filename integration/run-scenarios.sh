@@ -34,7 +34,7 @@ PORT=$2
 MODULE=$3
 PROTOCOL=$4
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-LOG=/tmp/${NAME}_${PROTOCOL}_test.log
+LOG="$PWD/build/${NAME}_${PROTOCOL}_test.log"
 
 if ! output=$(cd "$ROOT/integration/bridge" && gleam build 2>&1); then
   echo "$output"

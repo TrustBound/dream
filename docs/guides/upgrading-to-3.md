@@ -25,6 +25,7 @@ Dream 3.0.0 has breaking changes. A request body is one `RequestBody` value, the
 - [Step 14: Replace path dependencies on the Dream modules](#step-14-replace-path-dependencies-on-the-dream-modules)
 - [Step 15: Upgrade the Dream modules to their new major versions](#step-15-upgrade-the-dream-modules-to-their-new-major-versions)
 - [Step 16: Rename the property readers](#step-16-rename-the-property-readers)
+- [Update imports and handle failures](#update-imports-and-handle-failures)
 - [Test your code](#test-your-code)
 - [Common pitfalls](#common-pitfalls)
 - [What is new in Dream 3](#what-is-new-in-dream-3)
@@ -102,13 +103,14 @@ Dream's server packages define the same modules as `mist` and `glisten`, and Gle
  [dependencies]
 -gleam_stdlib = ">= 0.44.0 and < 2.0.0"
 -mist = ">= 5.0.3 and < 6.0.0"
-+gleam_stdlib = ">= 1.0.0 and < 2.0.0"
++dream_errors = ">= 2.0.0 and < 3.0.0"
++gleam_stdlib = ">= 1.3.0 and < 2.0.0"
 +# dream's HTTP server: a fork of mist 6.0.3 with HTTP/2 fixes, published under
 +# its own name with mist's module names.
 +dream_http_server = ">= 2.1.0 and < 3.0.0"
 ```
 
-Replace `glisten` with `dream_socket_server = ">= 1.0.0 and < 2.0.0"` in the same way. Your `import mist` and `import glisten` lines stay as they are, because the module names are the same.
+Replace `glisten` with `dream_socket_server = ">= 1.0.1 and < 2.0.0"` in the same way. Your `import mist` and `import glisten` lines stay as they are, because the module names are the same.
 
 ## Step 3: Read request bodies as a RequestBody
 
@@ -125,22 +127,27 @@ Replace `glisten` with `dream_socket_server = ">= 1.0.0 and < 2.0.0"` in the sam
 
 In Dream 3 it has one:
 
-### The body field of `Request` <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/http/request.gleam#L203-L205"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The body field of `Request` <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/http/request.gleam#L214-L218"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-    remote_address: option.Option(String),
+    host: Option(String),
+    port: Option(Int),
+    remote_address: Option(String),
     body: RequestBody,
     headers: List(Header),
 ```
 
 A `RequestBody` has three shapes:
 
-### The `RequestBody` type <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/http/request.gleam#L261-L275"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The `RequestBody` type <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/http/request.gleam#L276-L294"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type RequestBody {
+  /// The body is already decoded as UTF-8 text.
   Text(String)
+  /// Keep binary data intact without attempting to decode it.
   Bytes(BitArray)
+  /// Consume the body one chunk at a time.
   Stream(Yielder(Result(BitArray, BodyReadError)))
 }
 
@@ -151,12 +158,13 @@ pub type RequestBody {
 /// the body, no data came in the read timeout, or the chunked framing was
 /// not valid. The server does not tell these cases apart.
 pub type BodyReadError {
+  /// Invalid chunk framing or a stream that ended before the last chunk.
   MalformedBody
 }
 ```
 
 - On a route made with `route`, a body that is valid UTF-8 arrives as `Text`. An empty body is `Text("")`. Any other body arrives as `Bytes`, with the exact bytes.
-- On a route made with `stream_route`, the body arrives as `Stream`. Each item is `Ok(chunk)`, or one `Error(MalformedBody)` when a read from the connection fails, for example when the client closed the connection before the end of the body. The stream ends after the `Error` item.
+- On a route made with `route_stream`, the body arrives as `Stream`. Each item is `Ok(chunk)`, or one `Error(MalformedBody)` when a read from the connection fails, for example when the client closed the connection before the end of the body. The stream ends after the `Error` item.
 
 **Why.** In Dream 2, a body that was not valid UTF-8 (for example a PNG or a PDF upload) reached the controller as `""`, with no error. The `body` and `stream` fields could also disagree. One value with three shapes removes both problems, and it matches `ResponseBody`.
 
@@ -190,13 +198,13 @@ The controller called the helper:
 
 In Dream 3 the helper is gone, and the controller calls `require_json`:
 
-### Parse a JSON body with `require_json` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/controllers/users_controller.gleam#L58-L62"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Parse a JSON body with `require_json` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/controllers/users_controller.gleam#L84-L88"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   let result = {
-    use #(name, email) <- result.try(require_json(request, user.decoder()))
-    let db = services.database.connection
-    user_operations.create_user(db, name, email)
+    use #(name, email) <- result.try(require_json(request, decoder()))
+    let database = services.database.connection
+    create_user(name, email, database)
   }
 ```
 
@@ -204,15 +212,18 @@ Use `validate_json(text, decoder)` when you already have a `String`. It returns 
 
 ### A controller that needs the body as text
 
-Use `get_body_as_string(request)`. It returns `Error(Nil)` when the body is not valid UTF-8:
+Use `get_body_as_string(request)`. It returns `Error(InvalidUtf8)` for invalid UTF-8 and `Error(ReadFailed(reason))` for a failed stream:
 
-### Read a text body with `get_body_as_string` <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_request.gleam#L46-L51"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Read a text body with `get_body_as_string` <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_request.gleam#L41-L49"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn show_body(request: Request, _context, _services) -> Response {
   case get_body_as_string(request) {
-    Ok(body) -> text_response(status.ok, body)
-    Error(_) -> text_response(status.bad_request, "Body is not valid UTF-8")
+    Ok(body) -> create_text_response(ok, body)
+    Error(ReadFailed(_)) ->
+      create_text_response(bad_request, "Body read failed")
+    Error(InvalidUtf8) ->
+      create_text_response(bad_request, "Body is not valid UTF-8")
   }
 }
 ```
@@ -240,17 +251,17 @@ Match `Stream` on `request.body` in place of `Some` on `request.stream`. Each it
 
 In Dream 3 it matches `request.body`:
 
-### Read a stream from `request.body` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/controllers/stream_controller.gleam#L21-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Read a stream from `request.body` <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/controllers/stream_controller.gleam#L36-L44"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   case request.body {
     // Consume the stream "saving" it. try_fold stops at an Error item.
     Stream(stream) ->
       stream
-      |> yielder.try_fold(0, accumulate_chunk_size)
+      |> try_fold(0, add_chunk_size)
       |> respond_to_upload
     Text(_) | Bytes(_) ->
-      text_response(status.bad_request, "Expected streaming request body")
+      create_text_response(bad_request, "Expected streaming request body")
   }
 ```
 
@@ -268,28 +279,28 @@ fn accumulate_chunk_size(acc: Int, chunk: BitArray) -> Int {
 
 In Dream 3 it gets the `Result` and stops at an `Error`. The controller answers the `Error` with 400:
 
-### Fold over `Result` items <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/controllers/stream_controller.gleam#L90-L110"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Fold over `Result` items <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/streaming_capabilities/src/controllers/stream_controller.gleam#L125-L145"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-fn accumulate_chunk_size(
-  acc: Int,
+fn add_chunk_size(
+  accumulator: Int,
   item: Result(BitArray, BodyReadError),
 ) -> Result(Int, BodyReadError) {
   use chunk <- result.map(item)
   // Simulate saving to disk
-  acc + bit_array.byte_size(chunk)
+  accumulator + byte_size(chunk)
 }
 
 fn respond_to_upload(counted: Result(Int, BodyReadError)) -> Response {
   case counted {
     Ok(total_bytes) ->
-      text_response(
-        status.ok,
-        "Uploaded " <> int.to_string(total_bytes) <> " bytes successfully",
+      create_text_response(
+        ok,
+        "Uploaded " <> to_string(total_bytes) <> " bytes successfully",
       )
     // The connection broke before the client sent the whole body
     Error(_read_error) ->
-      text_response(status.bad_request, "The upload stopped before its end")
+      create_text_response(bad_request, "The upload stopped before its end")
   }
 }
 ```
@@ -311,10 +322,12 @@ Tests and middleware that build a `Request` remove `stream:` and give `body:` a 
 
 In Dream 3 they set `body` only:
 
-### Build a `Request` with a `RequestBody` <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/fixtures/request.gleam#L24-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Build a `Request` with a `RequestBody` <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/fixtures/request.gleam#L22-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-    remote_address: option.None,
+    host: None,
+    port: None,
+    remote_address: None,
     body: Text(""),
     headers: [],
 ```
@@ -341,7 +354,7 @@ In Dream 3 the yielder goes in `body`, with each chunk in `Ok`:
 pub fn create_streaming_request(
   method: Method,
   path: String,
-  stream: yielder.Yielder(BitArray),
+  stream: Yielder(BitArray),
 ) -> Request {
   Request(..create_request(method, path), body: Stream(yielder.map(stream, Ok)))
 }
@@ -377,7 +390,7 @@ pub opaque type Dream(server, context, services) {
 
 In Dream 3 the router is a type parameter:
 
-### The `Dream` type in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/dream.gleam#L97-L108"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The `Dream` type in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/dream.gleam#L100-L111"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub opaque type Dream(server, context, services, router) {
@@ -387,8 +400,8 @@ pub opaque type Dream(server, context, services, router) {
     context: context,
     services: services,
     max_body_size: Int,
-    bind_interface: option.Option(String),
-    tls: option.Option(Tls),
+    bind_interface: Option(String),
+    tls: Option(Tls),
     shutdown_timeout: Int,
   )
 }
@@ -397,9 +410,9 @@ pub opaque type Dream(server, context, services, router) {
 The parameter is `NoRouter` until you call `server.router()`, and then it is the `Router(context, services)` you gave. The compiler enforces the builder order:
 
 - `server.context()` and `server.services()` accept only an app that has no router yet. Call them before `server.router()`.
-- `server.listen()` and `server.listen_with_handle()` accept only an app that has a router.
+- `server.listen()` and `server.start_with_handle()` accept only an app that has a router.
 - `server.router()` accepts only an app that has no router yet, so you call it one time.
-- `bind()`, `max_body_size()` and `tls()` work before or after `router()`.
+- `bind()`, `set_max_body_size()` and `tls()` work before or after `router()`.
 
 The accessors in `dream/dream` follow the new shape. `get_router` returns `NoRouter` or the router, not an `Option`. `get_services` returns the services, not an `Option`. `create` takes the router state and the services without an `Option`.
 
@@ -410,11 +423,11 @@ The accessors in `dream/dream` follow the new shape. `get_router` returns `NoRou
 - If the build fails with a type mismatch between `NoRouter` and `Router(...)`, move `context()` and `services()` above `router()`, and make sure that `router()` comes before `listen()`.
 - If you write the `Dream` type, add the fourth parameter. This app has its own context and services, in the right order:
 
-### Context, services, router, in that order <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_type.gleam#L22-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Context, services, router, in that order <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_type.gleam#L26-L38"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_server() -> Dream(
-  mist.Builder(Connection, ResponseData),
+  Builder(Connection, ResponseData),
   MyContext,
   Services,
   Router(MyContext, Services),
@@ -452,7 +465,7 @@ pub fn method_to_string(method: Method) -> String {
 
 In Dream 3 it names the new ones too:
 
-### Name the new methods <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/http/request.gleam#L356-L369"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Name the new methods <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/http/request.gleam#L382-L395"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn method_to_string(method: Method) -> String {
@@ -488,34 +501,34 @@ pub fn validate_json(
 
 In Dream 3 it gives all of them:
 
-### `validate_json` returns a list of errors <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/http/validation.gleam#L223-L226"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### `validate_json` returns a list of errors <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/http/validation.gleam#L231-L234"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn validate_json(
   body: String,
-  decoder: decode.Decoder(decoded_type),
+  decoder: Decoder(decoded_type),
 ) -> Result(decoded_type, List(ValidationError)) {
 ```
 
 A controller that answered one error now answers the list, for example with one JSON object for each field:
 
-### Answer with every validation error <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_validate_json.gleam#L27-L43"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Answer with every validation error <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_validate_json.gleam#L30-L46"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn create_post_from_json(body: String) -> Response {
   case validate_json(body, post_decoder()) {
     Ok(post) -> {
       // Valid post data - proceed with business logic
-      json_response(created, post_to_json(post))
+      create_json_response(created, post_to_json(post))
     }
 
     Error(validation_errors) -> {
       // One object for each field that failed
       let errors_json =
-        json.object([
-          #("errors", json.array(validation_errors, validation_error_to_json)),
+        object([
+          #("errors", array(validation_errors, validation_error_to_json)),
         ])
-      json_response(bad_request, json.to_string(errors_json))
+      create_json_response(bad_request, to_string(errors_json))
     }
   }
 }
@@ -544,7 +557,7 @@ pub type Message(custom) {
 
 In Dream 3 it has three:
 
-### The WebSocket `Message` in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/servers/mist/websocket.gleam#L116-L123"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The WebSocket `Message` in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/servers/mist/websocket.gleam#L132-L139"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Message(custom) {
@@ -599,18 +612,21 @@ pub fn listen(
 }
 ```
 
-### `listen` in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/servers/mist/server.gleam#L635-L643"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### `listen` in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/servers/mist/server.gleam#L695-L706"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn listen(
-  dream_instance: dream.Dream(
-    mist.Builder(Connection, ResponseData),
+  dream_instance: Dream(
+    Builder(Connection, ResponseData),
     context,
     services,
     Router(context, services),
   ),
   port: Int,
-) -> Result(Nil, actor.StartError) {
+) -> Result(Nil, StartError) {
+  use started <- map(start_listener(dream_instance, port))
+  shutdown_on_sigterm(started.pid)
+  sleep_forever()
 ```
 
 The compiler does not find every call that you must change:
@@ -636,7 +652,7 @@ pub fn main() {
 
 **How to fix it.** Search your code for `listen(`, and handle the `Result` at each call. Put `let assert Ok(Nil) =` in front of the call. A server that cannot start is a fault of the deployment, so the program must stop. `let assert` stops it with the error and a non-zero exit code, and the platform can start it again:
 
-### `main` in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/src/main.gleam#L6-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### `main` in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/src/main.gleam#L17-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn main() {
@@ -645,7 +661,7 @@ pub fn main() {
     |> router(create_router())
     |> bind("localhost")
     // Refuse a buffered request body over 1 MB
-    |> max_body_size(1_000_000)
+    |> set_max_body_size(1_000_000)
     |> listen(3000)
 }
 ```
@@ -673,7 +689,7 @@ pub fn get_server(
 }
 ```
 
-### `get_server` in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/dream.gleam#L240-L245"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### `get_server` in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/dream.gleam#L246-L251"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn get_server(
@@ -684,10 +700,11 @@ pub fn get_server(
 }
 ```
 
-### The `RisksUnderstood` type <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/dream.gleam#L187-L189"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The `RisksUnderstood` type <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/dream.gleam#L137-L140"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type RisksUnderstood {
+  /// Explicitly acknowledge that accessing the underlying server bypasses Dream's guarantees.
   RisksUnderstood
 }
 ```
@@ -702,11 +719,11 @@ pub type RisksUnderstood {
 pub fn convert(dream_resp: Response) -> http_response.Response(ResponseData) {
 ```
 
-### `convert` in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/servers/mist/response.gleam#L69-L72"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### `convert` in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/servers/mist/response.gleam#L106-L109"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn convert(
-  mist_request: http_request.Request(Connection),
+  mist_request: Request(Connection),
   dream_response: Response,
 ) -> http_response.Response(ResponseData) {
 ```
@@ -715,7 +732,7 @@ pub fn convert(
 
 ## Step 11: Answer the Conflict error
 
-**What changed.** `Error` has one more variant: `Conflict(String)`. `to_status_code` gives `409` for it. Use it when a request clashes with the current state of a resource: a unique value that is already taken, an edit against a stale version, or a state change that the current state does not allow. A `case` that names every `Error` value does not compile until it has a `Conflict` branch. The `simple` example had this helper in Dream 2:
+**What changed.** `Error` has one more variant: `Conflict(String)`. `error_to_status_code` gives `409` for it. Use it when a request clashes with the current state of a resource: a unique value that is already taken, an edit against a stale version, or a state change that the current state does not allow. A `case` that names every `Error` value does not compile until it has a `Conflict` branch. The `simple` example had this helper in Dream 2:
 
 ### `handle_error` in Dream 2 <a href="https://github.com/TrustBound/dream/blob/2.4.1/examples/simple/src/utilities/response_helpers.gleam#L11-L24"><img align="right" alt="Code at 2.4.1" src="https://img.shields.io/badge/%F0%9F%93%9C_code_at-2.4.1-lightgrey.svg?style=flat-square"></a>
 
@@ -738,22 +755,22 @@ pub fn handle_error(err: Error) -> Response {
 
 **How to fix it.** Add a `Conflict` branch. In Dream 3 the helper answers `409` with the message:
 
-### `handle_error` in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/src/utilities/response_helpers.gleam#L11-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### `handle_error` in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/src/utilities/response_helpers.gleam#L25-L39"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-pub fn handle_error(err: Error) -> Response {
-  case err {
-    error.BadRequest(msg) ->
-      text_response(status.bad_request, "Bad Request: " <> msg)
-    error.Unauthorized(_msg) ->
-      text_response(status.unauthorized, "Unauthorized")
-    error.Forbidden(_msg) -> text_response(status.forbidden, "Forbidden")
-    error.NotFound(msg) -> text_response(status.not_found, "Not Found: " <> msg)
-    error.Conflict(msg) -> text_response(status.conflict, "Conflict: " <> msg)
-    error.UnprocessableContent(msg) ->
-      text_response(status.unprocessable_content, "Unprocessable: " <> msg)
-    error.InternalServerError(_msg) ->
-      text_response(status.internal_server_error, "Internal Server Error")
+pub fn handle_error(failure: Error) -> Response {
+  case failure {
+    BadRequest(message) ->
+      create_text_response(bad_request, "Bad Request: " <> message)
+    Unauthorized(_message) -> create_text_response(unauthorized, "Unauthorized")
+    Forbidden(_message) -> create_text_response(forbidden, "Forbidden")
+    NotFound(message) ->
+      create_text_response(not_found, "Not Found: " <> message)
+    Conflict(message) -> create_text_response(conflict, "Conflict: " <> message)
+    UnprocessableContent(message) ->
+      create_text_response(unprocessable_content, "Unprocessable: " <> message)
+    InternalServerError(_message) ->
+      create_text_response(internal_server_error, "Internal Server Error")
   }
 }
 ```
@@ -809,10 +826,11 @@ dream_postgres = { path = "../../modules/postgres" }
 
 The `recorded_tests` example of Dream 3 names `dream_postgres` 3.0 in its `gleam.toml`:
 
-### `dream_postgres` of the recorded_tests example <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/gleam.toml#L10"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### `dream_postgres` of the recorded_tests example <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/gleam.toml#L10-L11"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "b7154bd73cfce3bdc3f489192c0be296bc2275b5" }
+dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "1ef5bf28a14b24e9a42a2734c16011d3c5dbcdf6" }
+dream_errors = ">= 2.0.0 and < 3.0.0"
 ```
 
 The `fake_api` example gets the mock server and the test framework from Hex as dev dependencies:
@@ -821,7 +839,7 @@ The `fake_api` example gets the mock server and the test framework from Hex as d
 
 ```toml
 dream_mock_server = ">= 2.0.0 and < 3.0.0"
-dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "29e20450d9dd4cb86337b32395f2867adda99345" }
+dream_test = ">= 3.1.0 and < 4.0.0"
 ```
 
 Then run `gleam deps update`, and delete the Dream checkout if nothing else uses it. Each of these versions is a new major version. Do [Step 15](#step-15-upgrade-the-dream-modules-to-their-new-major-versions) next.
@@ -857,25 +875,97 @@ Then run `gleam deps update`, and delete the Dream checkout if nothing else uses
 
 | Dream 2 | Dream 3 | Module |
 |:---|:---|:---|
-| `cookie_name(cookie)` | `get_cookie_name(cookie)` | `dream/http/cookie`, `dream/http/transaction`, `dream/http` |
-| `cookie_value(cookie)` | `get_cookie_value(cookie)` | `dream/http/cookie`, `dream/http/transaction`, `dream/http` |
-| `get_cookie_value(cookies, name)` | `get_cookie_value_by_name(cookies, name)` | `dream/http/cookie`, `dream/http/transaction`, `dream/http` |
-| `header_name(header)` | `get_header_name(header)` | `dream/http/header`, `dream/http/transaction`, `dream/http` |
-| `header_value(header)` | `get_header_value(header)` | `dream/http/header`, `dream/http/transaction`, `dream/http` |
-| `field_optional(form, name)` | `get_optional_field(form, name)` | `dream/http/params`, `dream/http` |
+| `cookie_name(cookie)` | `get_cookie_name(cookie)` | `dream/http/cookie`, `dream/http/transaction`, `dream/http/api` |
+| `cookie_value(cookie)` | `get_cookie_value(cookie)` | `dream/http/cookie`, `dream/http/transaction`, `dream/http/api` |
+| `get_cookie_value(cookies, name)` | `get_cookie_value_by_name(cookies, name)` | `dream/http/cookie`, `dream/http/transaction`, `dream/http/api` |
+| `header_name(header)` | `get_header_name(header)` | `dream/http/header`, `dream/http/transaction`, `dream/http/api` |
+| `header_value(header)` | `get_header_value(header)` | `dream/http/header`, `dream/http/transaction`, `dream/http/api` |
+| `field_optional(form, name)` | `get_optional_field(form, name)` | `dream/http/params`, `dream/http/api` |
 | `error.message(error)` | `error.get_error_message(error)` | `dream/http/error` |
 
 **How to fix it.** Rename each call. Take care with `get_cookie_value`: in Dream 2 it looked up a cookie by name in a list. In Dream 3 that lookup is `get_cookie_value_by_name`, and `get_cookie_value` reads the value of one cookie. A call with the Dream 2 arguments does not compile, so the compiler finds each one.
 
-### Read cookies, headers, form fields and errors in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/upgrading_property_readers.gleam#L23-L27"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Read cookies, headers, form fields and errors in Dream 3 <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/upgrading_property_readers.gleam#L26-L30"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-  let theme = http.get_cookie_value_by_name(cookies, "theme")
-  let header_name = http.get_header_name(header)
-  let header_value = http.get_header_value(header)
-  let note = http.get_optional_field(form, "note")
-  let message = error.get_error_message(failure)
+  let theme = get_cookie_value_by_name(cookies, "theme")
+  let header_name = get_header_name(header)
+  let header_value = get_header_value(header)
+  let note = get_optional_field(form, "note")
+  let message = get_error_message(failure)
 ```
+
+## Update imports and handle failures
+
+Change the convenience import to `dream/http/api`. If your code imports individual request, response or cookie modules, keep those imports. Rename the functions in the table wherever you use them, including pipeline steps and function values. The public `dream/router` module stays in place.
+
+| Earlier name | Dream 3 name |
+| --- | --- |
+| `dream/controllers/static.with_custom_404` | `dream/controllers/static.set_custom_404` |
+| `dream/controllers/static.with_directory_listing` | `dream/controllers/static.set_directory_listing` |
+| `dream/controllers/static.without_index` | `dream/controllers/static.remove_index` |
+| `dream/dream.execute_route` | `dream/dream.run_route` |
+| `dream/http` | `dream/http/api` |
+| `dream/http.binary_response` | `dream/http/api.create_binary_response` |
+| `dream/http.empty_response` | `dream/http/api.create_empty_response` |
+| `dream/http.html_response` | `dream/http/api.create_html_response` |
+| `dream/http.json_response` | `dream/http/api.create_json_response` |
+| `dream/http.redirect_response` | `dream/http/api.create_redirect_response` |
+| `dream/http.secure_cookie` | `dream/http/api.create_secure_cookie` |
+| `dream/http.simple_cookie` | `dream/http/api.create_cookie` |
+| `dream/http.stream_response` | `dream/http/api.create_stream_response` |
+| `dream/http.text_response` | `dream/http/api.create_text_response` |
+| `dream/http/cookie.secure_cookie` | `dream/http/cookie.create_secure_cookie` |
+| `dream/http/cookie.simple_cookie` | `dream/http/cookie.create_cookie` |
+| `dream/http/error.to_status_code` | `dream/http/error.error_to_status_code` |
+| `dream/http/response.binary_response` | `dream/http/response.create_binary_response` |
+| `dream/http/response.empty_response` | `dream/http/response.create_empty_response` |
+| `dream/http/response.html_response` | `dream/http/response.create_html_response` |
+| `dream/http/response.json_response` | `dream/http/response.create_json_response` |
+| `dream/http/response.redirect_response` | `dream/http/response.create_redirect_response` |
+| `dream/http/response.sse_response` | `dream/http/response.create_sse_response` |
+| `dream/http/response.stream_response` | `dream/http/response.create_stream_response` |
+| `dream/http/response.text_response` | `dream/http/response.create_text_response` |
+| `dream/router.build_controller_chain` | `dream/router.run_controller_chain` |
+| `dream/router.stream_route` | `dream/router.route_stream` |
+| `dream/router/parser` | `dream/routing/parser` |
+| `dream/router/trie` | `dream/routing/trie` |
+| `dream/servers/mist/request.convert_metadata` | `dream/servers/mist/request.request_to_metadata` |
+| `dream/servers/mist/server.listen_with_handle` | `dream/servers/mist/server.start_with_handle` |
+| `dream/servers/mist/server.max_body_size` | `dream/servers/mist/server.set_max_body_size` |
+| `dream/servers/mist/sse.continue_connection` | `dream/servers/mist/sse.create_continuation` |
+| `dream/servers/mist/sse.continue_connection_with_selector` | `dream/servers/mist/sse.create_continuation_with_selector` |
+| `dream/servers/mist/sse.event_id` | `dream/servers/mist/sse.set_event_id` |
+| `dream/servers/mist/sse.event_name` | `dream/servers/mist/sse.set_event_name` |
+| `dream/servers/mist/sse.event_retry` | `dream/servers/mist/sse.set_event_retry` |
+| `dream/servers/mist/sse.send_event` | `dream/servers/mist/sse.handle_event` |
+| `dream/servers/mist/websocket.continue_connection` | `dream/servers/mist/websocket.create_continuation` |
+| `dream/servers/mist/websocket.continue_connection_with_selector` | `dream/servers/mist/websocket.create_continuation_with_selector` |
+| `dream/servers/mist/websocket.send_binary` | `dream/servers/mist/websocket.handle_binary_send` |
+| `dream/servers/mist/websocket.send_text` | `dream/servers/mist/websocket.handle_text_send` |
+| `dream/servers/mist/websocket.upgrade_websocket` | `dream/servers/mist/websocket.start_websocket` |
+
+### Running middleware and upgrading connections
+
+Pass `middleware, controller, request, context, services` to `run_controller_chain` in that order. It returns the response directly. For the Mist adapter, keep the value returned by `handler.create` and call `handler.handle_request(request, handler)`. Stop importing `dream/servers/mist/internal`. Its process-local handoff has been removed.
+
+Return the response from `start_websocket` or `upgrade_to_sse`. When transforming a response, preserve its `Upgrade` body and set the headers on that response. The adapter runs the callback only for status 200. A rejection therefore stays an HTTP response. If you match on `ResponseBody`, handle `Upgrade` alongside text, bytes and streams.
+
+In WebSocket callbacks, use `on_init(dependencies, connection)` and `on_message(state, message, dependencies, connection)`. Send with `handle_text_send(message, connection)` or `handle_binary_send(data, connection)`. The SSE writer still takes `handle_event(connection, event)`.
+
+### Keeping the cause
+
+The request and transaction parameter readers now return `BadRequest(message)` on failure. Match that constructor before displaying a message. For `get_body_as_string`, handle invalid UTF-8 separately from a stream failure. Preserve the read error for logging and avoid sending it to the client.
+
+The functions in `dream/errors` convert failures to Dream Errors 2 while retaining the original reason. Use the mapping for the operation that failed.
+
+| Operation | Failure to handle | Mapping |
+| --- | --- | --- |
+| HTTP and parameter access | `dream/http/error.Error` | `http_error_to_error` |
+| Body text | `InvalidUtf8` or `ReadFailed(reason)` | `body_text_error_to_error` |
+| WebSocket send | `SendFailed(reason)` | `send_error_to_error` |
+| SSE write | `EventWriteFailed` | `event_error_to_error` |
+| Subscriber count | `CountTimeout` | `count_error_to_error` |
 
 ## Test your code
 
@@ -905,7 +995,7 @@ These additions need no change to your code. Use them when they help.
 
 **Route groups with `scope`.** `router.scope` adds every route of a second router under a path prefix, with a middleware that runs before the routes of the group. The controllers of the group can take a different context type, for example a context that always holds the signed-in user. A scope with `path: ""` groups routes with no prefix:
 
-### Two scopes in one router <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/guide_routing_scope_app.gleam#L101-L105"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Two scopes in one router <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/guide_routing_scope_app.gleam#L87-L91"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_router() -> Router(Context, EmptyServices) {
@@ -924,6 +1014,17 @@ Other additions:
 - **HTTPS and HTTP/2.** `server.tls` serves HTTPS, and clients get HTTP/2. [Serve HTTPS and HTTP/2](https://hexdocs.pm/dream/3.0.0/guides/http2.html) shows the setup.
 - **`require_json` and `get_body_as_string`.** They read a request body in one step. [Read request data safely](https://hexdocs.pm/dream/3.0.0/guides/request-data.html) shows them.
 - **New guides.** The guides now cover routing, configuration, calls to other APIs, caches and rate limits, background work, search, and tests with recorded HTTP calls, recorded queries and a fake API. [Guides](https://hexdocs.pm/dream/3.0.0/guides/index.html) lists them all.
+
+### Handle file responses
+
+If your middleware matches every response body, handle `File(path)` alongside
+`Text`, `Bytes`, `Stream` and `Upgrade`. Pass the path through without reading or
+decoding the file. The static controller now returns this body for text as well
+as binary files. Pass an application-controlled path when building a file
+response yourself. Use the static controller for paths that come from a URL.
+
+Call `dream/http/error.shared_error_to_response` for a shared error. A retry
+returns 503 with a nonnegative delay in seconds when the caller supplied one.
 
 ## Where to go next
 

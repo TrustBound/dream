@@ -1,14 +1,17 @@
 import dream/context.{type EmptyContext}
-import dream/http.{
-  type Request, type Response, json_response, ok, require_int, text_response,
+import dream/http/api.{
+  type Request, type Response, create_json_response, create_text_response, ok,
+  require_int,
 }
-import dream/http/error.{type Error, NotFound}
+import dream/http/error.{
+  type Error, NotFound, error_to_status_code, get_error_message,
+}
 import dream/http/request.{Get}
 import dream/router.{route}
 import dream/servers/mist/server.{listen, router, server, services}
-import gleam/json
-import gleam/list
-import gleam/result
+import gleam/json.{int, object, string, to_string}
+import gleam/list.{find}
+import gleam/result.{replace_error, try}
 
 pub type User {
   User(id: Int, name: String)
@@ -24,28 +27,18 @@ pub fn show_user(
   services: Services,
 ) -> Response {
   let user_result = {
-    use id <- result.try(require_int(request, "id"))
+    use id <- try(require_int(request, "id"))
     find_user(services.users, id)
   }
 
   case user_result {
-    Ok(user) -> json_response(ok, user_to_json(user))
+    Ok(user) -> create_json_response(ok, user_to_json(user))
     Error(http_error) ->
-      text_response(
-        error.to_status_code(http_error),
-        error.get_error_message(http_error),
+      create_text_response(
+        error_to_status_code(http_error),
+        get_error_message(http_error),
       )
   }
-}
-
-fn find_user(users: List(User), id: Int) -> Result(User, Error) {
-  list.find(users, fn(user) { user.id == id })
-  |> result.replace_error(NotFound("User not found"))
-}
-
-fn user_to_json(user: User) -> String {
-  json.object([#("id", json.int(user.id)), #("name", json.string(user.name))])
-  |> json.to_string()
 }
 
 pub fn initialize_services() -> Services {
@@ -68,4 +61,14 @@ pub fn main() {
     |> services(initialize_services())
     |> router(create_router())
     |> listen(3000)
+}
+
+fn find_user(users: List(User), id: Int) -> Result(User, Error) {
+  find(users, fn(user) { user.id == id })
+  |> replace_error(NotFound("User not found"))
+}
+
+fn user_to_json(user: User) -> String {
+  object([#("id", int(user.id)), #("name", string(user.name))])
+  |> to_string()
 }

@@ -1,14 +1,37 @@
-//// Example for the docs of `put`, `get`, `to_dynamic` and `unsafe_coerce`
-//// in `dream/servers/mist/internal`.
+//// A protocol upgrade is data owned by its response. Constructing the
+//// response needs no socket or mutable process dictionary.
 
-import dream/servers/mist/internal
-import gleam/erlang/atom
+import dream/http/request.{type Request}
+import dream/http/response.{Upgrade}
+import dream/servers/mist/sse.{
+  type SSEConnection, stop_connection, upgrade_to_sse,
+}
+import gleam/erlang/process.{type Subject}
+import gleam/option.{None}
 
-pub fn stash_and_read() -> String {
-  let key = atom.create("doc_example_key")
-  // put stores a value in the process dictionary of this process
-  let _previous = internal.put(key, internal.to_dynamic("hello"))
-  // get reads it back as a Dynamic, and unsafe_coerce gives back its type:
-  // "hello"
-  internal.unsafe_coerce(internal.get(key))
+pub fn has_pending_events(request: Request) -> Bool {
+  let response =
+    upgrade_to_sse(
+      request: request,
+      dependencies: Nil,
+      on_init: init_events,
+      on_message: handle_event,
+    )
+  case response.body {
+    Upgrade(_) -> True
+    _ -> False
+  }
+}
+
+fn init_events(_subject: Subject(String), _dependencies: Nil) {
+  #(Nil, None)
+}
+
+fn handle_event(
+  _state: Nil,
+  _message: String,
+  _connection: SSEConnection,
+  _dependencies: Nil,
+) {
+  stop_connection()
 }

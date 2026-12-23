@@ -2,7 +2,7 @@
 ////
 //// main shows the services, the routes, the bind address and the port.
 
-import dream/http.{type Request, type Response, ok, text_response}
+import dream/http/api.{type Request, type Response, create_text_response, ok}
 import dream/http/request.{Get}
 import dream/router.{route}
 import dream/servers/mist/server.{bind, listen, router, server, services}
@@ -30,5 +30,5 @@ pub fn create_router() {
 }
 
 fn show_home(_request: Request, _context, _services: Services) -> Response {
-  text_response(ok, "Home")
+  create_text_response(ok, "Home")
 }

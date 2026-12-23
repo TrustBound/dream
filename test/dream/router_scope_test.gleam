@@ -4,23 +4,23 @@
 //// answers as the server, or look routes up with `find_route`.
 
 import dream/context.{type AppContext, AppContext}
-import dream/dream
-import dream/http/header.{Header}
+import dream/dream.{route_request}
+import dream/http/header.{Header, get_header}
 import dream/http/request.{type Method, type Request, Delete, Get, Post}
 import dream/http/response.{
-  type Response, type ResponseBody, Text, text_response,
+  type Response, type ResponseBody, Text, create_text_response,
 }
 import dream/router.{
   type EmptyServices, type Router, EmptyServices, find_route,
-  get_allowed_methods, route, router, scope, stream_route,
+  get_allowed_methods, route, route_stream, router, scope,
 }
 import dream_test/matchers.{be_equal, be_some, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
 import fixtures/handler.{test_handler}
-import fixtures/request as test_request
-import gleam/int
-import gleam/option.{type Option, Some}
+import fixtures/request.{create_request} as _
+import gleam/int.{to_string}
+import gleam/option.{type Option, None, Some}
 import matchers/extract_route_params.{extract_route_params}
 import matchers/extract_streaming_flag.{extract_streaming_flag}
 
@@ -152,7 +152,7 @@ fn parameter_tests() -> UnitNode {
           with: pass_through,
           routes: router() |> route(Get, "/users/:id", test_handler, []),
         )
-      let request = test_request.create_request(Get, "/orgs/5/users/9")
+      let request = create_request(Get, "/orgs/5/users/9")
 
       // Act
       let result = find_route(app_router, request)
@@ -173,7 +173,7 @@ fn parameter_tests() -> UnitNode {
         |> route(Get, "/users/:user_id/posts", test_handler, [])
       let app_router =
         router() |> scope(path: "/api", with: pass_through, routes: inner)
-      let request = test_request.create_request(Get, "/api/users/3/posts")
+      let request = create_request(Get, "/api/users/3/posts")
 
       // Act
       let result = find_route(app_router, request)
@@ -226,14 +226,14 @@ fn context_tests() -> UnitNode {
       let app_router =
         router()
         |> scope(path: "", with: add_header, routes: plain_routes("/page"))
-      let request = test_request.create_request(Get, "/page")
+      let request = create_request(Get, "/page")
 
       // Act
       let response =
-        dream.route_request(app_router, request, app_context(), EmptyServices)
+        route_request(app_router, request, app_context(), EmptyServices)
 
       // Assert
-      header.get_header(response.headers, "X-Scope")
+      get_header(response.headers, "X-Scope")
       |> should()
       |> be_equal(option.Some("yes"))
       |> or_fail_with("the answer should have the header that enter adds")
@@ -301,8 +301,7 @@ fn nesting_tests() -> UnitNode {
     it("joins the prefixes and the parameters of nested scopes", fn() {
       // Arrange
       let app_router = nested_router()
-      let request =
-        test_request.create_request(Get, "/orgs/5/admin/teams/8/report")
+      let request = create_request(Get, "/orgs/5/admin/teams/8/report")
 
       // Act
       let result = find_route(app_router, request)
@@ -341,16 +340,16 @@ fn nesting_tests() -> UnitNode {
 
 fn streaming_tests() -> UnitNode {
   group("streaming", [
-    it("keeps a stream_route a streaming route", fn() {
+    it("keeps a route_stream a streaming route", fn() {
       // Arrange
       let app_router =
         router()
         |> scope(
           path: "/files",
           with: pass_through,
-          routes: router() |> stream_route(Post, "/upload", test_handler, []),
+          routes: router() |> route_stream(Post, "/upload", test_handler, []),
         )
-      let request = test_request.create_request(Post, "/files/upload")
+      let request = create_request(Post, "/files/upload")
 
       // Act
       let result = find_route(app_router, request)
@@ -366,7 +365,7 @@ fn streaming_tests() -> UnitNode {
     it("keeps a route a route that does not stream", fn() {
       // Arrange
       let app_router = same_type_scope("/files", "/list")
-      let request = test_request.create_request(Get, "/files/list")
+      let request = create_request(Get, "/files/list")
 
       // Act
       let result = find_route(app_router, request)
@@ -407,7 +406,7 @@ fn no_match_tests() -> UnitNode {
       // Assert
       result
       |> should()
-      |> be_equal(#(404, option.None))
+      |> be_equal(#(404, None))
       |> or_fail_with("GET /admin/missing should get 404 with no Allow")
     }),
     it("lists the methods of scoped and plain routes of one path", fn() {
@@ -420,7 +419,7 @@ fn no_match_tests() -> UnitNode {
           with: pass_through,
           routes: plain_routes("/users"),
         )
-      let request = test_request.create_request(Delete, "/admin/users")
+      let request = create_request(Delete, "/admin/users")
 
       // Act
       let result = get_allowed_methods(app_router, request)
@@ -589,7 +588,7 @@ fn refuse(
   _services: EmptyServices,
   _next: fn(Request, Member, EmptyServices) -> Response,
 ) -> Response {
-  text_response(401, "refused")
+  create_text_response(401, "refused")
 }
 
 fn add_header(
@@ -617,7 +616,8 @@ fn label(
   fn(request, context, services, next) {
     let response: Response = next(request, context, services)
     case response.body {
-      Text(body) -> text_response(response.status, name <> "(" <> body <> ")")
+      Text(body) ->
+        create_text_response(response.status, name <> "(" <> body <> ")")
       _ -> response
     }
   }
@@ -628,7 +628,10 @@ fn show_member(
   member: Member,
   _services: EmptyServices,
 ) -> Response {
-  text_response(200, "member " <> member.name <> " of " <> member.request_id)
+  create_text_response(
+    200,
+    "member " <> member.name <> " of " <> member.request_id,
+  )
 }
 
 fn show_admin(
@@ -636,16 +639,16 @@ fn show_admin(
   admin: Admin,
   _services: EmptyServices,
 ) -> Response {
-  text_response(
+  create_text_response(
     200,
-    "admin " <> admin.member.name <> " level " <> int.to_string(admin.level),
+    "admin " <> admin.member.name <> " level " <> to_string(admin.level),
   )
 }
 
 fn answer_with(
   text: String,
 ) -> fn(Request, AppContext, EmptyServices) -> Response {
-  fn(_request, _context, _services) { text_response(200, text) }
+  fn(_request, _context, _services) { create_text_response(200, text) }
 }
 
 // ============================================================================
@@ -662,9 +665,9 @@ fn send(
   method: Method,
   path: String,
 ) -> #(Int, ResponseBody) {
-  let request = test_request.create_request(method, path)
+  let request = create_request(method, path)
   let response =
-    dream.route_request(app_router, request, app_context(), EmptyServices)
+    route_request(app_router, request, app_context(), EmptyServices)
   #(response.status, response.body)
 }
 
@@ -674,8 +677,8 @@ fn allow_of(
   method: Method,
   path: String,
 ) -> #(Int, Option(String)) {
-  let request = test_request.create_request(method, path)
+  let request = create_request(method, path)
   let response =
-    dream.route_request(app_router, request, app_context(), EmptyServices)
-  #(response.status, header.get_header(response.headers, "allow"))
+    route_request(app_router, request, app_context(), EmptyServices)
+  #(response.status, get_header(response.headers, "allow"))
 }

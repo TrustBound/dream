@@ -2,12 +2,38 @@
 ////
 //// Common ways to transform, filter, count, limit and join streams.
 
-import gleam/bit_array
-import gleam/yielder.{type Yielder}
+import gleam/bit_array.{byte_size, from_string}
+import gleam/yielder.{
+  type Yielder, append, filter, fold, from_list, map, single, take,
+}
 
 pub fn uppercase_stream(stream: Yielder(BitArray)) -> Yielder(BitArray) {
   stream
-  |> yielder.map(uppercase_chunk)
+  |> map(uppercase_chunk)
+}
+
+pub fn remove_empty_chunks(stream: Yielder(BitArray)) -> Yielder(BitArray) {
+  stream
+  |> filter(is_non_empty_chunk)
+}
+
+pub fn count_total_bytes(stream: Yielder(BitArray)) -> Int {
+  stream
+  |> fold(0, add_chunk_size)
+}
+
+pub fn take_first_chunks(stream: Yielder(BitArray)) -> Yielder(BitArray) {
+  stream
+  |> take(100)
+}
+
+pub fn create_csv_stream(names: List(String)) -> Yielder(BitArray) {
+  let header = single(<<"name\n":utf8>>)
+  let rows =
+    from_list(names)
+    |> map(to_csv_row)
+
+  append(header, rows)
 }
 
 fn uppercase_chunk(chunk: BitArray) -> BitArray {
@@ -25,44 +51,24 @@ fn uppercase_bytes(remaining: BitArray, uppercased: BitArray) -> BitArray {
 // Only the ASCII letters a to z change. Every byte of a multi-byte UTF-8
 // character is 128 or more, so a character split across two chunks is kept.
 fn uppercase_byte(byte: Int) -> Int {
-  case byte >= 97 && byte <= 122 {
+  case is_lowercase_ascii(byte) {
     True -> byte - 32
     False -> byte
   }
 }
 
-pub fn remove_empty_chunks(stream: Yielder(BitArray)) -> Yielder(BitArray) {
-  stream
-  |> yielder.filter(is_non_empty_chunk)
-}
-
 fn is_non_empty_chunk(chunk: BitArray) -> Bool {
-  bit_array.byte_size(chunk) > 0
-}
-
-pub fn count_total_bytes(stream: Yielder(BitArray)) -> Int {
-  stream
-  |> yielder.fold(0, add_chunk_size)
+  byte_size(chunk) > 0
 }
 
 fn add_chunk_size(total: Int, chunk: BitArray) -> Int {
-  total + bit_array.byte_size(chunk)
-}
-
-pub fn take_first_chunks(stream: Yielder(BitArray)) -> Yielder(BitArray) {
-  stream
-  |> yielder.take(100)
-}
-
-pub fn create_csv_stream(names: List(String)) -> Yielder(BitArray) {
-  let header = yielder.single(<<"name\n":utf8>>)
-  let rows =
-    yielder.from_list(names)
-    |> yielder.map(to_csv_row)
-
-  yielder.append(header, rows)
+  total + byte_size(chunk)
 }
 
 fn to_csv_row(name: String) -> BitArray {
-  bit_array.from_string(name <> "\n")
+  from_string(name <> "\n")
+}
+
+fn is_lowercase_ascii(byte: Int) -> Bool {
+  byte >= 97 && byte <= 122
 }

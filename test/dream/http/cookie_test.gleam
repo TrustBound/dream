@@ -1,8 +1,8 @@
 //// Tests for dream/http/cookie module.
 
 import dream/http/cookie.{
-  get_cookie_name, get_cookie_value, get_cookie_value_by_name, secure_cookie,
-  simple_cookie,
+  create_cookie, create_secure_cookie, get_cookie_name, get_cookie_value,
+  get_cookie_value_by_name,
 }
 import dream_test/matchers.{be_equal, be_some, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -10,14 +10,14 @@ import dream_test/unit.{describe, group, it}
 
 pub fn tests() -> TestSuite {
   describe("cookie", [
-    group("simple_cookie", [
+    group("create_cookie", [
       it("creates cookie with correct name", fn() {
         // Arrange
         let name = "theme"
         let value = "dark"
 
         // Act
-        let cookie = simple_cookie(name, value)
+        let cookie = create_cookie(name, value)
 
         // Assert
         cookie
@@ -32,7 +32,7 @@ pub fn tests() -> TestSuite {
         let value = "dark"
 
         // Act
-        let cookie = simple_cookie(name, value)
+        let cookie = create_cookie(name, value)
 
         // Assert
         cookie
@@ -42,10 +42,10 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Cookie value should be 'dark'")
       }),
     ]),
-    group("secure_cookie", [
+    group("create_secure_cookie", [
       it("creates cookie that can be retrieved by name", fn() {
         // Arrange
-        let cookie = secure_cookie("session", "token123")
+        let cookie = create_secure_cookie("session", "token123")
 
         // Act
         let result = get_cookie_value_by_name([cookie], "session")

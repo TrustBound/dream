@@ -1,11 +1,22 @@
+//// Open the PostgreSQL connection used by the task service.
+
 import dream_postgres/config.{
   TlsOff, database, default_config, host, password, pool_size, port, tls, user,
 }
 import dream_postgres/pool.{type Connection, start_pool}
-import gleam/io
+import gleam/io.{println}
 
+/// Prepare the shared dependencies used by the tasks controllers.
+///
+/// ```gleam
+/// import services/database.{initialize}
+///
+/// pub fn preview() {
+///   initialize()
+/// }
+/// ```
 pub fn initialize() -> Connection {
-  io.println("Connecting to database...")
+  println("Connecting to database...")
 
   let assert Ok(connection) =
     default_config()
@@ -19,6 +30,6 @@ pub fn initialize() -> Connection {
     |> tls(TlsOff)
     |> start_pool
 
-  io.println("Database connection pool started")
+  println("Database connection pool started")
   connection
 }

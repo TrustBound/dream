@@ -1,22 +1,22 @@
 //// Doc comment example: dream/servers/mist/shutdown_gracefully
 
-import dream/http.{ok, text_response}
+import dream/http/api.{create_text_response, ok}
 import dream/http/request.{Get}
 import dream/router.{route}
 import dream/servers/mist/server.{
-  listen_with_handle, router, server, shutdown_gracefully,
+  router, server, shutdown_gracefully, start_with_handle,
 }
-import gleam/otp/actor
-import gleam/result
+import gleam/otp/actor.{type StartError}
+import gleam/result.{map}
 
-pub fn serve_then_stop(port: Int) -> Result(Nil, actor.StartError) {
+pub fn serve_then_stop(port: Int) -> Result(Nil, StartError) {
   let started =
     server()
     |> router(app_router())
-    |> listen_with_handle(port)
+    |> start_with_handle(port)
 
   // Let running requests finish, but wait at most 30 seconds
-  result.map(started, shutdown_gracefully(_, within: 30_000))
+  map(started, shutdown_gracefully(_, within: 30_000))
 }
 
 fn app_router() {
@@ -25,5 +25,5 @@ fn app_router() {
 }
 
 fn index(_request, _context, _services) {
-  text_response(ok, "Hello")
+  create_text_response(ok, "Hello")
 }

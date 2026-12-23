@@ -53,7 +53,7 @@ gleam add --dev dream_test
 | A controller that takes Dream's `AppContext` | Build the context with `context.new_context("test-id")` | Nothing but the function |
 | A route, its middleware and its controller together | `dream.route_request(router, request, context, services)` | Your router and test services |
 | Business logic of a model or operation | Call it with test data or test services | Nothing, or a stub in services |
-| SQL, files, HTTP clients, the real server | An integration test, or `server.listen_with_handle` | The real service, and clean-up |
+| SQL, files, HTTP clients, the real server | An integration test, or `server.start_with_handle` | The real service, and clean-up |
 
 ## Quick Start
 
@@ -68,7 +68,11 @@ import snippets/testing_guide_user.{create_user}
 pub fn tests() -> TestSuite {
   describe("signing up a user", [
     it("accepts a user with a name and an email address", fn() {
-      create_user("Alice", "alice@example.com")
+      // Act
+      let actual_value = create_user("Alice", "alice@example.com")
+
+      // Assert
+      actual_value
       |> should()
       |> be_ok()
       |> or_fail_with("Should create user")
@@ -99,16 +103,18 @@ the program with status 1 when a test fails, so `gleam test` and CI fail too:
 ```gleam
 import dream_test/reporters/bdd
 import dream_test/reporters/progress
-import dream_test/runner
+import dream_test/runner.{
+  exit_on_failure, progress_reporter, results_reporters, run,
+}
 import snippets/testing_guide_user_test as user_test
 import snippets/testing_guide_users_controller_test as users_controller_test
 
 pub fn main() {
   runner.new([users_controller_test.tests(), user_test.tests()])
-  |> runner.progress_reporter(progress.new())
-  |> runner.results_reporters([bdd.new()])
-  |> runner.exit_on_failure()
-  |> runner.run()
+  |> progress_reporter(progress.new())
+  |> results_reporters([bdd.new()])
+  |> exit_on_failure()
+  |> run()
 }
 ```
 
@@ -122,7 +128,7 @@ Each test module exports a `tests()` function:
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import gleam/string
+import gleam/string.{join, lowercase, split}
 
 pub fn tests() -> TestSuite {
   describe("making a slug", [
@@ -157,74 +163,114 @@ import dream_test/matchers.{
 }
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/int
-import gleam/list
-import gleam/string
+import gleam/int.{parse}
+import gleam/list.{filter}
+import gleam/string.{length, uppercase}
 
 pub fn tests() -> TestSuite {
   describe("checking values", [
     // Equality
     it("sees two equal values", fn() {
-      string.length("Alice")
+      // Act
+      let actual_value = length("Alice")
+
+      // Assert
+      actual_value
       |> should()
       |> be_equal(5)
       |> or_fail_with("Should have 5 letters")
     }),
     // Boolean
     it("sees a true fact", fn() {
-      string.is_empty("")
+      // Act
+      let actual_value = string.is_empty("")
+
+      // Assert
+      actual_value
       |> should()
       |> be_true()
       |> or_fail_with("Should be empty")
     }),
     it("sees a false fact", fn() {
-      list.is_empty([1])
+      // Act
+      let actual_value = list.is_empty([1])
+
+      // Assert
+      actual_value
       |> should()
       |> be_false()
       |> or_fail_with("Should not be empty")
     }),
     // Options
     it("sees a present value", fn() {
-      get_query_param("page=2", "page")
+      // Act
+      let actual_value = get_query_param("page=2", "page")
+
+      // Assert
+      actual_value
       |> should()
       |> be_some()
       |> or_fail_with("Should find page")
     }),
     it("sees a missing value", fn() {
-      get_query_param("page=2", "sort")
+      // Act
+      let actual_value = get_query_param("page=2", "sort")
+
+      // Assert
+      actual_value
       |> should()
       |> be_none()
       |> or_fail_with("Should not find sort")
     }),
     // Results
     it("sees a success", fn() {
-      int.parse("42")
+      // Act
+      let actual_value = parse("42")
+
+      // Assert
+      actual_value
       |> should()
       |> be_ok()
       |> or_fail_with("Should parse 42")
     }),
     it("sees a failure", fn() {
-      int.parse("forty-two")
+      // Act
+      let actual_value = parse("forty-two")
+
+      // Assert
+      actual_value
       |> should()
       |> be_error()
       |> or_fail_with("Should not parse words")
     }),
     // Collections
     it("finds an item in a list", fn() {
-      [1, 2, 3]
+      // Act
+      let actual_value = [1, 2, 3]
+
+      // Assert
+      actual_value
       |> should()
       |> contain(2)
       |> or_fail_with("Should contain 2")
     }),
     it("sees an empty list", fn() {
-      list.filter([1, 2, 3], fn(number) { number > 5 })
+      // Act
+      let actual_value = filter([1, 2, 3], fn(number) { number > 5 })
+
+      // Assert
+      actual_value
       |> should()
       |> be_empty()
       |> or_fail_with("Should find no numbers above 5")
     }),
     // Strings
     it("finds a word in a text", fn() {
-      string.uppercase("hello world")
+      // Act
+      let actual_value = uppercase("hello world")
+
+      // Assert
+      actual_value
       |> should()
       |> contain_string("WORLD")
       |> or_fail_with("Should contain WORLD")
@@ -237,16 +283,22 @@ pub fn tests() -> TestSuite {
 
 Matchers can be chained to extract and assert:
 
-#### Chaining be_some and be_ok <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/testing_guide_examples.gleam#L15-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Chaining be_some and be_ok <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/testing_guide_examples.gleam#L15-L51"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn chaining_tests() -> TestSuite {
   describe("chaining matchers", [
     it("finds a user by ID", fn() {
+      // Arrange
       let user = User(id: 1, name: "Alice", email: "alice@example.com")
 
       // Extract from Option then assert
-      find_user(1)
+
+      // Act
+      let actual_value = find_user(1)
+
+      // Assert
+      actual_value
       |> should()
       // Unwraps Option, passes inner value
       |> be_some()
@@ -256,7 +308,12 @@ pub fn chaining_tests() -> TestSuite {
     }),
     it("accepts a valid email", fn() {
       // Extract from Result then assert
-      validate_email("test@example.com")
+
+      // Act
+      let actual_value = validate_email("test@example.com")
+
+      // Assert
+      actual_value
       |> should()
       // Unwraps Result, passes Ok value
       |> be_ok()
@@ -306,15 +363,20 @@ fn validation_failed_failure() -> MatchResult(String) {
 }
 ```
 
-#### Using the custom matcher <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/testing_guide_examples.gleam#L42-L53"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Using the custom matcher <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/testing_guide_examples.gleam#L53-L69"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn custom_matcher_tests() -> UnitNode {
   it("reads the name from a valid user", fn() {
+    // Arrange
     let json_body =
       "{\"id\": 1, \"name\": \"Alice\", \"email\": \"alice@example.com\"}"
 
-    validate_user(json_body)
+    // Act
+    let actual_value = validate_user(json_body)
+
+    // Assert
+    actual_value
     |> should()
     |> extract_user_name(fn(user) { user.name })
     |> be_equal("Alice")
@@ -339,7 +401,7 @@ Create reusable test data in `test/fixtures/`:
 
 ```gleam
 import dream/http/request.{type Method, type Request, Http, Http1, Request, Text}
-import gleam/option
+import gleam/option.{None}
 
 pub fn create_request(method: Method, path: String) -> Request {
   Request(
@@ -349,14 +411,14 @@ pub fn create_request(method: Method, path: String) -> Request {
     path: path,
     query: "",
     params: [],
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
+    host: None,
+    port: None,
+    remote_address: None,
     body: Text(""),
     headers: [],
     cookies: [],
-    content_type: option.None,
-    content_length: option.None,
+    content_type: None,
+    content_length: None,
   )
 }
 
@@ -376,18 +438,16 @@ import dream/http/request.{Post, Text}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/request as test_request
+import fixtures/request.{create_request_with_body} as _
 
 pub fn tests() -> TestSuite {
   describe("a request with a body", [
     it("keeps the body of a request", fn() {
+      // Act
       let request =
-        test_request.create_request_with_body(
-          Post,
-          "/users",
-          "{\"name\":\"Alice\"}",
-        )
+        create_request_with_body(Post, "/users", "{\"name\":\"Alice\"}")
 
+      // Assert
       request.body
       |> should()
       |> be_equal(Text("{\"name\":\"Alice\"}"))
@@ -410,17 +470,22 @@ import dream/router.{EmptyServices}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/request as test_request
-import snippets/testing_guide_users_controller as users_controller
+import fixtures/request.{create_request} as _
+import snippets/testing_guide_users_controller.{index}
 
 pub fn tests() -> TestSuite {
   describe("the users page", [
     group("listing users", [
       it("answers a request for the list", fn() {
-        let request = test_request.create_request(Get, "/users")
+        // Arrange
+        let request = create_request(Get, "/users")
         let context = AppContext("test-id")
 
-        users_controller.index(request, context, EmptyServices).status
+        // Act
+        let actual_value = index(request, context, EmptyServices).status
+
+        // Assert
+        actual_value
         |> should()
         |> be_equal(200)
         |> or_fail_with("Should return 200")
@@ -445,38 +510,50 @@ import dream/router.{EmptyServices}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/request as test_request
-import gleam/option
-import snippets/testing_guide_auth_middleware as auth
-
-fn success_handler(_request, _context, _services) {
-  Response(200, Text("Success"), [], [], option.None)
-}
+import fixtures/request.{create_request} as _
+import gleam/option.{None}
+import snippets/testing_guide_auth_middleware.{middleware}
 
 pub fn tests() -> TestSuite {
   describe("protecting a page", [
     it("refuses a visitor who did not sign in", fn() {
-      let request = test_request.create_request(Get, "/protected")
+      // Arrange
+      let request = create_request(Get, "/protected")
       let context = AppContext("test-id")
 
-      auth.middleware(request, context, EmptyServices, success_handler).status
+      // Act
+      let actual_value =
+        middleware(request, context, EmptyServices, success_handler).status
+
+      // Assert
+      actual_value
       |> should()
       |> be_equal(401)
       |> or_fail_with("Should reject without token")
     }),
     it("lets a signed-in user through", fn() {
+      // Arrange
       let request =
-        Request(..test_request.create_request(Get, "/protected"), headers: [
+        Request(..create_request(Get, "/protected"), headers: [
           Header("Authorization", "Bearer valid"),
         ])
       let context = AppContext("test-id")
 
-      auth.middleware(request, context, EmptyServices, success_handler).status
+      // Act
+      let actual_value =
+        middleware(request, context, EmptyServices, success_handler).status
+
+      // Assert
+      actual_value
       |> should()
       |> be_equal(200)
       |> or_fail_with("Should pass with valid token")
     }),
   ])
+}
+
+fn success_handler(_request, _context, _services) {
+  Response(200, Text("Success"), [], [], None)
 }
 ```
 
@@ -490,19 +567,27 @@ Test business logic without HTTP:
 import dream_test/matchers.{be_error, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import snippets/testing_guide_user as user
+import snippets/testing_guide_user.{validate_email}
 
 pub fn tests() -> TestSuite {
   describe("a user", [
     group("checking an email address", [
       it("accepts a complete address", fn() {
-        user.validate_email("alice@example.com")
+        // Act
+        let actual_value = validate_email("alice@example.com")
+
+        // Assert
+        actual_value
         |> should()
         |> be_ok()
         |> or_fail_with("Should accept valid email")
       }),
       it("refuses an empty address", fn() {
-        user.validate_email("")
+        // Act
+        let actual_value = validate_email("")
+
+        // Assert
+        actual_value
         |> should()
         |> be_error()
         |> or_fail_with("Should reject empty email")
@@ -518,13 +603,13 @@ pub fn tests() -> TestSuite {
 
 Run setup/teardown for each test in a group:
 
-#### Setup and teardown for each test <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/testing_guide_before_each.gleam#L1-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Setup and teardown for each test <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/testing_guide_before_each.gleam#L1-L37"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{after_each, before_each, describe, it}
-import gleam/string
+import gleam/string.{is_empty}
 
 pub fn tests() -> TestSuite {
   describe("keeping records", [
@@ -537,13 +622,21 @@ pub fn tests() -> TestSuite {
       Ok(Nil)
     }),
     it("keeps a new record", fn() {
-      create_record("Alice")
+      // Act
+      let actual_value = create_record("Alice")
+
+      // Assert
+      actual_value
       |> should()
       |> be_ok()
       |> or_fail_with("Should create record")
     }),
     it("keeps a change to a record", fn() {
-      update_record("Alice", "Alicia")
+      // Act
+      let actual_value = update_record("Alice", "Alicia")
+
+      // Assert
+      actual_value
       |> should()
       |> be_equal(Ok("Alicia"))
       |> or_fail_with("Should update record")
@@ -556,18 +649,18 @@ pub fn tests() -> TestSuite {
 
 Run once before/after all tests in a group:
 
-#### Setup and teardown once for a group <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/testing_guide_before_all.gleam#L1-L38"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Setup and teardown once for a group <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/testing_guide_before_all.gleam#L1-L48"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream/dream
+import dream/dream.{route_request}
 import dream/http/request.{Get}
-import dream/http/response.{text_response}
+import dream/http/response.{create_text_response}
 import dream/http/status.{ok}
-import dream/router.{route, router}
+import dream/router.{type Router, route, router}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{after_all, before_all, describe, it}
-import fixtures/request as test_request
+import fixtures/request.{create_request} as _
 
 pub fn tests() -> TestSuite {
   describe("a running server", [
@@ -580,17 +673,27 @@ pub fn tests() -> TestSuite {
       Ok(Nil)
     }),
     it("shows the home page", fn() {
-      let request = test_request.create_request(Get, "/")
+      // Arrange
+      let request = create_request(Get, "/")
 
-      dream.route_request(app_router(), request, Nil, Nil).status
+      // Act
+      let actual_value = route_request(app_router(), request, Nil, Nil).status
+
+      // Assert
+      actual_value
       |> should()
       |> be_equal(200)
       |> or_fail_with("Should return 200")
     }),
     it("shows the list of users", fn() {
-      let request = test_request.create_request(Get, "/users")
+      // Arrange
+      let request = create_request(Get, "/users")
 
-      dream.route_request(app_router(), request, Nil, Nil).status
+      // Act
+      let actual_value = route_request(app_router(), request, Nil, Nil).status
+
+      // Assert
+      actual_value
       |> should()
       |> be_equal(200)
       |> or_fail_with("Should return 200")
@@ -618,14 +721,16 @@ pub fn tests() -> TestSuite {
   - Should clean up after themselves
   - May be slower
 
-#### An integration test that uses the file system <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/testing_guide_integration.gleam#L1-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### An integration test that uses the file system <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/testing_guide_integration.gleam#L1-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{before_each, describe, it}
-import gleam/result
-import simplifile
+import gleam/result.{try}
+import simplifile.{
+  type FileError, create_directory_all, delete_all, describe_error, read, write,
+}
 
 const test_directory = "tmp/testing_guide_integration"
 
@@ -633,14 +738,20 @@ pub fn tests() -> TestSuite {
   describe("saving users", [
     before_each(fn() {
       // Delete files from earlier runs
-      case simplifile.delete_all([test_directory]) {
+      case delete_all([test_directory]) {
         Ok(_) -> Ok(Nil)
-        Error(_) -> Error("Could not delete test files")
+        Error(reason) ->
+          Error("Could not delete test files. " <> describe_error(reason))
       }
     }),
     it("keeps a user after the request ends", fn() {
       // Uses the real file system
-      save_user(test_directory, "alice", "Alice")
+
+      // Act
+      let actual_value = save_user(test_directory, "alice", "Alice")
+
+      // Assert
+      actual_value
       |> should()
       |> be_equal(Ok("Alice"))
       |> or_fail_with("Should read back the saved user")
@@ -663,49 +774,24 @@ pub fn tests() -> TestSuite {
 //// the app is `import hello_dream as app`.
 
 import dream/context.{EmptyContext}
-import dream/dream
+import dream/dream.{route_request}
 import dream/http/request.{type Request, Get, Http, Http1, Post, Request}
 import dream/http/response.{Text}
 import dream/router.{EmptyServices}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/reporters/bdd
-import dream_test/runner
+import dream_test/runner.{exit_on_failure, results_reporters, run}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/option
-import snippets/guide_getting_started_app as app
+import gleam/option.{None}
+import snippets/guide_getting_started_app.{app_router}
 
 // gleam test runs this: it runs the tests and prints the report
 pub fn main() {
   runner.new([tests()])
-  |> runner.results_reporters([bdd.new()])
-  |> runner.exit_on_failure()
-  |> runner.run()
-}
-
-// A request with no body, headers or cookies
-fn request_to(method: request.Method, path: String) -> Request {
-  Request(
-    method: method,
-    protocol: Http,
-    version: Http1,
-    path: path,
-    query: "",
-    params: [],
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
-    body: request.Text(""),
-    headers: [],
-    cookies: [],
-    content_type: option.None,
-    content_length: option.None,
-  )
-}
-
-// Sends the request through the routes of the app, as the server does
-fn send(request: Request) -> response.Response {
-  dream.route_request(app.app_router(), request, EmptyContext, EmptyServices)
+  |> results_reporters([bdd.new()])
+  |> exit_on_failure()
+  |> run()
 }
 
 pub fn tests() -> TestSuite {
@@ -764,6 +850,31 @@ pub fn tests() -> TestSuite {
     }),
   ])
 }
+
+// A request with no body, headers or cookies
+fn request_to(method: request.Method, path: String) -> Request {
+  Request(
+    method: method,
+    protocol: Http,
+    version: Http1,
+    path: path,
+    query: "",
+    params: [],
+    host: None,
+    port: None,
+    remote_address: None,
+    body: request.Text(""),
+    headers: [],
+    cookies: [],
+    content_type: None,
+    content_length: None,
+  )
+}
+
+// Sends the request through the routes of the app, as the server does
+fn send(request: Request) -> response.Response {
+  route_request(app_router(), request, EmptyContext, EmptyServices)
+}
 ```
 
 ### The report of the passing run <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/outputs/guide_getting_started_report.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -782,7 +893,7 @@ Summary: 4 run, 0 failed, 4 passed in 0ms
 
 A test that expects `200` from a path with no route fails. Each failure names the test, the matcher, your message, and both values:
 
-### A failing test <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/guide_testing_failing_test.gleam#L35-L57"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A failing test <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/guide_testing_failing_test.gleam#L16-L33"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn tests() -> TestSuite {
@@ -793,12 +904,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let response =
-        dream.route_request(
-          app.app_router(),
-          request,
-          EmptyContext,
-          EmptyServices,
-        )
+        route_request(app_router(), request, EmptyContext, EmptyServices)
 
       // Assert
       response.status
@@ -831,22 +937,31 @@ With `runner.exit_on_failure()` in the entry point, the run then ends with statu
 
 Test public interfaces, not implementation details:
 
-#### Good and bad black box tests <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/testing_guide_examples.gleam#L55-L75"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Good and bad black box tests <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/testing_guide_examples.gleam#L71-L100"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn black_box_tests() -> TestSuite {
   describe("finding a user", [
     // ✅ Good - tests observable behavior
     it("finds a user by ID", fn() {
-      find_user(1)
+      // Act
+      let actual_value = find_user(1)
+
+      // Assert
+      actual_value
       |> should()
       |> be_some()
       |> or_fail_with("Should find user")
     }),
     // ❌ Bad - tests internal implementation
     it("stores Alice first in the user list", fn() {
-      list_users()
-      |> list.first()
+      // Act
+      let actual_value =
+        list_users()
+        |> first()
+
+      // Assert
+      actual_value
       |> should()
       |> be_ok()
       |> extract_name()
@@ -881,20 +996,28 @@ Write the tests as if you want the code to fail. Try nothing (an empty text, an 
 
 Each test should verify one thing:
 
-#### Focused tests and a test with two assertions <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/testing_guide_examples.gleam#L77-L110"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Focused tests and a test with two assertions <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/testing_guide_examples.gleam#L102-L143"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn one_assertion_tests() -> TestSuite {
   // ✅ Good - focused tests
   describe("creating a user", [
     it("accepts a user with a name and an email address", fn() {
-      create_user("Alice", "alice@example.com")
+      // Act
+      let actual_value = create_user("Alice", "alice@example.com")
+
+      // Assert
+      actual_value
       |> should()
       |> be_ok()
       |> or_fail_with("Should create user")
     }),
     it("keeps the name of the user", fn() {
-      create_user("Alice", "alice@example.com")
+      // Act
+      let actual_value = create_user("Alice", "alice@example.com")
+
+      // Assert
+      actual_value
       |> should()
       |> be_ok()
       |> extract_name()
@@ -904,12 +1027,12 @@ pub fn one_assertion_tests() -> TestSuite {
   ])
 }
 
-pub fn multiple_assertions_test() -> UnitNode {
-  // ❌ Bad - multiple assertions
-  it("accepts a user and keeps the name", fn() {
+pub fn created_user_name_test() -> UnitNode {
+  it("keeps the new user's name", fn() {
+    // Act
     let result = create_user("Alice", "alice@example.com")
-    let _ = result |> should() |> be_ok() |> or_fail_with("Should create user")
-    // And then another assertion...
+
+    // Assert
     result
     |> should()
     |> be_ok()
@@ -928,7 +1051,7 @@ dream_test never sees it, so that check can fail and the test still passes.
 
 Every test follows AAA with blank lines between sections:
 
-#### An Arrange, Act, Assert test <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/testing_guide_examples.gleam#L112-L126"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### An Arrange, Act, Assert test <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/testing_guide_examples.gleam#L145-L159"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn arrange_act_assert_test() -> UnitNode {
@@ -937,7 +1060,7 @@ pub fn arrange_act_assert_test() -> UnitNode {
     let input = "hello"
 
     // Act
-    let result = string.uppercase(input)
+    let result = uppercase(input)
 
     // Assert
     result
@@ -993,7 +1116,7 @@ isn't reachable through public functions, it's dead code: delete it.
 ## Common pitfalls
 
 - **Two assertions in one test.** `let _ =` on the first matcher throws its result away, so the test can pass while the first check fails. One assertion per test.
-- **A test server left running.** Stop every handle of `listen_with_handle`, or the next run can't take the port.
+- **A test server left running.** Stop every handle of `start_with_handle`, or the next run can't take the port.
 - **Testing private functions.** Test through the public function that uses them. A private function no public function reaches is dead code.
 - **Tests that depend on order.** Each test builds its own request and services. Don't share state between tests through a database row or a file without resetting it in a hook.
 - **A slow unit test.** If a unit test needs a database or the network, it's an integration test. Move it, so the fast tests stay fast.

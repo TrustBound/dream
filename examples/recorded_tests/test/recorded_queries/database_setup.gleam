@@ -3,16 +3,16 @@
 
 import dream_errors.{type Error}
 import dream_postgres/codec.{text}
-import dream_postgres/config.{record, secret_column}
-import dream_postgres/error.{type PostgresError, describe_error}
+import dream_postgres/config.{add_secret_column, record}
+import dream_postgres/error.{type PostgresError, format_error}
 import dream_postgres/pool.{start_pool, stop_pool}
 import dream_postgres/recorder.{
-  type Mode, Playback, Record, match_on, mode, recorder, sql_and_parameters,
-  start_recorder,
+  type Mode, Playback, Record, create_sql_and_parameters_key, match_on, mode,
+  recorder, start_recorder,
 }
 import dream_postgres/url.{parse_database_url}
-import envoy
-import gleam/result
+import envoy.{get}
+import gleam/result.{map_error, try}
 import lists/services.{type Services, Services}
 
 /// What each lists test gets: the services of the app.
@@ -27,7 +27,7 @@ const database_url =
 /// `RECORDER_MODE=record gleam test` records. With no `RECORDER_MODE`,
 /// the tests play back, so CI needs no database.
 pub fn recorder_mode() -> Result(Mode, String) {
-  case envoy.get("RECORDER_MODE") {
+  case get("RECORDER_MODE") {
     Ok("record") -> Ok(Record)
     Ok("playback") | Error(Nil) -> Ok(Playback)
     Ok(other) ->
@@ -39,26 +39,26 @@ pub fn recorder_mode() -> Result(Mode, String) {
 /// `test/recordings/queries/<name>.json`, and connects through it.
 pub fn start_app(recorder_mode: Mode, name: String) -> Result(App, String) {
   {
-    use test_recorder <- result.try(
+    use test_recorder <- try(
       recorder(file: "test/recordings/queries/" <> name <> ".json")
       |> mode(recorder_mode)
       // Each request must be the next recorded one, with the same SQL and
       // the same parameters
-      |> match_on(sql_and_parameters)
+      |> match_on(create_sql_and_parameters_key)
       |> start_recorder,
     )
-    use config <- result.try(parse_database_url(database_url))
+    use config <- try(parse_database_url(database_url))
     // In playback mode, nothing connects to the database
-    use database <- result.try(
+    use database <- try(
       config
       // The file never holds a share token
-      |> secret_column("share_token", text, with: "[hidden]")
+      |> add_secret_column("share_token", text, with: "[hidden]")
       |> record(test_recorder)
       |> start_pool,
     )
     Ok(App(services: Services(database:)))
   }
-  |> result.map_error(describe_error)
+  |> map_error(format_error)
 }
 
 /// Stops the connection, and with it the recorder, which writes the
@@ -71,5 +71,5 @@ pub fn stop_app(app: App) -> Result(Nil, String) {
 /// The text of a query error: for a query that the recording has no
 /// answer to, the text names the SQL.
 pub fn describe_query_error(error: Error(PostgresError)) -> String {
-  describe_error(error)
+  format_error(error)
 }

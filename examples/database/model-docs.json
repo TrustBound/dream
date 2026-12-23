@@ -1,0 +1,79 @@
+{
+  "src/sql.gleam": {
+    "names": {
+      "list_posts": "find_posts",
+      "list_users": "find_users",
+      "update_user": "set_user"
+    },
+    "rows": {
+      "Post": "A stored article and the identifier of its author.",
+      "User": "The identity and profile fields of an application user."
+    },
+    "examples": {
+      "create_post": [
+        "import sql.{create_post}",
+        "import gleam/option.{Some}",
+        "",
+        "pub fn run_query(connection) {",
+        "  create_post(1, \"Write the guide\", Some(\"Draft\"), connection)",
+        "}"
+      ],
+      "create_user": [
+        "import sql.{create_user}",
+        "",
+        "pub fn run_query(connection) {",
+        "  create_user(\"Alex\", \"alex@example.org\", connection)",
+        "}"
+      ],
+      "delete_user": [
+        "import sql.{delete_user}",
+        "",
+        "pub fn run_query(connection) {",
+        "  delete_user(7, connection)",
+        "}"
+      ],
+      "get_post": [
+        "import sql.{get_post}",
+        "",
+        "pub fn run_query(connection) {",
+        "  get_post(7, connection)",
+        "}"
+      ],
+      "get_user": [
+        "import sql.{get_user}",
+        "",
+        "pub fn run_query(connection) {",
+        "  get_user(7, connection)",
+        "}"
+      ],
+      "find_posts": [
+        "import sql.{find_posts}",
+        "",
+        "pub fn run_query(connection) {",
+        "  find_posts(1, connection)",
+        "}"
+      ],
+      "find_users": [
+        "import sql.{find_users}",
+        "",
+        "pub fn run_query(connection) {",
+        "  find_users(connection)",
+        "}"
+      ],
+      "set_user": [
+        "import sql.{set_user}",
+        "",
+        "pub fn run_query(connection) {",
+        "  set_user(\"Alex\", \"alex@example.org\", 7, connection)",
+        "}"
+      ],
+      "queries": [
+        "import sql.{queries}",
+        "",
+        "pub fn check_statements() {",
+        "  queries()",
+        "}"
+      ]
+    }
+  }
+}

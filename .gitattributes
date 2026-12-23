@@ -1,0 +1,2 @@
+# Preserve the exact byte offsets and cross-reference entries in PDF assets.
+examples/static/public/*.pdf binary

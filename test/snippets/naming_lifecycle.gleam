@@ -3,13 +3,13 @@
 //// `start_{noun}` and `stop_{noun}` run and halt a service. `init_{noun}`
 //// prepares a resource, and `shutdown_{noun}` closes it cleanly.
 
-import dream/http.{ok, text_response}
+import dream/http/api.{create_text_response, ok}
 import dream/http/request.{Get}
-import dream/router
+import dream/router.{route}
 import dream/servers/mist/server.{
-  type ServerHandle, listen_with_handle, router, server, stop,
+  type ServerHandle, router, server, start_with_handle, stop,
 }
-import gleam/result
+import gleam/result.{try}
 
 pub type DatabaseConfig {
   DatabaseConfig(url: String, pool_size: Int)
@@ -26,7 +26,7 @@ pub type Services {
 pub fn start_server(port: Int) {
   server()
   |> router(app_router())
-  |> listen_with_handle(port)
+  |> start_with_handle(port)
 }
 
 pub fn stop_server(handle: ServerHandle) -> Nil {
@@ -41,7 +41,7 @@ pub fn init_database(config: DatabaseConfig) -> Result(Database, String) {
 }
 
 pub fn init_services(config: DatabaseConfig) -> Result(Services, String) {
-  use database <- result.try(init_database(config))
+  use database <- try(init_database(config))
   Ok(Services(database:))
 }
 
@@ -55,9 +55,9 @@ pub fn shutdown_services(services: Services) -> Services {
 
 fn app_router() {
   router.router()
-  |> router.route(method: Get, path: "/", controller: index, middleware: [])
+  |> route(method: Get, path: "/", controller: index, middleware: [])
 }
 
 fn index(_request, _context, _services) {
-  text_response(ok, "Home")
+  create_text_response(ok, "Home")
 }

@@ -6,44 +6,65 @@
 //// for a free port, because other test runs on this machine use ports too.
 
 import dream/context.{type AppContext, type EmptyContext, new_context}
-import dream/dream
+import dream/dream.{route_request}
 import dream/http/error.{BadRequest, NotFound}
 import dream/http/header.{type Header, Header}
 import dream/http/request.{type Request, Get, Post, Request}
-import dream/http/response.{type Response, Response, Text, json_response}
+import dream/http/response.{type Response, Response, Text, create_json_response}
 import dream/http/validation.{validate_json}
 import dream/router.{type Router, route, router}
-import dream/servers/mist/server
-import dream/servers/mist/sse
-import dream/services/broadcaster
+import dream/servers/mist/server.{
+  type ServerHandle, bind, start_with_handle, stop,
+}
+import dream/servers/mist/sse.{
+  type Action, type Event, type SSEConnection, upgrade_to_sse,
+}
+import dream/services/broadcaster.{
+  type Broadcaster, channel_to_selector, publish, start_broadcaster, subscribe,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
-import fixtures/request as test_request
-import gleam/bit_array
-import gleam/erlang/process.{type Subject}
-import gleam/list
-import gleam/option.{None, Some}
+import fixtures/request.{
+  create_request, create_request_with_body, create_request_with_query,
+} as _
+import gleam/bit_array.{to_string}
+import gleam/erlang/process.{type Selector, type Subject, selector_receive, send}
+import gleam/io.{println_error}
+import gleam/list.{find_map}
+import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/string
+import gleam/string.{lowercase, split, split_once}
 import matchers/extract_body_text.{extract_body_text}
 import matchers/extract_response_status.{extract_response_status}
-import snippets/rest_api_guide_cors
-import snippets/rest_api_guide_create
-import snippets/rest_api_guide_cursor_pagination.{Page, Product}
-import snippets/rest_api_guide_domain_errors
+import snippets/rest_api_guide_cors.{cors_middleware}
+import snippets/rest_api_guide_create.{create}
+import snippets/rest_api_guide_cursor_pagination.{Page, Product, list_after}
+import snippets/rest_api_guide_domain_errors.{find_product}
 import snippets/rest_api_guide_filtering
 import snippets/rest_api_guide_header_versioning
 import snippets/rest_api_guide_pagination
 import snippets/rest_api_guide_url_versioning
-import snippets/rest_api_guide_validation
-import snippets/sse_guide_broadcast.{AppEvent}
-import snippets/sse_guide_events
+import snippets/rest_api_guide_validation.{
+  ProductData, decoder, validate_product_data,
+}
+import snippets/sse_guide_broadcast.{AppEvent, handle_events}
+import snippets/sse_guide_events.{
+  build_full_event, build_minimal_event, send_event_or_stop,
+}
 import snippets/sse_guide_middleware
 import snippets/sse_guide_router
-import snippets/websockets_guide_auth
-import snippets/websockets_guide_chat.{ChatMessage}
+import snippets/websockets_guide_auth.{User, handle_upgrade}
+import snippets/websockets_guide_chat.{
+  ChatMessage, initialize, publish_chat_message,
+}
 import snippets/websockets_guide_router
+
+// ============================================================================
+// Helpers
+// ============================================================================
+
+pub type Socket
 
 pub fn tests() -> TestSuite {
   describe("guide snippets", [
@@ -78,7 +99,7 @@ fn sse_guide_tests() -> UnitNode {
     }),
     it("build_minimal_event sends only data", fn() {
       // Arrange
-      let event = sse_guide_events.build_minimal_event()
+      let event = build_minimal_event()
 
       // Act
       let body =
@@ -93,7 +114,7 @@ fn sse_guide_tests() -> UnitNode {
     }),
     it("build_full_event sends name, id, retry and data", fn() {
       // Arrange
-      let event = sse_guide_events.build_full_event()
+      let event = build_full_event()
 
       // Act
       let body =
@@ -127,7 +148,7 @@ fn sse_guide_tests() -> UnitNode {
     }),
     it("the broadcast controller sends each published event", fn() {
       // Arrange
-      let assert Ok(event_bus) = broadcaster.start_broadcaster()
+      let assert Ok(event_bus) = start_broadcaster()
 
       // Act
       let body =
@@ -150,7 +171,7 @@ fn websockets_guide_tests() -> UnitNode {
   group("websockets guide", [
     it("initialize starts the chat bus", fn() {
       // Arrange
-      let started = websockets_guide_chat.initialize()
+      let started = initialize()
 
       // Act
       let is_started = result.is_ok(started)
@@ -163,7 +184,7 @@ fn websockets_guide_tests() -> UnitNode {
     }),
     it("the chat sends a message back to its sender with the user name", fn() {
       // Arrange
-      let assert Ok(services) = websockets_guide_chat.initialize()
+      let assert Ok(services) = initialize()
 
       // Act
       let reply = chat_round_trip(services, "/chat?user=ada", "hello")
@@ -176,7 +197,7 @@ fn websockets_guide_tests() -> UnitNode {
     }),
     it("the chat uses Anonymous when the user query parameter is missing", fn() {
       // Arrange
-      let assert Ok(services) = websockets_guide_chat.initialize()
+      let assert Ok(services) = initialize()
 
       // Act
       let reply = chat_round_trip(services, "/chat", "hello")
@@ -189,10 +210,10 @@ fn websockets_guide_tests() -> UnitNode {
     }),
     it("the chat publishes the message and then a leave message", fn() {
       // Arrange
-      let assert Ok(services) = websockets_guide_chat.initialize()
+      let assert Ok(services) = initialize()
       let selector =
-        broadcaster.subscribe(services.chat_bus)
-        |> broadcaster.channel_to_selector
+        subscribe(services.chat_bus)
+        |> channel_to_selector
 
       // Act
       let messages = chat_and_receive(services, selector, 2)
@@ -210,13 +231,13 @@ fn websockets_guide_tests() -> UnitNode {
     }),
     it("publish_chat_message sends the message to subscribers", fn() {
       // Arrange
-      let assert Ok(services) = websockets_guide_chat.initialize()
+      let assert Ok(services) = initialize()
       let selector =
-        broadcaster.subscribe(services.chat_bus)
-        |> broadcaster.channel_to_selector
+        subscribe(services.chat_bus)
+        |> channel_to_selector
 
       // Act
-      websockets_guide_chat.publish_chat_message(services, "ada", "hi")
+      publish_chat_message(services, "ada", "hi")
       let messages = receive_messages(selector, 1)
 
       // Assert
@@ -287,7 +308,7 @@ fn chat_round_trip(
   case start_server(websockets_guide_router.create_router(), services, port) {
     Ok(handle) -> {
       let reply = send_text_and_receive(port, path, [], text, 2000)
-      server.stop(handle)
+      stop(handle)
       reply
     }
     Error(message) -> Error(message)
@@ -299,7 +320,7 @@ fn chat_round_trip(
 /// `selector`.
 fn chat_and_receive(
   services: websockets_guide_chat.Services,
-  selector: process.Selector(message),
+  selector: Selector(message),
   count: Int,
 ) -> Result(List(message), Nil) {
   let port = free_port()
@@ -308,10 +329,13 @@ fn chat_and_receive(
       let _reply =
         send_text_and_receive(port, "/chat?user=ada", [], "hello", 2000)
       let messages = receive_messages(selector, count)
-      server.stop(handle)
+      stop(handle)
       messages
     }
-    Error(_message) -> Error(Nil)
+    Error(reason) -> {
+      println_error(reason)
+      Error(Nil)
+    }
   }
 }
 
@@ -321,24 +345,24 @@ fn auth_round_trip(
   headers: List(#(String, String)),
   text: String,
 ) -> Result(String, String) {
-  let assert Ok(chat_bus) = broadcaster.start_broadcaster()
+  let assert Ok(chat_bus) = start_broadcaster()
   let services =
     websockets_guide_auth.Services(chat_bus: chat_bus, users: [
-      websockets_guide_auth.User(name: "ada", token: "token-for-ada"),
+      User(name: "ada", token: "token-for-ada"),
     ])
   let app_router =
     router()
     |> route(
       method: Get,
       path: "/chat",
-      controller: websockets_guide_auth.handle_upgrade,
+      controller: handle_upgrade,
       middleware: [],
     )
   let port = free_port()
   case start_server(app_router, services, port) {
     Ok(handle) -> {
       let reply = send_text_and_receive(port, "/chat", headers, text, 2000)
-      server.stop(handle)
+      stop(handle)
       reply
     }
     Error(message) -> Error(message)
@@ -348,13 +372,13 @@ fn auth_round_trip(
 /// Receives `count` messages from `selector`, waiting at most 2 seconds
 /// for each one.
 fn receive_messages(
-  selector: process.Selector(message),
+  selector: Selector(message),
   count: Int,
 ) -> Result(List(message), Nil) {
   case count {
     0 -> Ok([])
     _ -> {
-      use message <- result.try(process.selector_receive(selector, 2000))
+      use message <- result.try(selector_receive(selector, 2000))
       use rest <- result.map(receive_messages(selector, count - 1))
       [message, ..rest]
     }
@@ -390,11 +414,7 @@ fn rest_api_pagination_tests() -> UnitNode {
     it("index returns the page that offset and limit select", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_query(
-          Get,
-          "/products",
-          "offset=1&limit=1",
-        )
+        create_request_with_query(Get, "/products", "offset=1&limit=1")
       let services = rest_api_guide_pagination.Services(rest_api_products())
 
       // Act
@@ -412,7 +432,7 @@ fn rest_api_pagination_tests() -> UnitNode {
     }),
     it("index uses offset 0 and limit 20 when the query is empty", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/products")
+      let request = create_request(Get, "/products")
       let services = rest_api_guide_pagination.Services(rest_api_products())
 
       // Act
@@ -448,8 +468,7 @@ fn rest_api_cursor_pagination_tests() -> UnitNode {
       let products = cursor_products()
 
       // Act
-      let result =
-        rest_api_guide_cursor_pagination.list_after(products, None, 2)
+      let result = list_after(products, None, 2)
 
       // Assert
       result
@@ -467,8 +486,7 @@ fn rest_api_cursor_pagination_tests() -> UnitNode {
       let products = cursor_products()
 
       // Act
-      let result =
-        rest_api_guide_cursor_pagination.list_after(products, Some("Mg"), 2)
+      let result = list_after(products, Some("Mg"), 2)
 
       // Assert
       result
@@ -486,8 +504,7 @@ fn rest_api_cursor_pagination_tests() -> UnitNode {
       let products = cursor_products()
 
       // Act
-      let result =
-        rest_api_guide_cursor_pagination.list_after(products, Some("NA"), 2)
+      let result = list_after(products, Some("NA"), 2)
 
       // Assert
       result
@@ -504,8 +521,7 @@ fn rest_api_cursor_pagination_tests() -> UnitNode {
         let products = cursor_products()
 
         // Act
-        let result =
-          rest_api_guide_cursor_pagination.list_after(products, Some("Mg"), 3)
+        let result = list_after(products, Some("Mg"), 3)
 
         // Assert
         result
@@ -528,8 +544,7 @@ fn rest_api_cursor_pagination_tests() -> UnitNode {
       let products = cursor_products()
 
       // Act
-      let result =
-        rest_api_guide_cursor_pagination.list_after(products, Some("YWJj"), 2)
+      let result = list_after(products, Some("YWJj"), 2)
 
       // Assert
       result
@@ -548,22 +563,20 @@ fn rest_api_validation_tests() -> UnitNode {
         "{\"name\":\"Lamp\",\"price\":30,\"description\":\"A desk lamp\"}"
 
       // Act
-      let result = validate_json(body, rest_api_guide_validation.decoder())
+      let result = validate_json(body, decoder())
 
       // Assert
       result
       |> should()
-      |> be_equal(
-        Ok(rest_api_guide_validation.ProductData("Lamp", 30, "A desk lamp")),
-      )
+      |> be_equal(Ok(ProductData("Lamp", 30, "A desk lamp")))
       |> or_fail_with("decoder should return the product data")
     }),
     it("validate_product_data rejects an empty name", fn() {
       // Arrange
-      let data = rest_api_guide_validation.ProductData("", 30, "A desk lamp")
+      let data = ProductData("", 30, "A desk lamp")
 
       // Act
-      let result = rest_api_guide_validation.validate_product_data(data)
+      let result = validate_product_data(data)
 
       // Assert
       result
@@ -575,11 +588,10 @@ fn rest_api_validation_tests() -> UnitNode {
     }),
     it("validate_product_data rejects a negative price", fn() {
       // Arrange
-      let data =
-        rest_api_guide_validation.ProductData("Lamp", -1, "A desk lamp")
+      let data = ProductData("Lamp", -1, "A desk lamp")
 
       // Act
-      let result = rest_api_guide_validation.validate_product_data(data)
+      let result = validate_product_data(data)
 
       // Assert
       result
@@ -602,7 +614,7 @@ fn rest_api_errors_tests() -> UnitNode {
       ]
 
       // Act
-      let result = rest_api_guide_domain_errors.find_product(products, 2)
+      let result = find_product(products, 2)
 
       // Assert
       result
@@ -615,7 +627,7 @@ fn rest_api_errors_tests() -> UnitNode {
       let products = [rest_api_guide_domain_errors.Product(id: 1, name: "Lamp")]
 
       // Act
-      let result = rest_api_guide_domain_errors.find_product(products, 9)
+      let result = find_product(products, 9)
 
       // Assert
       result
@@ -626,7 +638,7 @@ fn rest_api_errors_tests() -> UnitNode {
     it("create returns 201 with the new product as JSON", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_body(
+        create_request_with_body(
           Post,
           "/products",
           "{\"name\":\"Lamp\",\"price\":30,\"description\":\"A desk lamp\"}",
@@ -634,8 +646,7 @@ fn rest_api_errors_tests() -> UnitNode {
       let services = rest_api_guide_create.Services(next_product_id: 7)
 
       // Act
-      let response =
-        rest_api_guide_create.create(request, new_context("test"), services)
+      let response = create(request, new_context("test"), services)
 
       // Assert
       #(response.status, response.body)
@@ -650,13 +661,11 @@ fn rest_api_errors_tests() -> UnitNode {
     }),
     it("create returns 400 with the parse message for bad JSON", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_body(Post, "/products", "{")
+      let request = create_request_with_body(Post, "/products", "{")
       let services = rest_api_guide_create.Services(next_product_id: 7)
 
       // Act
-      let response =
-        rest_api_guide_create.create(request, new_context("test"), services)
+      let response = create(request, new_context("test"), services)
 
       // Assert
       #(response.status, response.body)
@@ -667,7 +676,7 @@ fn rest_api_errors_tests() -> UnitNode {
     it("create returns 422 with the validation message", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_body(
+        create_request_with_body(
           Post,
           "/products",
           "{\"name\":\"Lamp\",\"price\":-1,\"description\":\"A desk lamp\"}",
@@ -675,8 +684,7 @@ fn rest_api_errors_tests() -> UnitNode {
       let services = rest_api_guide_create.Services(next_product_id: 7)
 
       // Act
-      let response =
-        rest_api_guide_create.create(request, new_context("test"), services)
+      let response = create(request, new_context("test"), services)
 
       // Assert
       #(response.status, response.body)
@@ -691,11 +699,11 @@ fn rest_api_versioning_tests() -> UnitNode {
   group("versioning", [
     it("the router sends /v2/products to the version 2 controller", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/v2/products")
+      let request = create_request(Get, "/v2/products")
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           rest_api_guide_url_versioning.create_router(),
           request,
           new_context("test"),
@@ -711,11 +719,11 @@ fn rest_api_versioning_tests() -> UnitNode {
     }),
     it("the router sends /v1/products to the version 1 controller", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/v1/products")
+      let request = create_request(Get, "/v1/products")
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           rest_api_guide_url_versioning.create_router(),
           request,
           new_context("test"),
@@ -790,7 +798,7 @@ fn rest_api_versioning_tests() -> UnitNode {
 }
 
 fn request_with_api_version(headers: List(Header)) -> Request {
-  Request(..test_request.create_request(Get, "/products"), headers: headers)
+  Request(..create_request(Get, "/products"), headers: headers)
 }
 
 fn rest_api_filtering_tests() -> UnitNode {
@@ -804,7 +812,7 @@ fn rest_api_filtering_tests() -> UnitNode {
     it("index filters by category and price and sorts by price", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_query(
+        create_request_with_query(
           Get,
           "/products",
           "category=furniture&max_price=150&sort=price",
@@ -826,12 +834,7 @@ fn rest_api_filtering_tests() -> UnitNode {
     }),
     it("index sorts by name and keeps products at min_price", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_query(
-          Get,
-          "/products",
-          "min_price=120",
-        )
+      let request = create_request_with_query(Get, "/products", "min_price=120")
       let services = rest_api_guide_filtering.Services(products)
 
       // Act
@@ -854,11 +857,11 @@ fn rest_api_cors_tests() -> UnitNode {
   group("cors", [
     it("cors_middleware adds the CORS headers before the existing ones", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/products")
+      let request = create_request(Get, "/products")
 
       // Act
       let response =
-        rest_api_guide_cors.cors_middleware(
+        cors_middleware(
           request,
           new_context("test"),
           rest_api_guide_cors.Services,
@@ -887,15 +890,9 @@ fn respond_with_request_id_header(
   context: AppContext,
   _services: rest_api_guide_cors.Services,
 ) -> Response {
-  let response = json_response(200, "{}")
+  let response = create_json_response(200, "{}")
   Response(..response, headers: [Header("X-Request-Id", context.request_id)])
 }
-
-// ============================================================================
-// Helpers
-// ============================================================================
-
-pub type Socket
 
 @external(erlang, "port_ffi", "free_port")
 fn free_port() -> Int
@@ -916,7 +913,7 @@ fn read_until_events(
 /// subscription arrive at the broadcaster.
 @external(erlang, "sse_guide_test_ffi", "watch_subscriptions")
 fn watch_subscriptions(
-  event_bus: broadcaster.Broadcaster(sse_guide_broadcast.AppEvent),
+  event_bus: Broadcaster(sse_guide_broadcast.AppEvent),
 ) -> Nil
 
 /// Waits until `event_bus` gets a subscription, at most `timeout`
@@ -924,7 +921,7 @@ fn watch_subscriptions(
 /// it comes after the subscription in the mailbox of the broadcaster.
 @external(erlang, "sse_guide_test_ffi", "await_subscription")
 fn await_subscription(
-  event_bus: broadcaster.Broadcaster(sse_guide_broadcast.AppEvent),
+  event_bus: Broadcaster(sse_guide_broadcast.AppEvent),
   timeout: Int,
 ) -> Result(Nil, String)
 
@@ -943,7 +940,7 @@ fn read_event_stream(
   case start_server(app_router, services, port) {
     Ok(handle) -> {
       let received = read_events_from(port, path, event_count)
-      server.stop(handle)
+      stop(handle)
       received
     }
     Error(message) -> Error(message)
@@ -964,7 +961,7 @@ fn read_events_from(
 /// Starts the broadcast controller, waits until its connection subscribes
 /// to `event_bus`, publishes `text`, and returns the whole response.
 fn read_broadcast_stream(
-  event_bus: broadcaster.Broadcaster(sse_guide_broadcast.AppEvent),
+  event_bus: Broadcaster(sse_guide_broadcast.AppEvent),
   text: String,
 ) -> Result(String, String) {
   let app_router =
@@ -972,14 +969,14 @@ fn read_broadcast_stream(
     |> route(
       method: Get,
       path: "/events",
-      controller: sse_guide_broadcast.handle_events,
+      controller: handle_events,
       middleware: [],
     )
   let port = free_port()
   case start_server(app_router, event_bus, port) {
     Ok(handle) -> {
       let received = publish_and_read(port, event_bus, text)
-      server.stop(handle)
+      stop(handle)
       received
     }
     Error(message) -> Error(message)
@@ -988,14 +985,14 @@ fn read_broadcast_stream(
 
 fn publish_and_read(
   port: Int,
-  event_bus: broadcaster.Broadcaster(sse_guide_broadcast.AppEvent),
+  event_bus: Broadcaster(sse_guide_broadcast.AppEvent),
   text: String,
 ) -> Result(String, String) {
   watch_subscriptions(event_bus)
   use socket <- result.try(open_stream(port, "/events", 2000))
   let received = {
     use Nil <- result.try(await_subscription(event_bus, 3000))
-    broadcaster.publish(event_bus, AppEvent(text))
+    publish(event_bus, AppEvent(text))
     read_until_events(socket, <<>>, 1, 3000)
   }
   close_socket(socket)
@@ -1006,21 +1003,21 @@ fn start_server(
   app_router: Router(EmptyContext, services),
   services: services,
   port: Int,
-) -> Result(server.ServerHandle, String) {
+) -> Result(ServerHandle, String) {
   server.server()
   |> server.services(services)
   |> server.router(app_router)
-  |> server.bind("127.0.0.1")
-  |> server.listen_with_handle(port)
+  |> bind("127.0.0.1")
+  |> start_with_handle(port)
   |> result.replace_error("server did not start")
 }
 
 fn bit_array_to_string(bytes: BitArray) -> Result(String, String) {
-  bit_array.to_string(bytes) |> result.replace_error("response is not UTF-8")
+  to_string(bytes) |> result.replace_error("response is not UTF-8")
 }
 
 fn response_body(response: String) -> String {
-  case string.split_once(response, "\r\n\r\n") {
+  case split_once(response, "\r\n\r\n") {
     Ok(#(_head, body)) -> body
     Error(Nil) -> ""
   }
@@ -1028,34 +1025,30 @@ fn response_body(response: String) -> String {
 
 /// Finds the value of the header `name` (lower case) in the response head.
 fn find_header(response: String, name: String) -> Result(String, Nil) {
-  let head = case string.split_once(response, "\r\n\r\n") {
+  let head = case split_once(response, "\r\n\r\n") {
     Ok(#(head, _body)) -> head
     Error(Nil) -> response
   }
   head
-  |> string.split("\r\n")
-  |> list.find_map(fn(line) { match_header(line, name) })
+  |> split("\r\n")
+  |> find_map(fn(line) { match_header(line, name) })
 }
 
 fn match_header(line: String, name: String) -> Result(String, Nil) {
-  case string.split_once(line, ": ") {
-    Ok(#(header_name, value)) ->
-      case string.lowercase(header_name) == name {
-        True -> Ok(value)
-        False -> Error(Nil)
-      }
+  case split_once(line, ": ") {
+    Ok(#(header_name, value)) -> find_header_value(header_name, name, value)
     Error(Nil) -> Error(Nil)
   }
 }
 
 /// A router whose GET /event sends the event given as services, once.
-fn event_router() -> Router(EmptyContext, sse.Event) {
+fn event_router() -> Router(EmptyContext, Event) {
   router()
   |> route(method: Get, path: "/event", controller: serve_event, middleware: [])
 }
 
-fn serve_event(request, _context, event: sse.Event) -> Response {
-  sse.upgrade_to_sse(
+fn serve_event(request, _context, event: Event) -> Response {
+  upgrade_to_sse(
     request,
     dependencies: event,
     on_init: init_event_stream,
@@ -1065,17 +1058,24 @@ fn serve_event(request, _context, event: sse.Event) -> Response {
 
 fn init_event_stream(
   subject: Subject(Nil),
-  _event: sse.Event,
-) -> #(Nil, option.Option(process.Selector(Nil))) {
-  process.send(subject, Nil)
+  _event: Event,
+) -> #(Nil, Option(Selector(Nil))) {
+  send(subject, Nil)
   #(Nil, None)
 }
 
 fn send_given_event(
   state: Nil,
   _message: Nil,
-  connection: sse.SSEConnection,
-  event: sse.Event,
-) -> sse.Action(Nil, Nil) {
-  sse_guide_events.send_event_or_stop(state, connection, event)
+  connection: SSEConnection,
+  event: Event,
+) -> Action(Nil, Nil) {
+  send_event_or_stop(state, connection, event)
+}
+
+fn find_header_value(header_name, name: String, value) {
+  case lowercase(header_name) == name {
+    True -> Ok(value)
+    False -> Error(Nil)
+  }
 }

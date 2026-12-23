@@ -1,14 +1,17 @@
 //// Tests for dream/http/transaction module.
 
-import dream/http/request as dream_request
+import dream/http/error.{BadRequest}
+import dream/http/request.{Text}
 import dream/http/transaction.{
-  type Request, Connect, Delete, Get, Head, Header, Options, Other, Patch, Post,
-  Put, Trace,
+  type Request, Connect, Delete, Get, Head, Header, Http, Http1, Options, Other,
+  Patch, Post, Put, Trace, get_cookie, get_cookie_value_by_name, get_header,
+  get_int_param, get_query_param, get_string_param, has_content_type,
+  method_to_string, parse_method, simple_cookie,
 }
 import dream_test/matchers.{be_equal, be_false, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
-import gleam/list
+import gleam/list.{map}
 import gleam/option.{None, Some}
 
 // ============================================================================
@@ -33,7 +36,7 @@ fn header_tests() -> UnitNode {
       let headers = []
 
       // Act
-      let result = transaction.get_header(headers, "Accept")
+      let result = get_header(headers, "Accept")
 
       // Assert
       result
@@ -49,7 +52,7 @@ fn header_tests() -> UnitNode {
       ]
 
       // Act
-      let result = transaction.get_header(headers, "accept")
+      let result = get_header(headers, "accept")
 
       // Assert
       result
@@ -67,7 +70,7 @@ fn cookie_tests() -> UnitNode {
       let cookies = []
 
       // Act
-      let result = transaction.get_cookie(cookies, "session")
+      let result = get_cookie(cookies, "session")
 
       // Assert
       result
@@ -77,10 +80,10 @@ fn cookie_tests() -> UnitNode {
     }),
     it("get_cookie_value_by_name returns None for a missing cookie", fn() {
       // Arrange
-      let cookies = [transaction.simple_cookie("theme", "dark")]
+      let cookies = [simple_cookie("theme", "dark")]
 
       // Act
-      let result = transaction.get_cookie_value_by_name(cookies, "session")
+      let result = get_cookie_value_by_name(cookies, "session")
 
       // Assert
       result
@@ -98,7 +101,7 @@ fn method_tests() -> UnitNode {
       let methods = [Get, Post, Put, Delete, Patch, Options, Head]
 
       // Act
-      let names = list.map(methods, transaction.method_to_string)
+      let names = map(methods, method_to_string)
 
       // Assert
       names
@@ -111,7 +114,7 @@ fn method_tests() -> UnitNode {
       let names = ["get", "POST", "Put", "delete", "patch", "OPTIONS", "head"]
 
       // Act
-      let methods = list.map(names, transaction.parse_method)
+      let methods = map(names, parse_method)
 
       // Assert
       methods
@@ -132,7 +135,7 @@ fn method_tests() -> UnitNode {
       let methods = [Connect, Trace, Other("PURGE"), Other("purge")]
 
       // Act
-      let names = list.map(methods, transaction.method_to_string)
+      let names = map(methods, method_to_string)
 
       // Assert
       names
@@ -145,7 +148,7 @@ fn method_tests() -> UnitNode {
       let names = ["CONNECT", "connect", "TRACE", "Trace"]
 
       // Act
-      let methods = list.map(names, transaction.parse_method)
+      let methods = map(names, parse_method)
 
       // Assert
       methods
@@ -158,7 +161,7 @@ fn method_tests() -> UnitNode {
       let names = ["BREW", "brew"]
 
       // Act
-      let methods = list.map(names, transaction.parse_method)
+      let methods = map(names, parse_method)
 
       // Assert
       methods
@@ -171,7 +174,7 @@ fn method_tests() -> UnitNode {
       let names = ["", "GET /"]
 
       // Act
-      let methods = list.map(names, transaction.parse_method)
+      let methods = map(names, parse_method)
 
       // Assert
       methods
@@ -189,7 +192,7 @@ fn query_tests() -> UnitNode {
       let query = "page=2&sort=name"
 
       // Act
-      let result = transaction.get_query_param(query, "limit")
+      let result = get_query_param(query, "limit")
 
       // Assert
       result
@@ -202,7 +205,7 @@ fn query_tests() -> UnitNode {
       let query = "page=2&sort=name"
 
       // Act
-      let result = transaction.get_query_param(query, "sort")
+      let result = get_query_param(query, "sort")
 
       // Assert
       result
@@ -215,7 +218,7 @@ fn query_tests() -> UnitNode {
       let query = "page=2&debug"
 
       // Act
-      let result = transaction.get_query_param(query, "debug")
+      let result = get_query_param(query, "debug")
 
       // Assert
       result
@@ -228,7 +231,7 @@ fn query_tests() -> UnitNode {
       let query = "q=100%zz+off"
 
       // Act
-      let result = transaction.get_query_param(query, "q")
+      let result = get_query_param(query, "q")
 
       // Assert
       result
@@ -246,7 +249,7 @@ fn request_tests() -> UnitNode {
       let request = transaction_request([])
 
       // Act
-      let result = transaction.has_content_type(request, "application/json")
+      let result = has_content_type(request, "application/json")
 
       // Assert
       result
@@ -264,12 +267,12 @@ fn param_tests() -> UnitNode {
       let request = transaction_request([])
 
       // Act
-      let result = transaction.get_int_param(request, "id")
+      let result = get_int_param(request, "id")
 
       // Assert
       result
       |> should()
-      |> be_equal(Error("Missing required path parameter: id"))
+      |> be_equal(Error(BadRequest("Missing required path parameter: id")))
       |> or_fail_with("A missing id should give the missing message")
     }),
     it("get_string_param reports a missing parameter", fn() {
@@ -277,12 +280,12 @@ fn param_tests() -> UnitNode {
       let request = transaction_request([])
 
       // Act
-      let result = transaction.get_string_param(request, "name")
+      let result = get_string_param(request, "name")
 
       // Assert
       result
       |> should()
-      |> be_equal(Error("Missing required path parameter: name"))
+      |> be_equal(Error(BadRequest("Missing required path parameter: name")))
       |> or_fail_with("A missing name should give the missing message")
     }),
   ])
@@ -295,15 +298,15 @@ fn param_tests() -> UnitNode {
 fn transaction_request(params: List(#(String, String))) -> Request {
   transaction.Request(
     method: Get,
-    protocol: transaction.Http,
-    version: transaction.Http1,
+    protocol: Http,
+    version: Http1,
     path: "/users",
     query: "",
     params: params,
     host: None,
     port: None,
     remote_address: None,
-    body: dream_request.Text(""),
+    body: Text(""),
     headers: [],
     cookies: [],
     content_type: None,

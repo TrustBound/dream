@@ -10,18 +10,22 @@
 //// connection. The last test is the control: a body that the controller
 //// reads in full, then a real second request, gets two answers.
 
-import dream/http/request.{type Request, Get, Post}
-import dream/http/response.{type Response, text_response}
-import dream/router.{route, router, stream_route}
-import dream/servers/mist/server
+import dream/http/request.{
+  type Request, Get, InvalidUtf8, MalformedBody, Post, ReadFailed,
+}
+import dream/http/response.{type Response, create_text_response}
+import dream/router.{route, route_stream, router}
+import dream/servers/mist/server.{
+  type ServerHandle, set_max_body_size, start_with_handle, stop,
+}
 import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/bit_array
+import gleam/bit_array.{byte_size, from_string}
 import gleam/int
-import gleam/list
+import gleam/list.{drop, map}
 import gleam/result
-import gleam/string
+import gleam/string.{inspect, repeat, split, split_once}
 
 const socket_timeout_ms = 1000
 
@@ -63,10 +67,10 @@ pub fn tests() -> TestSuite {
     }),
     it("is not answered after a 413 for a chunked body over the limit", fn() {
       // Arrange
-      let chunk = "1f4\r\n" <> string.repeat("a", 500) <> "\r\n"
+      let chunk = "1f4\r\n" <> repeat("a", 500) <> "\r\n"
       let first =
         "POST /echo HTTP/1.1\r\nhost: localhost\r\ntransfer-encoding: chunked\r\n\r\n"
-        <> string.repeat(chunk, 3)
+        <> repeat(chunk, 3)
 
       // Act
       let result = send_then_hide(first)
@@ -131,25 +135,26 @@ pub fn tests() -> TestSuite {
 // ============================================================================
 
 fn index(_request: Request, _context, _services) -> Response {
-  text_response(200, "Hello, World!")
+  create_text_response(200, "Hello, World!")
 }
 
 fn echo_body(request: Request, _context, _services) -> Response {
   case request.get_body_as_string(request) {
-    Ok(text) -> text_response(200, text)
-    Error(Nil) -> text_response(400, "not text")
+    Ok(text) -> create_text_response(200, text)
+    Error(InvalidUtf8) | Error(ReadFailed(MalformedBody)) ->
+      create_text_response(400, "not text")
   }
 }
 
 fn ignore_body(_request: Request, _context, _services) -> Response {
-  text_response(200, "ignored")
+  create_text_response(200, "ignored")
 }
 
 fn app_router() {
   router()
   |> route(method: Get, path: "/", controller: index, middleware: [])
   |> route(method: Post, path: "/echo", controller: echo_body, middleware: [])
-  |> stream_route(
+  |> route_stream(
     method: Post,
     path: "/ignores-body",
     controller: ignore_body,
@@ -167,7 +172,7 @@ fn head_with_hidden_body(method: String, path: String) -> String {
   <> " "
   <> path
   <> " HTTP/1.1\r\nhost: localhost\r\ncontent-length: "
-  <> int.to_string(bit_array.byte_size(bit_array.from_string(hidden_request)))
+  <> int.to_string(byte_size(from_string(hidden_request)))
   <> "\r\n\r\n"
 }
 
@@ -180,11 +185,11 @@ fn send_then_hide(first: String) -> Result(#(List(String), String), String) {
   let received =
     send_after_response(
       port,
-      bit_array.from_string(first),
-      bit_array.from_string(hidden_request),
+      from_string(first),
+      from_string(hidden_request),
       socket_timeout_ms,
     )
-  server.stop(handle)
+  stop(handle)
   result.map(received, describe_exchange)
 }
 
@@ -199,28 +204,28 @@ fn describe_exchange(received: #(BitArray, String)) -> #(List(String), String) {
 fn status_lines(bytes: BitArray) -> List(String) {
   bit_array.to_string(bytes)
   |> result.unwrap("")
-  |> string.split("HTTP/1.1 ")
-  |> list.drop(1)
-  |> list.map(status_line)
+  |> split("HTTP/1.1 ")
+  |> drop(1)
+  |> map(status_line)
 }
 
 fn status_line(after_version: String) -> String {
-  case string.split_once(after_version, "\r\n") {
+  case split_once(after_version, "\r\n") {
     Ok(#(status, _rest)) -> "HTTP/1.1 " <> status
     Error(Nil) -> "HTTP/1.1 " <> after_version
   }
 }
 
-fn start_server(port: Int) -> Result(server.ServerHandle, String) {
+fn start_server(port: Int) -> Result(ServerHandle, String) {
   server.server()
   |> server.router(app_router())
-  |> server.max_body_size(max_body_size)
-  |> server.listen_with_handle(port)
+  |> set_max_body_size(max_body_size)
+  |> start_with_handle(port)
   |> result.map_error(fn(start_error) {
     "Failed to start server on port "
     <> int.to_string(port)
     <> ": "
-    <> string.inspect(start_error)
+    <> inspect(start_error)
   })
 }
 

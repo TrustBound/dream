@@ -5,47 +5,52 @@
 //// the dream_test runner and check the name and status of each result.
 
 import dream/context.{AppContext}
-import dream/http/error
+import dream/http/error.{Conflict, Unauthorized}
 import dream/http/request.{Get, Post}
-import dream/http/response.{json_response}
+import dream/http/response.{create_json_response}
 import dream/http/validation.{ValidationError}
 import dream_http_client/client
-import dream_http_client/recorder
+import dream_http_client/recorder.{type Recorder, Playback, mode, start}
 import dream_test/matchers.{be_equal, or_fail_with, should}
-import dream_test/runner
+import dream_test/runner.{run, silent}
 import dream_test/suite.{type TestSuite}
 import dream_test/types.{
   type Status, AssertionFailure, CustomMatcherFailure, MatchFailed, MatchOk,
-  Passed,
+  Passed, report_tests,
 }
 import dream_test/unit.{type UnitNode, describe, group, it}
-import fixtures/request as test_request
-import gleam/bit_array
-import gleam/list
+import fixtures/request.{create_request_with_params} as test_request
+import gleam/bit_array.{from_string}
+import gleam/list.{filter_map, map, sort}
 import gleam/option.{None, Some}
 import gleam/result
-import gleam/string
-import simplifile
-import snippets/controllers_guide_response_helpers
-import snippets/file_uploads_guide_download
-import snippets/file_uploads_guide_file_type
-import snippets/file_uploads_guide_image
-import snippets/file_uploads_guide_multiple
-import snippets/file_uploads_guide_s3
-import snippets/file_uploads_guide_upload
+import gleam/string.{compare, concat, ends_with, length, repeat}
+import simplifile.{create_directory_all, delete_all, read, read_directory, write}
+import snippets/controllers_guide_response_helpers.{handle_error}
+import snippets/file_uploads_guide_download.{download}
+import snippets/file_uploads_guide_file_type.{validate_file_type}
+import snippets/file_uploads_guide_image.{upload_image}
+import snippets/file_uploads_guide_multiple.{upload_multiple}
+import snippets/file_uploads_guide_s3.{save_to_s3}
+import snippets/file_uploads_guide_upload.{
+  Services, generate_filename, sanitize_filename,
+}
 import snippets/file_uploads_guide_validation
 import snippets/testing_guide_auth_middleware_test
 import snippets/testing_guide_before_all
 import snippets/testing_guide_before_each
-import snippets/testing_guide_examples
-import snippets/testing_guide_extract_user_name
+import snippets/testing_guide_examples.{
+  arrange_act_assert_test, black_box_tests, chaining_tests,
+  created_user_name_test, custom_matcher_tests, one_assertion_tests,
+}
+import snippets/testing_guide_extract_user_name.{extract_user_name}
 import snippets/testing_guide_fixture_usage
 import snippets/testing_guide_integration
 import snippets/testing_guide_matchers
 import snippets/testing_guide_quick_start
 import snippets/testing_guide_request_fixture
 import snippets/testing_guide_test_module
-import snippets/testing_guide_user
+import snippets/testing_guide_user.{create_user}
 import snippets/testing_guide_user_test
 import snippets/testing_guide_users_controller_test
 
@@ -124,7 +129,7 @@ fn testing_guide_tests() -> UnitNode {
     }),
     it("chaining tests pass", fn() {
       // Arrange
-      let snippet_tests = testing_guide_examples.chaining_tests()
+      let snippet_tests = chaining_tests()
 
       // Act
       let results = run_unit_tests(snippet_tests)
@@ -140,7 +145,7 @@ fn testing_guide_tests() -> UnitNode {
     }),
     it("custom matcher usage test passes", fn() {
       // Arrange
-      let snippet_tests = testing_guide_examples.custom_matcher_tests()
+      let snippet_tests = custom_matcher_tests()
 
       // Act
       let results = run_unit_node(snippet_tests)
@@ -157,11 +162,7 @@ fn testing_guide_tests() -> UnitNode {
         MatchOk(Error([ValidationError("bad", None, None, None)]))
 
       // Act
-      let result =
-        testing_guide_extract_user_name.extract_user_name(
-          validation_result,
-          fn(user) { user.name },
-        )
+      let result = extract_user_name(validation_result, fn(user) { user.name })
 
       // Assert
       result
@@ -301,7 +302,7 @@ fn testing_guide_tests() -> UnitNode {
     }),
     it("black box tests pass", fn() {
       // Arrange
-      let snippet_tests = testing_guide_examples.black_box_tests()
+      let snippet_tests = black_box_tests()
 
       // Act
       let results = run_unit_tests(snippet_tests)
@@ -317,7 +318,7 @@ fn testing_guide_tests() -> UnitNode {
     }),
     it("focused tests pass", fn() {
       // Arrange
-      let snippet_tests = testing_guide_examples.one_assertion_tests()
+      let snippet_tests = one_assertion_tests()
 
       // Act
       let results = run_unit_tests(snippet_tests)
@@ -331,9 +332,9 @@ fn testing_guide_tests() -> UnitNode {
       ])
       |> or_fail_with("Focused tests should pass")
     }),
-    it("multiple assertions test passes", fn() {
+    it("the chained name assertion passes", fn() {
       // Arrange
-      let snippet_tests = testing_guide_examples.multiple_assertions_test()
+      let snippet_tests = created_user_name_test()
 
       // Act
       let results = run_unit_node(snippet_tests)
@@ -341,12 +342,12 @@ fn testing_guide_tests() -> UnitNode {
       // Assert
       results
       |> should()
-      |> be_equal([#("accepts a user and keeps the name", Passed)])
-      |> or_fail_with("Multiple assertions test should pass")
+      |> be_equal([#("keeps the new user's name", Passed)])
+      |> or_fail_with("The name assertion should pass")
     }),
     it("arrange act assert test passes", fn() {
       // Arrange
-      let snippet_tests = testing_guide_examples.arrange_act_assert_test()
+      let snippet_tests = arrange_act_assert_test()
 
       // Act
       let results = run_unit_node(snippet_tests)
@@ -362,7 +363,7 @@ fn testing_guide_tests() -> UnitNode {
       let email = "alice.example.com"
 
       // Act
-      let result = testing_guide_user.create_user("Alice", email)
+      let result = create_user("Alice", email)
 
       // Assert
       result
@@ -377,28 +378,31 @@ fn response_helpers_tests() -> UnitNode {
   group("api patterns guide: response helpers", [
     it("handle_error hides the Unauthorized message", fn() {
       // Arrange
-      let err = error.Unauthorized("token expired")
+      let failure = Unauthorized("token expired")
 
       // Act
-      let response = controllers_guide_response_helpers.handle_error(err)
+      let response = handle_error(failure)
 
       // Assert
       response
       |> should()
-      |> be_equal(json_response(401, "{\"error\":\"Unauthorized\"}"))
+      |> be_equal(create_json_response(401, "{\"error\":\"Unauthorized\"}"))
       |> or_fail_with("handle_error should return 401")
     }),
     it("handle_error escapes quotes in the message", fn() {
       // Arrange
-      let err = error.Conflict("name \"x\" is taken")
+      let failure = Conflict("name \"x\" is taken")
 
       // Act
-      let response = controllers_guide_response_helpers.handle_error(err)
+      let response = handle_error(failure)
 
       // Assert
       response
       |> should()
-      |> be_equal(json_response(409, "{\"error\":\"name \\\"x\\\" is taken\"}"))
+      |> be_equal(create_json_response(
+        409,
+        "{\"error\":\"name \\\"x\\\" is taken\"}",
+      ))
       |> or_fail_with("handle_error should return valid JSON")
     }),
   ])
@@ -416,7 +420,7 @@ fn file_uploads_guide_tests() -> UnitNode {
         file_uploads_guide_upload.upload(
           request,
           AppContext("test-id"),
-          file_uploads_guide_upload.Services(upload_directory: directory),
+          Services(upload_directory: directory),
         )
 
       // Assert
@@ -429,8 +433,7 @@ fn file_uploads_guide_tests() -> UnitNode {
       // Arrange
       let directory = create_upload_directory("upload_saved")
       let request = multipart_request([#("notes.txt", "text/plain", "hello")])
-      let services =
-        file_uploads_guide_upload.Services(upload_directory: directory)
+      let services = Services(upload_directory: directory)
       let _ =
         file_uploads_guide_upload.upload(
           request,
@@ -456,13 +459,13 @@ fn file_uploads_guide_tests() -> UnitNode {
         file_uploads_guide_upload.upload(
           request,
           AppContext("test-id"),
-          file_uploads_guide_upload.Services(upload_directory: "tmp/unused"),
+          Services(upload_directory: "tmp/unused"),
         )
 
       // Assert
       response
       |> should()
-      |> be_equal(json_response(400, "{\"error\": \"Invalid file\"}"))
+      |> be_equal(create_json_response(400, "{\"error\":\"Invalid file\"}"))
       |> or_fail_with("upload should return 400")
     }),
     it("generate_filename keeps the extension", fn() {
@@ -470,10 +473,10 @@ fn file_uploads_guide_tests() -> UnitNode {
       let original_name = "photo.png"
 
       // Act
-      let filename = file_uploads_guide_upload.generate_filename(original_name)
+      let filename = generate_filename(original_name)
 
       // Assert
-      #(string.length(filename), string.ends_with(filename, ".png"))
+      #(length(filename), ends_with(filename, ".png"))
       |> should()
       |> be_equal(#(36, True))
       |> or_fail_with("Should be 32 hex characters and .png")
@@ -483,10 +486,10 @@ fn file_uploads_guide_tests() -> UnitNode {
       let original_name = "README"
 
       // Act
-      let filename = file_uploads_guide_upload.generate_filename(original_name)
+      let filename = generate_filename(original_name)
 
       // Assert
-      string.length(filename)
+      length(filename)
       |> should()
       |> be_equal(32)
       |> or_fail_with("Should be 32 hex characters only")
@@ -496,10 +499,10 @@ fn file_uploads_guide_tests() -> UnitNode {
       let original_name = "notes.t\"xt"
 
       // Act
-      let filename = file_uploads_guide_upload.generate_filename(original_name)
+      let filename = generate_filename(original_name)
 
       // Assert
-      string.ends_with(filename, ".t_xt")
+      ends_with(filename, ".t_xt")
       |> should()
       |> be_equal(True)
       |> or_fail_with("Should replace the quote in the extension")
@@ -509,7 +512,7 @@ fn file_uploads_guide_tests() -> UnitNode {
       let filename = "../etc/passwd"
 
       // Act
-      let sanitized = file_uploads_guide_upload.sanitize_filename(filename)
+      let sanitized = sanitize_filename(filename)
 
       // Assert
       sanitized
@@ -527,7 +530,7 @@ fn file_uploads_guide_tests() -> UnitNode {
         file_uploads_guide_validation.upload(
           request,
           AppContext("test-id"),
-          file_uploads_guide_upload.Services(upload_directory: directory),
+          Services(upload_directory: directory),
         )
 
       // Assert
@@ -538,7 +541,7 @@ fn file_uploads_guide_tests() -> UnitNode {
     }),
     it("validated upload returns 413 for a file over 10MB", fn() {
       // Arrange
-      let content = string.repeat("a", 10_000_001)
+      let content = repeat("a", 10_000_001)
       let request = multipart_request([#("photo.png", "image/png", content)])
 
       // Act
@@ -546,13 +549,13 @@ fn file_uploads_guide_tests() -> UnitNode {
         file_uploads_guide_validation.upload(
           request,
           AppContext("test-id"),
-          file_uploads_guide_upload.Services(upload_directory: "tmp/unused"),
+          Services(upload_directory: "tmp/unused"),
         )
 
       // Assert
       response
       |> should()
-      |> be_equal(json_response(
+      |> be_equal(create_json_response(
         413,
         "{\"error\":\"File too large (max 10MB)\"}",
       ))
@@ -567,13 +570,16 @@ fn file_uploads_guide_tests() -> UnitNode {
         file_uploads_guide_validation.upload(
           request,
           AppContext("test-id"),
-          file_uploads_guide_upload.Services(upload_directory: "tmp/unused"),
+          Services(upload_directory: "tmp/unused"),
         )
 
       // Assert
       response
       |> should()
-      |> be_equal(json_response(415, "{\"error\":\"Unsupported file type\"}"))
+      |> be_equal(create_json_response(
+        415,
+        "{\"error\":\"Unsupported file type\"}",
+      ))
       |> or_fail_with("upload should return 415")
     }),
     it("validate_file_type accepts a PDF", fn() {
@@ -581,7 +587,7 @@ fn file_uploads_guide_tests() -> UnitNode {
       let content_type = "application/pdf"
 
       // Act
-      let result = file_uploads_guide_file_type.validate_file_type(content_type)
+      let result = validate_file_type(content_type)
 
       // Assert
       result
@@ -600,10 +606,10 @@ fn file_uploads_guide_tests() -> UnitNode {
 
       // Act
       let response =
-        file_uploads_guide_multiple.upload_multiple(
+        upload_multiple(
           request,
           AppContext("test-id"),
-          file_uploads_guide_upload.Services(upload_directory: directory),
+          Services(upload_directory: directory),
         )
 
       // Assert
@@ -620,14 +626,8 @@ fn file_uploads_guide_tests() -> UnitNode {
           #("a.txt", "text/plain", "first"),
           #("b.txt", "text/plain", "second"),
         ])
-      let services =
-        file_uploads_guide_upload.Services(upload_directory: directory)
-      let _ =
-        file_uploads_guide_multiple.upload_multiple(
-          request,
-          AppContext("test-id"),
-          services,
-        )
+      let services = Services(upload_directory: directory)
+      let _ = upload_multiple(request, AppContext("test-id"), services)
 
       // Act
       let contents = read_saved_files(directory)
@@ -644,18 +644,19 @@ fn file_uploads_guide_tests() -> UnitNode {
 
       // Act
       let response =
-        file_uploads_guide_multiple.upload_multiple(
+        upload_multiple(
           request,
           AppContext("test-id"),
-          file_uploads_guide_upload.Services(
-            upload_directory: "tmp/file_uploads_guide/missing",
-          ),
+          Services(upload_directory: "tmp/file_uploads_guide/missing"),
         )
 
       // Assert
       response
       |> should()
-      |> be_equal(json_response(500, "{\"error\": \"Some files failed\"}"))
+      |> be_equal(create_json_response(
+        500,
+        "{\"error\": \"Some files failed\"}",
+      ))
       |> or_fail_with("upload_multiple should return 500")
     }),
     it("save_to_s3 returns the file name", fn() {
@@ -663,8 +664,7 @@ fn file_uploads_guide_tests() -> UnitNode {
       let s3_client = client.new() |> client.recorder(start_s3_recorder())
 
       // Act
-      let result =
-        file_uploads_guide_s3.save_to_s3(s3_client, "report.pdf", "PDF content")
+      let result = save_to_s3(s3_client, "report.pdf", "PDF content")
 
       // Assert
       result
@@ -675,46 +675,46 @@ fn file_uploads_guide_tests() -> UnitNode {
     it("download returns the file content", fn() {
       // Arrange
       let directory = create_upload_directory("download_found")
-      let _ = simplifile.write(directory <> "/report.pdf", "PDF content")
+      let _ = write(directory <> "/report.pdf", "PDF content")
       let request =
-        test_request.create_request_with_params(Get, "/files/report.pdf", [
+        create_request_with_params(Get, "/files/report.pdf", [
           #("filename", "report.pdf"),
         ])
 
       // Act
       let response =
-        file_uploads_guide_download.download(
+        download(
           request,
           AppContext("test-id"),
-          file_uploads_guide_upload.Services(upload_directory: directory),
+          Services(upload_directory: directory),
         )
 
       // Assert
       response.body
       |> should()
-      |> be_equal(response.Bytes(bit_array.from_string("PDF content")))
+      |> be_equal(response.Bytes(from_string("PDF content")))
       |> or_fail_with("download should return the content")
     }),
     it("download returns 404 for a missing file", fn() {
       // Arrange
       let directory = create_upload_directory("download_missing")
       let request =
-        test_request.create_request_with_params(Get, "/files/gone.pdf", [
+        create_request_with_params(Get, "/files/gone.pdf", [
           #("filename", "gone.pdf"),
         ])
 
       // Act
       let response =
-        file_uploads_guide_download.download(
+        download(
           request,
           AppContext("test-id"),
-          file_uploads_guide_upload.Services(upload_directory: directory),
+          Services(upload_directory: directory),
         )
 
       // Assert
       response
       |> should()
-      |> be_equal(json_response(404, "{\"error\":\"File not found\"}"))
+      |> be_equal(create_json_response(404, "{\"error\":\"File not found\"}"))
       |> or_fail_with("download should return 404")
     }),
     it("upload_image returns 415 for a text file", fn() {
@@ -723,16 +723,19 @@ fn file_uploads_guide_tests() -> UnitNode {
 
       // Act
       let response =
-        file_uploads_guide_image.upload_image(
+        upload_image(
           request,
           AppContext("test-id"),
-          file_uploads_guide_upload.Services(upload_directory: "tmp/unused"),
+          Services(upload_directory: "tmp/unused"),
         )
 
       // Assert
       response
       |> should()
-      |> be_equal(json_response(415, "{\"error\":\"Unsupported image type\"}"))
+      |> be_equal(create_json_response(
+        415,
+        "{\"error\":\"Unsupported image type\"}",
+      ))
       |> or_fail_with("upload_image should return 415")
     }),
     it("upload_image returns 500 when the resize fails", fn() {
@@ -741,16 +744,16 @@ fn file_uploads_guide_tests() -> UnitNode {
 
       // Act
       let response =
-        file_uploads_guide_image.upload_image(
+        upload_image(
           request,
           AppContext("test-id"),
-          file_uploads_guide_upload.Services(upload_directory: "tmp/unused"),
+          Services(upload_directory: "tmp/unused"),
         )
 
       // Assert
       response
       |> should()
-      |> be_equal(json_response(500, "{\"error\": \"Resize failed\"}"))
+      |> be_equal(create_json_response(500, "{\"error\": \"Resize failed\"}"))
       |> or_fail_with("upload_image should return 500")
     }),
   ])
@@ -762,8 +765,8 @@ fn multipart_request(
   files: List(#(String, String, String)),
 ) -> request.Request {
   let body =
-    list.map(files, multipart_part)
-    |> string.concat()
+    map(files, multipart_part)
+    |> concat()
   request.Request(
     ..test_request.create_request_with_body(
       Post,
@@ -789,24 +792,24 @@ fn multipart_part(file: #(String, String, String)) -> String {
 
 fn create_upload_directory(name: String) -> String {
   let directory = "tmp/file_uploads_guide/" <> name
-  let _ = simplifile.delete_all([directory])
-  let _ = simplifile.create_directory_all(directory)
+  let _ = delete_all([directory])
+  let _ = create_directory_all(directory)
   directory
 }
 
 fn read_saved_files(directory: String) -> List(String) {
-  simplifile.read_directory(directory)
+  read_directory(directory)
   |> result.unwrap([])
-  |> list.filter_map(fn(name) { simplifile.read(directory <> "/" <> name) })
-  |> list.sort(string.compare)
+  |> filter_map(fn(name) { read(directory <> "/" <> name) })
+  |> sort(compare)
 }
 
-fn start_s3_recorder() -> recorder.Recorder {
+fn start_s3_recorder() -> Recorder {
   let assert Ok(s3_recorder) =
     recorder.new()
     |> recorder.directory("test/snippets/file_uploads_guide_recordings")
-    |> recorder.mode(recorder.Playback)
-    |> recorder.start()
+    |> mode(Playback)
+    |> start()
   s3_recorder
 }
 
@@ -816,11 +819,11 @@ fn start_s3_recorder() -> recorder.Recorder {
 
 fn run_unit_tests(snippet_tests: TestSuite) -> List(#(String, Status)) {
   runner.new([snippet_tests])
-  |> runner.silent()
-  |> runner.run()
-  |> types.report_tests()
-  |> list.map(fn(result) { #(result.name, result.status) })
-  |> list.sort(fn(left, right) { string.compare(left.0, right.0) })
+  |> silent()
+  |> run()
+  |> report_tests()
+  |> map(fn(result) { #(result.name, result.status) })
+  |> sort(fn(left, right) { compare(left.0, right.0) })
 }
 
 fn run_unit_node(snippet_node: UnitNode) -> List(#(String, Status)) {

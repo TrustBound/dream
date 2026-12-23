@@ -1,11 +1,12 @@
 //// Examples for the doc comments of `dream/router`.
 
+import dream/http/error.{get_error_message}
 import dream/http/header.{Header}
 import dream/http/request.{Delete, Get, Post, Put, get_param, get_string_param}
-import dream/http/response.{type Response, Response, text_response}
-import dream/http/status
+import dream/http/response.{type Response, Response, create_text_response}
+import dream/http/status.{bad_request, created, ok}
 import dream/router.{
-  find_route, get_allowed_methods, route, router, stream_route,
+  find_route, get_allowed_methods, route, route_stream, router,
 }
 import gleam/option.{None, Some}
 
@@ -89,13 +90,13 @@ pub fn add_routes(router) {
 
 pub fn add_upload_routes(router) {
   router
-  |> stream_route(
+  |> route_stream(
     method: Post,
     path: "/upload",
     controller: handle_upload,
     middleware: [auth],
   )
-  |> stream_route(
+  |> route_stream(
     method: Put,
     path: "/files/:id",
     controller: replace_file,
@@ -142,48 +143,51 @@ pub fn item_methods(request) {
 // Controllers and middleware for the examples above
 
 fn home(_request, _context, _services) {
-  text_response(status.ok, "Home")
+  create_text_response(ok, "Home")
 }
 
 fn home_controller(_request, _context, _services) {
-  text_response(status.ok, "Home")
+  create_text_response(ok, "Home")
 }
 
 fn show_user(request, _context, _services) {
   case get_string_param(request, "id") {
-    Ok(id) -> text_response(status.ok, "User " <> id)
-    Error(message) -> text_response(status.bad_request, message)
+    Ok(id) -> create_text_response(ok, "User " <> id)
+    Error(reason) ->
+      create_text_response(bad_request, get_error_message(reason))
   }
 }
 
 fn show_posts(request, _context, _services) {
   case get_string_param(request, "user_id") {
-    Ok(user_id) -> text_response(status.ok, "Posts by user " <> user_id)
-    Error(message) -> text_response(status.bad_request, message)
+    Ok(user_id) -> create_text_response(ok, "Posts by user " <> user_id)
+    Error(reason) ->
+      create_text_response(bad_request, get_error_message(reason))
   }
 }
 
 fn create_user(_request, _context, _services) {
-  text_response(status.created, "Created")
+  create_text_response(created, "Created")
 }
 
 fn admin_users(_request, _context, _services) {
-  text_response(status.ok, "Admin users")
+  create_text_response(ok, "Admin users")
 }
 
 fn serve_static(request, _context, _services) {
   case get_param(request, "path") {
-    Ok(param) -> text_response(status.ok, "Asset " <> param.raw)
-    Error(message) -> text_response(status.bad_request, message)
+    Ok(param) -> create_text_response(ok, "Asset " <> param.raw)
+    Error(reason) ->
+      create_text_response(bad_request, get_error_message(reason))
   }
 }
 
 fn handle_upload(_request, _context, _services) {
-  text_response(status.created, "Uploaded")
+  create_text_response(created, "Uploaded")
 }
 
 fn replace_file(_request, _context, _services) {
-  text_response(status.ok, "Replaced")
+  create_text_response(ok, "Replaced")
 }
 
 fn auth_middleware(request, context, services, next) {

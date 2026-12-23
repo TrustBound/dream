@@ -3,20 +3,6 @@
 //// The functions and types below the example stand in for a real package,
 //// so the test needs no database and no network.
 
-pub fn load_organizations(
-  connection: Connection,
-) -> Result(List(String), Error(ShopError)) {
-  load_active_organization_ids(connection)
-}
-
-pub fn digest_reminder(connection: Connection) -> Reminder {
-  reminder(
-    name: "digest",
-    to: digest_due(),
-    for: every_organization(load_organizations, connection),
-  )
-}
-
 pub type Connection {
   Connection
 }
@@ -41,6 +27,20 @@ pub type Reminder {
   Reminder(name: String, topic: Topic, audience: Audience)
 }
 
+pub fn load_organizations(
+  connection: Connection,
+) -> Result(List(String), Error(ShopError)) {
+  load_active_organization_ids(connection)
+}
+
+pub fn digest_reminder(connection: Connection) -> Reminder {
+  reminder(
+    name: "digest",
+    to: digest_due(),
+    for: every_organization(load_organizations, connection),
+  )
+}
+
 pub fn load_active_organization_ids(
   _connection: Connection,
 ) -> Result(List(String), Error(ShopError)) {
@@ -57,7 +57,7 @@ pub fn every_organization(
 ) -> Audience {
   case load(connection) {
     Ok(ids) -> Audience(organization_ids: ids)
-    Error(_) -> Audience(organization_ids: [])
+    Error(Failed(ShopError(_))) -> Audience(organization_ids: [])
   }
 }
 

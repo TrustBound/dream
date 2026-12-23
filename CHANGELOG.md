@@ -7,21 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.0.0] - Unreleased
 
+### Changed
+
+- Run the release checks on main in a separate verification job. The publishing job checks the tag and commit again and records the checksum returned by Hex.
+- For a documentation update, verify the version and tag on main before the protected job publishes the documentation.
+- Run CI for pull requests to every branch.
+- Refresh the example dependencies for the minimum standard library version and the updated Postgres and ETS APIs.
+
+- Convert a Dream Errors failure with `dream/http/error.shared_error_to_response`. A retry gives 503 with a known delay in `Retry-After`.
+
 ### Breaking
+
+- Handle `File(path)` when matching on response bodies. Static responses now leave bytes on disk and support binary assets.
+
+- The HTTP convenience module moves to `dream/http/api`. See the
+  [import and function table](docs/guides/upgrading-to-3.md#update-imports-and-handle-failures)
+  for the routing, cookie, response, static file and server changes.
+- Request body decoding distinguishes invalid UTF-8 from a failed read.
+  Parameter access returns a typed HTTP error. WebSocket sends retain the
+  socket failure, SSE writes report an event error and subscriber counts
+  report timeouts explicitly. Convert failures with `dream/errors`.
+- WebSocket callbacks take the connection last. The adapter runs upgrades
+  from the final response after middleware. A custom adapter must handle
+  the new `Upgrade` body.
 
 - Each function that reads one property of a value starts with `get_`
   (naming rule 4.1), with no alias for the old name:
   - `cookie_name` is now `get_cookie_name`, and `cookie_value` is now
     `get_cookie_value`, in `dream/http/cookie`, `dream/http/transaction`
-    and `dream/http`.
+    and `dream/http/api`.
   - `get_cookie_value(cookies, name)` is now
     `get_cookie_value_by_name(cookies, name)`. The name `get_cookie_value`
     now reads the value of one cookie.
   - `header_name` is now `get_header_name`, and `header_value` is now
     `get_header_value`, in `dream/http/header`, `dream/http/transaction`
-    and `dream/http`.
+    and `dream/http/api`.
   - `params.field_optional` is now `params.get_optional_field`, also in
-    `dream/http`.
+    `dream/http/api`.
   - `error.message` is now `error.get_error_message`.
   See step 16 of the
   [upgrade guide](https://hexdocs.pm/dream/3.0.0/guides/upgrading-to-3.html).
@@ -33,7 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or `Stream(Yielder(Result(BitArray, BodyReadError)))`, and the
   `Request.stream` field is gone. On
   a `route`, a valid UTF-8 body arrives as `Text` and any other body as
-  `Bytes`; on a `stream_route`, the body arrives as `Stream`. A binary body
+  `Bytes`; on a `route_stream`, the body arrives as `Stream`. A binary body
   used to arrive as `""`. See step 3 of the
   [upgrade guide](https://hexdocs.pm/dream/3.0.0/guides/upgrading-to-3.html).
 - Each item of a `Stream` body is a `Result`. When a read from the
@@ -57,7 +79,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `Dream` type has a fourth type parameter, `router`: `NoRouter` before
   `router()`, and the `Router(context, services)` after it. The
   compiler now enforces the builder order: `context()` and `services()` come
-  before `router()`, and `listen()` and `listen_with_handle()` need a router.
+  before `router()`, and `listen()` and `start_with_handle()` need a router.
   In Dream 2, `context()` and `services()` after `router()` dropped the router
   with no error, and `listen()` crashed at start, as it did with no router.
   `dream.get_router` and `dream.get_services` no longer return an `Option`,
@@ -123,7 +145,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `require_json(request, decoder)` reads a JSON body, decodes it and returns
   `BadRequest` with the reason when a step fails.
-- `get_body_as_string(request)` returns the body as text, or `Error(Nil)`.
+- `get_body_as_string(request)` returns the body as text, or a typed `BodyTextError`.
 - `BodyReadError` in `dream/http/request`, with the one cause the server
   reports: `MalformedBody`.
 - `broadcaster.count_subscribers`.
@@ -189,9 +211,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Run the release checks on main in a separate verification job. The publishing job checks the tag and commit again and records the checksum returned by Hex.
-- For a documentation update, verify the version and tag on main before the protected job publishes the documentation.
-- Run CI for pull requests to every branch.
+- Use the [requirements from Rangefinder](COMPATIBILITY.md). The minimum
+  versions rise for `gleam_erlang`, `gleam_json`, `gleam_stdlib`, `gleam_time`
+  and `simplifile`. Earlier versions of `marceau` also passed. The tests
+  include the development packages. The Git dependency on Dream Postgres
+  was held at the same commit throughout the trials.
 - The examples, the guides and Dream's dev dependencies use the newest
   Dream packages: `dream_postgres` 3.0 (with its own driver, so
   `dream_postgres_client` is gone), `dream_test` 3.1, `dream_errors` 2.0,
@@ -219,9 +243,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   migration service of its Compose file uses the build stage. Its
   `.dockerignore` lets `build/packages` into the image.
 - Updated mist streaming adapter to use actor-based `mist.chunked()` API
-  instead of the removed `mist.Streaming` response variant. Dream's public
-  streaming API (`stream_response`, `sse_response`, `ResponseBody.Stream`)
-  is unchanged.
+  instead of the removed `mist.Streaming` response variant. The public builders are now
+  `create_stream_response` and `create_sse_response`.
 - The modules moved to their own repositories, with their own releases:
   [dream_config](https://github.com/TrustBound/dream_config),
   [dream_ets](https://github.com/TrustBound/dream_ets),
@@ -265,7 +288,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `get_int_param` and `get_string_param` (in `dream/http/request` and `dream/http/transaction`), and so `require_int` and `require_string`, give `Missing required path parameter: <name>` for a missing parameter, the message of `get_param`. They used to give `Missing <name> parameter`.
 - The `tasks` example: Enter in a task title saves the title and opens a new editor (htmx 2 refused the save, which had no target). The due date of the editor is saved. A Delete button removes the task or the project from the page (htmx 2 does not swap a `204` answer by default). The title of a new task has the focus. `make e2e-test` stops its server; it used to leave it running on port 3000. The Cypress tests empty the tables with `make db-clear` before each test, and match the editor of the app; 26 of them pass.
 - Over HTTP/1.1, after an answer to a request whose body Dream did not read
-  to its end (`404`, `405`, `413`, or a `stream_route` controller that did
+  to its end (`404`, `405`, `413`, or a `route_stream` controller that did
   not read the stream), the server sends `connection: close` and closes the
   connection. It used to read the body as the next request, so a body that
   held a second request got an answer (request smuggling). The fix is in
@@ -284,6 +307,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `database`, `tasks` and `multi_format` examples answer `Unauthorized`, `Forbidden` and `UnprocessableContent` with `401`, `403` and `422`, not `400`.
 
 ### Testing
+
+- Run `make test-example-contracts` to check the public behavior of all
+  example apps and the integration bridge. The command starts disposable
+  PostgreSQL and OpenSearch services via Docker.
 
 - CI and the publish workflows use Gleam 1.19.2. Dream and the
   examples build and pass their tests on Gleam 1.19.2.

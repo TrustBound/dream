@@ -1,7 +1,7 @@
 //// Custom matcher to extract the streaming flag from a route result.
 
-import dream/context
-import dream/router
+import dream/context.{type AppContext}
+import dream/router.{type Route}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
 
 /// Extract the streaming flag from a route match result for further assertions.
@@ -18,9 +18,7 @@ import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
 /// ```
 ///
 pub fn extract_streaming_flag(
-  result: MatchResult(
-    #(router.Route(context.AppContext, services), List(#(String, String))),
-  ),
+  result: MatchResult(#(Route(AppContext, services), List(#(String, String)))),
 ) -> MatchResult(Bool) {
   case result {
     MatchFailed(failure) -> MatchFailed(failure)

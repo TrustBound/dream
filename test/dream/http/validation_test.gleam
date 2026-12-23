@@ -1,10 +1,12 @@
 //// Tests for dream/http/validation module.
 
-import dream/http/validation.{type ValidationError, ValidationError}
+import dream/http/validation.{
+  type ValidationError, ValidationError, validate_json,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
-import gleam/dynamic/decode
+import gleam/dynamic/decode.{type Decoder, field, string, success}
 import gleam/option.{None, Some}
 import matchers/extract_user_name.{extract_user_name}
 
@@ -14,12 +16,6 @@ import matchers/extract_user_name.{extract_user_name}
 
 type TestUser {
   TestUser(name: String, email: String)
-}
-
-fn user_decoder() -> decode.Decoder(TestUser) {
-  use name <- decode.field("name", decode.string)
-  use email <- decode.field("email", decode.string)
-  decode.success(TestUser(name: name, email: email))
 }
 
 // ============================================================================
@@ -34,7 +30,7 @@ pub fn tests() -> TestSuite {
         let body = "{\"name\": \"John\", \"email\": \"john@example.com\"}"
 
         // Act
-        let result = validation.validate_json(body, user_decoder())
+        let result = validate_json(body, user_decoder())
 
         // Assert
         result
@@ -48,7 +44,7 @@ pub fn tests() -> TestSuite {
         let body = "{\"name\": \"John\", \"email\": \"john@example.com\"}"
 
         // Act
-        let result = validation.validate_json(body, user_decoder())
+        let result = validate_json(body, user_decoder())
 
         // Assert
         result
@@ -62,7 +58,7 @@ pub fn tests() -> TestSuite {
         let body = "{invalid json"
 
         // Act
-        let result = validation.validate_json(body, user_decoder())
+        let result = validate_json(body, user_decoder())
 
         // Assert
         result
@@ -75,7 +71,7 @@ pub fn tests() -> TestSuite {
         let body = "{\"name\": 123, \"email\": true}"
 
         // Act
-        let result = validation.validate_json(body, user_decoder())
+        let result = validate_json(body, user_decoder())
 
         // Assert
         result
@@ -103,7 +99,7 @@ pub fn tests() -> TestSuite {
         let body = "{\"name\": \"John\"}"
 
         // Act
-        let result = validation.validate_json(body, user_decoder())
+        let result = validate_json(body, user_decoder())
 
         // Assert
         result
@@ -125,6 +121,12 @@ pub fn tests() -> TestSuite {
   ])
 }
 
+fn user_decoder() -> Decoder(TestUser) {
+  use name <- field("name", string)
+  use email <- field("email", string)
+  success(TestUser(name: name, email: email))
+}
+
 fn json_error_tests() -> UnitNode {
   group("JSON syntax errors", [
     it("names an invalid escape sequence", fn() {
@@ -132,7 +134,7 @@ fn json_error_tests() -> UnitNode {
       let body = "\"\\u12zz\""
 
       // Act
-      let result = validation.validate_json(body, user_decoder())
+      let result = validate_json(body, user_decoder())
 
       // Assert
       result

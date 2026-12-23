@@ -8,24 +8,18 @@ import dream/http/response.{Text}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/request as test_request
-import snippets/security_validation.{Database}
-
-fn user_request(user_id: String) -> request.Request {
-  test_request.create_request_with_params(Get, "/users/" <> user_id, [
-    #("user_id", user_id),
-  ])
-}
+import fixtures/request.{create_request_with_params} as _
+import snippets/security_validation.{Database, show_user}
 
 pub fn tests() -> TestSuite {
-  let db = Database(user_ids: [1, 2])
+  let database = Database(user_ids: [1, 2])
   describe("SECURITY.md snippets", [
     it("show_user returns a user that exists", fn() {
       // Arrange
       let request = user_request("1")
 
       // Act
-      let response = security_validation.show_user(request, db)
+      let response = show_user(request, database)
 
       // Assert
       #(response.status, response.body)
@@ -38,7 +32,7 @@ pub fn tests() -> TestSuite {
       let request = user_request("abc")
 
       // Act
-      let response = security_validation.show_user(request, db)
+      let response = show_user(request, database)
 
       // Assert
       #(response.status, response.body)
@@ -51,7 +45,7 @@ pub fn tests() -> TestSuite {
       let request = user_request("-5")
 
       // Act
-      let response = security_validation.show_user(request, db)
+      let response = show_user(request, database)
 
       // Assert
       #(response.status, response.body)
@@ -64,7 +58,7 @@ pub fn tests() -> TestSuite {
       let request = user_request("9")
 
       // Act
-      let response = security_validation.show_user(request, db)
+      let response = show_user(request, database)
 
       // Assert
       #(response.status, response.body)
@@ -72,5 +66,11 @@ pub fn tests() -> TestSuite {
       |> be_equal(#(404, Text("User not found")))
       |> or_fail_with("show_user should return 404 for user 9")
     }),
+  ])
+}
+
+fn user_request(user_id: String) -> request.Request {
+  create_request_with_params(Get, "/users/" <> user_id, [
+    #("user_id", user_id),
   ])
 }

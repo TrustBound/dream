@@ -9,15 +9,15 @@
 //// module directly. This module contains the core types and routing logic
 //// that the server implementations build upon.
 
-import dream/http/cookie.{type Cookie, simple_cookie}
+import dream/http/cookie.{type Cookie, create_cookie}
 import dream/http/header.{type Header, get_header_name, get_header_value}
 import dream/http/request.{type Request, set_params}
 import dream/http/response.{type Response}
-import dream/internal/built_in_answer
-import dream/router.{type Route, type Router, build_controller_chain, find_route}
-import gleam/list
-import gleam/option
-import gleam/string
+import dream/internal/routing/built_in_answer.{handle_no_route}
+import dream/router.{type Route, type Router, find_route, run_controller_chain}
+import gleam/list.{find, map}
+import gleam/option.{type Option, None, Some}
+import gleam/string.{lowercase, split, split_once, trim}
 
 /// Generic Dream server type
 ///
@@ -37,7 +37,7 @@ import gleam/string
 /// - `router`: `NoRouter`, or the router with all routes configured
 /// - `context`: Template context cloned for each request
 /// - `services`: Services instance (database, cache, etc.)
-/// - `max_body_size`: Maximum allowed request body size in bytes
+/// - `set_max_body_size`: Maximum allowed request body size in bytes
 ///
 /// ## Type Parameters
 ///
@@ -61,16 +61,15 @@ import gleam/string
 ///   types, so a router given before them cannot stay in the app. That is why
 ///   `context()` and `services()` accept only an app whose `router` parameter
 ///   is `NoRouter`.
-/// - `listen()` and `listen_with_handle()` accept only an app whose `router`
+/// - `listen()` and `start_with_handle()` accept only an app whose `router`
 ///   parameter is a `Router(context, services)`, so an app without a router
 ///   does not compile.
 ///
 /// ## Example
 ///
-/// ### Build a Dream server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_type.gleam#L12-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Build a Dream server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_type.gleam#L13-L38"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// // Your application types
 /// pub type MyContext {
 ///   MyContext(request_id: String, user: Option(User))
 /// }
@@ -79,9 +78,13 @@ import gleam/string
 ///   Services(database_url: String, cache_size: Int)
 /// }
 ///
+/// pub type User {
+///   User(name: String)
+/// }
+///
 /// // Dream server with your types
 /// pub fn create_server() -> Dream(
-///   mist.Builder(Connection, ResponseData),
+///   Builder(Connection, ResponseData),
 ///   MyContext,
 ///   Services,
 ///   Router(MyContext, Services),
@@ -101,8 +104,8 @@ pub opaque type Dream(server, context, services, router) {
     context: context,
     services: services,
     max_body_size: Int,
-    bind_interface: option.Option(String),
-    tls: option.Option(Tls),
+    bind_interface: Option(String),
+    tls: Option(Tls),
     shutdown_timeout: Int,
   )
 }
@@ -114,6 +117,7 @@ pub opaque type Dream(server, context, services, router) {
 /// `Router(context, services)` it is given. `context()` and `services()`
 /// accept only a `NoRouter` app, and `listen()` does not accept one.
 pub type NoRouter {
+  /// The server has no routes yet and cannot start serving requests.
   NoRouter
 }
 
@@ -122,7 +126,17 @@ pub type NoRouter {
 /// Both are paths to PEM files. Set them with
 /// `dream/servers/mist/server.tls()`.
 pub type Tls {
+  /// Configure a secure listener with a certificate and its private key.
   Tls(certfile: String, keyfile: String)
+}
+
+/// The proof that the caller of `get_server()` read its warning
+///
+/// `RisksUnderstood` has one value, so the only call of `get_server()` that
+/// compiles is the one that names it.
+pub type RisksUnderstood {
+  /// Explicitly acknowledge that accessing the underlying server bypasses Dream's guarantees.
+  RisksUnderstood
 }
 
 // Accessor functions for internal use by server modules
@@ -149,7 +163,7 @@ pub type Tls {
 ///
 /// Use the builder pattern for better readability and type safety:
 ///
-/// ### Use the builder <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_builder.gleam#L29-L35"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Use the builder <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_builder.gleam#L25-L31"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn create_server() {
@@ -157,7 +171,7 @@ pub type Tls {
 ///   |> context(MyContext)
 ///   |> services(MyServices)
 ///   |> router(my_router())
-///   |> max_body_size(10_000_000)
+///   |> set_max_body_size(10_000_000)
 ///   |> bind("0.0.0.0")
 /// ```
 pub fn create(
@@ -166,7 +180,7 @@ pub fn create(
   context context: context,
   services services: services,
   max_body_size max_body_size: Int,
-  bind_interface bind_interface: option.Option(String),
+  bind_interface bind_interface: Option(String),
 ) -> Dream(server, context, services, router) {
   Dream(
     server: server,
@@ -175,17 +189,9 @@ pub fn create(
     services: services,
     max_body_size: max_body_size,
     bind_interface: bind_interface,
-    tls: option.None,
+    tls: None,
     shutdown_timeout: 30_000,
   )
-}
-
-/// The proof that the caller of `get_server()` read its warning
-///
-/// `RisksUnderstood` has one value, so the only call of `get_server()` that
-/// compiles is the one that names it.
-pub type RisksUnderstood {
-  RisksUnderstood
 }
 
 /// Get the underlying server instance from a Dream instance
@@ -220,17 +226,17 @@ pub type RisksUnderstood {
 ///
 /// Before using this, check if Dream provides:
 /// - `server.bind()` for network interface configuration
-/// - `server.max_body_size()` for request size limits
+/// - `server.set_max_body_size()` for request size limits
 /// - Or open a GitHub issue requesting the feature you need
 ///
 /// ## Example
 ///
-/// ### Get the Mist server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L41-L46"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Get the Mist server <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L38-L43"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// pub fn raw_server(app) -> mist.Builder(Connection, ResponseData) {
+/// pub fn raw_server(app) -> Builder(Connection, ResponseData) {
 ///   // You must explicitly acknowledge the risks
-///   let mist_server = dream.get_server(app, risks_understood: RisksUnderstood)
+///   let mist_server = get_server(app, risks_understood: RisksUnderstood)
 ///   // Now you have raw Mist types - your code is coupled to Mist
 ///   mist_server
 /// }
@@ -251,13 +257,13 @@ pub fn get_server(
 ///
 /// ## Example
 ///
-/// ### Check for a router <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L48-L52"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Check for a router <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L45-L49"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn configured_router() -> Router(EmptyContext, EmptyServices) {
 ///   let app = server() |> router(my_router())
 ///   // Returns the router; before router.router(), get_router returns NoRouter
-///   dream.get_router(app)
+///   get_router(app)
 /// }
 /// ```
 pub fn get_router(dream: Dream(server, context, services, router)) -> router {
@@ -270,12 +276,12 @@ pub fn get_router(dream: Dream(server, context, services, router)) -> router {
 ///
 /// ## Example
 ///
-/// ### Get the context <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L54-L58"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Get the context <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L51-L55"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn configured_context() -> MyContext {
 ///   let app = server() |> context(MyContext(user: None))
-///   let context = dream.get_context(app)
+///   let context = get_context(app)
 ///   context
 /// }
 /// ```
@@ -290,13 +296,13 @@ pub fn get_context(dream: Dream(server, context, services, router)) -> context {
 ///
 /// ## Example
 ///
-/// ### Check for services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L60-L64"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Check for services <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L57-L61"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn configured_services() -> MyServices {
 ///   let app = server() |> services(my_services())
 ///   // Returns my_services(); without services(), it returns EmptyServices
-///   dream.get_services(app)
+///   get_services(app)
 /// }
 /// ```
 pub fn get_services(
@@ -312,12 +318,12 @@ pub fn get_services(
 ///
 /// ## Example
 ///
-/// ### Get the max body size <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L66-L70"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Get the max body size <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L63-L67"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn configured_max_body_size() -> Int {
-///   let app = server() |> max_body_size(5_000_000)
-///   dream.get_max_body_size(app)
+///   let app = server() |> set_max_body_size(5_000_000)
+///   get_max_body_size(app)
 ///   // Returns 5_000_000
 /// }
 /// ```
@@ -334,12 +340,12 @@ pub fn get_max_body_size(
 ///
 /// ## Example
 ///
-/// ### Get the bind interface <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L72-L78"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Get the bind interface <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L69-L75"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn bind_status() -> String {
 ///   let app = server() |> bind("0.0.0.0")
-///   case dream.get_bind_interface(app) {
+///   case get_bind_interface(app) {
 ///     Some(interface) -> "Will bind to " <> interface
 ///     None -> "Will use the default interface"
 ///   }
@@ -347,7 +353,7 @@ pub fn get_max_body_size(
 /// ```
 pub fn get_bind_interface(
   dream: Dream(server, context, services, router),
-) -> option.Option(String) {
+) -> Option(String) {
   dream.bind_interface
 }
 
@@ -361,6 +367,8 @@ pub fn get_bind_interface(
 /// ### Set the TLS files <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_set_tls.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `dream.set_tls`.
+///
 /// import dream/dream.{type Tls, Tls, get_tls, set_tls}
 /// import dream/servers/mist/server.{server}
 /// import gleam/option.{type Option, Some}
@@ -375,7 +383,7 @@ pub fn get_bind_interface(
 /// ```
 pub fn set_tls(
   dream: Dream(server, context, services, router),
-  tls: option.Option(Tls),
+  tls: Option(Tls),
 ) -> Dream(server, context, services, router) {
   Dream(..dream, tls: tls)
 }
@@ -389,6 +397,8 @@ pub fn set_tls(
 /// ### Read the TLS files <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_get_tls.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `dream.get_tls`.
+///
 /// import dream/dream.{type Tls, get_tls}
 /// import dream/servers/mist/server.{server}
 /// import gleam/option.{type Option}
@@ -398,9 +408,7 @@ pub fn set_tls(
 ///   get_tls(server())
 /// }
 /// ```
-pub fn get_tls(
-  dream: Dream(server, context, services, router),
-) -> option.Option(Tls) {
+pub fn get_tls(dream: Dream(server, context, services, router)) -> Option(Tls) {
   dream.tls
 }
 
@@ -414,6 +422,8 @@ pub fn get_tls(
 /// ### Set the shutdown timeout <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_set_shutdown_timeout.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `dream.set_shutdown_timeout`.
+///
 /// import dream/dream.{get_shutdown_timeout, set_shutdown_timeout}
 /// import dream/servers/mist/server.{server}
 ///
@@ -441,6 +451,8 @@ pub fn set_shutdown_timeout(
 /// ### Read the shutdown timeout <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_get_shutdown_timeout.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `dream.get_shutdown_timeout`.
+///
 /// import dream/dream.{get_shutdown_timeout}
 /// import dream/servers/mist/server.{server}
 ///
@@ -486,7 +498,7 @@ pub fn get_shutdown_timeout(
 ///
 /// ## Example
 ///
-/// ### Route a request <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L80-L90"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Route a request <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L77-L87"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn handle(
@@ -508,9 +520,9 @@ pub fn route_request(
   services: services,
 ) -> Response {
   case find_route(router_instance, request) {
-    option.Some(#(route, params)) ->
-      execute_route(route, request, params, context, services)
-    option.None -> built_in_answer.no_route(router_instance, request)
+    Some(#(route, params)) ->
+      run_route(route, request, params, context, services)
+    None -> handle_no_route(router_instance, request)
   }
 }
 
@@ -538,19 +550,15 @@ pub fn route_request(
 /// ### Run a matched route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream_execute_route.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/dream.{execute_route}
+/// //// Example for the doc of `dream.execute_route`.
+///
+/// import dream/dream.{run_route}
+/// import dream/http/error.{get_error_message}
 /// import dream/http/request.{type Request, Get, get_param}
-/// import dream/http/response.{type Response, text_response}
+/// import dream/http/response.{type Response, create_text_response}
 /// import dream/http/status.{bad_request, not_found, ok}
 /// import dream/router.{find_route, route, router}
 /// import gleam/option.{None, Some}
-///
-/// fn show_user(request: Request, _context, _services) -> Response {
-///   case get_param(request, "id") {
-///     Ok(param) -> text_response(ok, "User " <> param.value)
-///     Error(message) -> text_response(bad_request, message)
-///   }
-/// }
 ///
 /// pub fn handle(request: Request) -> Response {
 ///   let app_router =
@@ -565,12 +573,20 @@ pub fn route_request(
 ///     // execute_route sets the params, then runs the middleware and the
 ///     // controller: GET /users/7 gives "User 7"
 ///     Some(#(matched_route, params)) ->
-///       execute_route(matched_route, request, params, Nil, Nil)
-///     None -> text_response(not_found, "Route not found")
+///       run_route(matched_route, request, params, Nil, Nil)
+///     None -> create_text_response(not_found, "Route not found")
+///   }
+/// }
+///
+/// fn show_user(request: Request, _context, _services) -> Response {
+///   case get_param(request, "id") {
+///     Ok(param) -> create_text_response(ok, "User " <> param.value)
+///     Error(reason) ->
+///       create_text_response(bad_request, get_error_message(reason))
 ///   }
 /// }
 /// ```
-pub fn execute_route(
+pub fn run_route(
   route: Route(context, services),
   request: Request,
   params: List(#(String, String)),
@@ -579,12 +595,13 @@ pub fn execute_route(
 ) -> Response {
   let request_with_params = set_params(request, params)
 
-  // Build the controller chain from middleware + controller
-  let controller_chain =
-    build_controller_chain(route.middleware, route.controller)
-
-  // Execute the chain (which will run all middleware then the controller)
-  controller_chain(request_with_params, context, services)
+  run_controller_chain(
+    route.middleware,
+    route.controller,
+    request_with_params,
+    context,
+    services,
+  )
 }
 
 /// Parse cookies from HTTP headers
@@ -603,7 +620,7 @@ pub fn execute_route(
 ///
 /// ## Example
 ///
-/// ### Parse cookies from headers <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L92-L104"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Parse cookies from headers <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L89-L101"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn request_cookies() -> List(Cookie) {
@@ -621,7 +638,7 @@ pub fn execute_route(
 /// }
 /// ```
 pub fn parse_cookies_from_headers(headers: List(Header)) -> List(Cookie) {
-  let cookie_header = list.find(headers, is_cookie_header)
+  let cookie_header = find(headers, is_cookie_header)
 
   case cookie_header {
     Ok(header) -> {
@@ -630,10 +647,6 @@ pub fn parse_cookies_from_headers(headers: List(Header)) -> List(Cookie) {
     }
     Error(_) -> []
   }
-}
-
-fn is_cookie_header(header: Header) -> Bool {
-  string.lowercase(get_header_name(header)) == "cookie"
 }
 
 /// Parse a cookie header string into a list of cookies
@@ -651,7 +664,7 @@ fn is_cookie_header(header: Header) -> Bool {
 ///
 /// ## Example
 ///
-/// ### Parse a cookie string <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L106-L115"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Parse a cookie string <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_dream.gleam#L103-L112"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn cookie_string_cookies() -> List(Cookie) {
@@ -667,20 +680,24 @@ fn is_cookie_header(header: Header) -> Bool {
 /// ```
 pub fn parse_cookie_string(cookie_string: String) -> List(Cookie) {
   cookie_string
-  |> string.split(";")
-  |> list.map(parse_cookie_pair)
+  |> split(";")
+  |> map(parse_cookie_pair)
+}
+
+fn is_cookie_header(header: Header) -> Bool {
+  lowercase(get_header_name(header)) == "cookie"
 }
 
 fn parse_cookie_pair(cookie_pair: String) -> Cookie {
-  case string.split_once(cookie_pair, "=") {
+  case split_once(cookie_pair, "=") {
     Ok(#(name, value)) -> {
-      let name = string.trim(name)
-      let value = string.trim(value)
-      simple_cookie(name, value)
+      let name = trim(name)
+      let value = trim(value)
+      create_cookie(name, value)
     }
     Error(Nil) -> {
-      let name = string.trim(cookie_pair)
-      simple_cookie(name, "")
+      let name = trim(cookie_pair)
+      create_cookie(name, "")
     }
   }
 }

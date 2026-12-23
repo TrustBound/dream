@@ -2,10 +2,13 @@
 
 import dream/http/request.{type Request}
 import dream/http/response.{type Response}
-import dream/servers/mist/sse
-import gleam/erlang/process
-import gleam/int
-import gleam/option.{None}
+import dream/servers/mist/sse.{
+  type Action, type SSEConnection, EventWriteFailed, create_continuation,
+  handle_event, set_event_id, set_event_name, stop_connection, upgrade_to_sse,
+}
+import gleam/erlang/process.{type Selector, type Subject, send, send_after}
+import gleam/int.{to_string}
+import gleam/option.{type Option, None}
 
 pub type Dependencies {
   Dependencies
@@ -16,11 +19,11 @@ pub type Tick {
 }
 
 pub type Ticker {
-  Ticker(subject: process.Subject(Tick), count: Int)
+  Ticker(subject: Subject(Tick), count: Int)
 }
 
 pub fn handle_events(request: Request, _context, _services) -> Response {
-  sse.upgrade_to_sse(
+  upgrade_to_sse(
     request,
     dependencies: Dependencies,
     on_init: handle_init,
@@ -29,31 +32,31 @@ pub fn handle_events(request: Request, _context, _services) -> Response {
 }
 
 fn handle_init(
-  subject: process.Subject(Tick),
+  subject: Subject(Tick),
   _dependencies: Dependencies,
-) -> #(Ticker, option.Option(process.Selector(Tick))) {
-  process.send(subject, Tick)
+) -> #(Ticker, Option(Selector(Tick))) {
+  send(subject, Tick)
   #(Ticker(subject:, count: 0), None)
 }
 
 fn handle_message(
   ticker: Ticker,
   _message: Tick,
-  connection: sse.SSEConnection,
+  connection: SSEConnection,
   _dependencies: Dependencies,
-) -> sse.Action(Ticker, Tick) {
-  let count = int.to_string(ticker.count)
+) -> Action(Ticker, Tick) {
+  let count = to_string(ticker.count)
   let event =
     sse.event(count)
-    |> sse.event_name("tick")
-    |> sse.event_id(count)
-  case sse.send_event(connection, event) {
+    |> set_event_name("tick")
+    |> set_event_id(count)
+  case handle_event(connection, event) {
     Ok(Nil) -> {
       // The actor receives messages sent to its subject, and messages
       // from the selector that on_init returns
-      process.send_after(ticker.subject, 1000, Tick)
-      sse.continue_connection(Ticker(..ticker, count: ticker.count + 1))
+      send_after(ticker.subject, 1000, Tick)
+      create_continuation(Ticker(..ticker, count: ticker.count + 1))
     }
-    Error(Nil) -> sse.stop_connection()
+    Error(EventWriteFailed) -> stop_connection()
   }
 }

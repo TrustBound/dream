@@ -2,22 +2,23 @@
 //// localhost, with one city for each answer that the app must handle.
 
 import dream/context.{type EmptyContext, EmptyContext}
-import dream/http.{require_string}
-import dream/http/error
-import dream/http/request.{type Request, Get, Post}
+import dream/http/api.{require_string}
+import dream/http/error.{get_error_message}
+import dream/http/request.{type Request, Get, InvalidUtf8, Post, ReadFailed}
 import dream/http/response.{
-  type Response, json_response, stream_response, text_response,
+  type Response, create_json_response, create_stream_response,
+  create_text_response,
 }
 import dream/router.{type Router, route}
 import dream/servers/mist/server.{
-  type ServerHandle, context, listen_with_handle, router, server, services,
+  type ServerHandle, context, router, server, services, start_with_handle,
 }
-import gleam/dynamic/decode
-import gleam/erlang/process.{type Subject}
-import gleam/json
-import gleam/result
-import gleam/string
-import gleam/yielder
+import gleam/dynamic/decode.{field, success}
+import gleam/erlang/process.{type Subject, new_subject, receive, send}
+import gleam/json.{type DecodeError, object, parse, to_string}
+import gleam/result.{map_error}
+import gleam/string.{inspect}
+import gleam/yielder.{from_list}
 
 /// `slow_requests` gets a subject from each request for the city `slow`.
 /// The request answers when a message comes on that subject.
@@ -34,8 +35,8 @@ pub fn start(
   |> context(EmptyContext)
   |> services(FakeServices(slow_requests:))
   |> router(fake_router())
-  |> listen_with_handle(port)
-  |> result.map_error(string.inspect)
+  |> start_with_handle(port)
+  |> map_error(inspect)
 }
 
 fn fake_router() -> Router(EmptyContext, FakeServices) {
@@ -67,24 +68,28 @@ fn forecast(
 ) -> Response {
   case require_string(request, "city") {
     Ok("oslo") ->
-      json_response(200, "{\"city\":\"oslo\",\"high\":4,\"low\":-2}")
+      create_json_response(200, "{\"city\":\"oslo\",\"high\":4,\"low\":-2}")
     Ok("lima") ->
-      json_response(200, "{\"city\":\"lima\",\"high\":\"warm\",\"low\":18}")
-    Ok("broken") -> text_response(500, "The database is down")
+      create_json_response(
+        200,
+        "{\"city\":\"lima\",\"high\":\"warm\",\"low\":18}",
+      )
+    Ok("broken") -> create_text_response(500, "The database is down")
     Ok("slow") -> answer_when_released(services.slow_requests)
     Ok(city) -> unknown_city(city)
-    Error(problem) -> text_response(400, error.get_error_message(problem))
+    Error(problem) -> create_text_response(400, get_error_message(problem))
   }
 }
 
 // Tells the test that the request came, and waits until the test sends
 // a message, at most 1 second.
 fn answer_when_released(slow_requests: Subject(Subject(Nil))) -> Response {
-  let release = process.new_subject()
-  process.send(slow_requests, release)
-  case process.receive(release, 1000) {
-    Ok(Nil) -> json_response(200, "{\"city\":\"slow\",\"high\":1,\"low\":0}")
-    Error(Nil) -> text_response(503, "Nobody released the request")
+  let release = new_subject()
+  send(slow_requests, release)
+  case receive(release, 1000) {
+    Ok(Nil) ->
+      create_json_response(200, "{\"city\":\"slow\",\"high\":1,\"low\":0}")
+    Error(Nil) -> create_text_response(503, "Nobody released the request")
   }
 }
 
@@ -96,10 +101,10 @@ fn hourly(
   case require_string(request, "city") {
     Ok("oslo") ->
       [<<"06:00 3C\n">>, <<"07:00 4C\n">>, <<"08:00 5C\n">>]
-      |> yielder.from_list
-      |> stream_response(200, _, "text/plain")
+      |> from_list
+      |> create_stream_response(200, _, "text/plain")
     Ok(city) -> unknown_city(city)
-    Error(problem) -> text_response(400, error.get_error_message(problem))
+    Error(problem) -> create_text_response(400, get_error_message(problem))
   }
 }
 
@@ -108,26 +113,31 @@ fn create_watch(
   _context: EmptyContext,
   _services: FakeServices,
 ) -> Response {
-  let city_decoder = decode.field("city", decode.string, decode.success)
-  case request.get_body_as_string(request) {
-    Ok(body) -> watch_response(json.parse(body, city_decoder))
-    Error(Nil) -> text_response(400, "The body is not text")
-  }
+  create_watch_response(request)
 }
 
-fn watch_response(city: Result(String, json.DecodeError)) -> Response {
+fn watch_response(city: Result(String, DecodeError)) -> Response {
   case city {
     Ok(city) ->
-      json.object([
+      object([
         #("id", json.string("watch-" <> city)),
         #("city", json.string(city)),
       ])
-      |> json.to_string
-      |> json_response(201, _)
-    Error(problem) -> text_response(400, string.inspect(problem))
+      |> to_string
+      |> create_json_response(201, _)
+    Error(problem) -> create_text_response(400, inspect(problem))
   }
 }
 
 fn unknown_city(city: String) -> Response {
-  json_response(404, "{\"error\":\"unknown city " <> city <> "\"}")
+  create_json_response(404, "{\"error\":\"unknown city " <> city <> "\"}")
+}
+
+fn create_watch_response(request: Request) {
+  case request.get_body_as_string(request) {
+    Ok(body) ->
+      watch_response(parse(body, field("city", decode.string, success)))
+    Error(ReadFailed(_)) -> create_text_response(400, "The request ended early")
+    Error(InvalidUtf8) -> create_text_response(400, "The body is not text")
+  }
 }

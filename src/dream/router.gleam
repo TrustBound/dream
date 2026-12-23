@@ -9,12 +9,12 @@
 ////
 //// ## Basic Routing
 ////
-//// ### Basic routing <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router_basic.gleam#L3-L23"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Basic routing <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router_basic.gleam#L4-L24"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
-//// import dream/http/request.{Get, Post}
-//// import dream/http/response.{text_response}
-//// import dream/http/status
+//// import dream/http/request.{Get, Post, get_string_param}
+//// import dream/http/response.{create_text_response}
+//// import dream/http/status.{bad_request, created, ok}
 //// import dream/router.{route, router}
 ////
 //// pub fn create_router() {
@@ -48,7 +48,7 @@
 //// Routes with different parameter names at the same position are supported.
 //// Each route extracts parameters using its own declared parameter names:
 ////
-//// ### Different parameter names <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L12-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Different parameter names <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L13-L27"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// pub fn parameter_router() {
@@ -86,7 +86,7 @@
 ////
 //// Middleware run before (and optionally after) your controller:
 ////
-//// ### Add middleware <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L28-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Add middleware <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L29-L37"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// pub fn admin_router() {
@@ -133,10 +133,9 @@
 ////
 //// Example of what the compiler WON'T catch:
 ////
-//// ### A parameter name typo <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router_wrong.gleam#L9-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### A parameter name typo <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router_wrong.gleam#L11-L31"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
-//// // Route definition
 //// pub fn user_router() {
 ////   router()
 ////   |> route(
@@ -152,9 +151,10 @@
 ////   // Should be "user_id"
 ////   case get_param(request, "id") {
 ////     // This never runs
-////     Ok(param) -> text_response(status.ok, "User " <> param.value)
+////     Ok(param) -> create_text_response(ok, "User " <> param.value)
 ////     // Always hits this branch
-////     Error(message) -> text_response(status.bad_request, message)
+////     Error(reason) ->
+////       create_text_response(bad_request, get_error_message(reason))
 ////   }
 //// }
 //// ```
@@ -168,12 +168,15 @@
 
 import dream/http/request.{type Method, type Request}
 import dream/http/response.{type Response}
-import dream/router/parser
-import dream/router/trie.{type Segment, insert} as trie_module
-import gleam/list.{append, fold, map, reverse}
-import gleam/option
-import gleam/order
-import gleam/string
+import dream/routing/parser.{parse_pattern}
+import dream/routing/trie.{
+  type RadixTrie, type Segment, ExtensionPattern, Literal, LiteralExtension,
+  Match, MultiWildcard, Param, SingleWildcard, insert, lookup, new,
+}
+import gleam/list.{append, contains, filter, fold, map, map2, reverse, sort}
+import gleam/option.{type Option, None, Some, is_some}
+import gleam/order.{type Order}
+import gleam/string.{compare, split}
 
 // ============================================================================
 // Public Types
@@ -185,6 +188,7 @@ import gleam/string
 /// they're sent back. They're generic over context and services types so they can
 /// work with any application configuration.
 pub type Middleware(context, services) {
+  /// Wrap the next handler to inspect or transform a request or response.
   Middleware(
     fn(Request, context, services, fn(Request, context, services) -> Response) ->
       Response,
@@ -196,6 +200,7 @@ pub type Middleware(context, services) {
 /// Combines an HTTP method, path pattern, controller function, and optional middleware.
 /// This type is public for compatibility but most applications won't use it directly.
 pub type Route(context, services) {
+  /// Associate a method and path with a controller and its middleware.
   Route(
     method: Method,
     path: String,
@@ -212,7 +217,7 @@ pub type Route(context, services) {
 /// and services types so the type system can verify your whole app.
 pub opaque type Router(context, services) {
   Router(
-    trie: trie_module.RadixTrie(RouteHandler(context, services)),
+    trie: RadixTrie(RouteHandler(context, services)),
     /// Each route that was added, the newest first. `scope` copies them
     /// into another router.
     routes: List(AddedRoute(context, services)),
@@ -268,6 +273,7 @@ type ScopePrefix(outer, inner, services) {
 /// Use this as your services type during initial development. Replace it with your
 /// own services type when you add database connections, caches, or other shared dependencies.
 pub type EmptyServices {
+  /// Use for controllers that need no shared dependencies.
   EmptyServices
 }
 
@@ -278,11 +284,11 @@ pub type EmptyServices {
 /// Empty router with no routes
 ///
 /// Starting point for building your application's router. Chain this with
-/// `route()` or `stream_route()` calls to add routes.
+/// `route()` or `route_stream()` calls to add routes.
 ///
 /// ## Example
 ///
-/// ### Build a router <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L38-L47"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Build a router <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L39-L48"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn app_router() {
@@ -299,7 +305,7 @@ pub type EmptyServices {
 ///
 /// Guide: [Route requests and add middleware](https://hexdocs.pm/dream/3.0.0/guides/routing.html).
 pub fn router() -> Router(context, services) {
-  Router(trie: trie_module.new(), routes: [], methods: [])
+  Router(trie: new(), routes: [], methods: [])
 }
 
 /// Add a route to the router
@@ -312,7 +318,7 @@ pub fn router() -> Router(context, services) {
 ///
 /// ## Examples
 ///
-/// ### Add routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L49-L88"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L50-L89"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn add_routes(router) {
@@ -368,10 +374,10 @@ pub fn route(
       Response,
   ),
 ) -> Router(context, services) {
-  let segments = parser.parse_pattern(path_pattern)
-  let method_string = method_key(method_value)
+  let segments = parse_pattern(path_pattern)
+  let method_string = get_method_key(method_value)
   let middleware_wrappers = list.map(middleware_list, wrap_middleware)
-  let param_names = extract_param_names_from_segments(segments)
+  let param_names = get_param_names_from_segments(segments)
 
   let handler =
     RouteHandler(
@@ -406,18 +412,18 @@ pub fn route(
 ///
 /// ## Example
 ///
-/// ### Add streaming routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L90-L104"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add streaming routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L91-L105"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn add_upload_routes(router) {
 ///   router
-///   |> stream_route(
+///   |> route_stream(
 ///     method: Post,
 ///     path: "/upload",
 ///     controller: handle_upload,
 ///     middleware: [auth],
 ///   )
-///   |> stream_route(
+///   |> route_stream(
 ///     method: Put,
 ///     path: "/files/:id",
 ///     controller: replace_file,
@@ -436,7 +442,7 @@ pub fn route(
 /// For regular requests (JSON APIs, forms < 10MB), use `route()` instead.
 ///
 /// Guide: [Stream responses and uploads](https://hexdocs.pm/dream/3.0.0/guides/streaming.html).
-pub fn stream_route(
+pub fn route_stream(
   router_value: Router(context, services),
   method method_value: Method,
   path path_pattern: String,
@@ -446,10 +452,10 @@ pub fn stream_route(
       Response,
   ),
 ) -> Router(context, services) {
-  let segments = parser.parse_pattern(path_pattern)
-  let method_string = method_key(method_value)
+  let segments = parse_pattern(path_pattern)
+  let method_string = get_method_key(method_value)
   let middleware_wrappers = list.map(middleware_list, wrap_middleware)
-  let param_names = extract_param_names_from_segments(segments)
+  let param_names = get_param_names_from_segments(segments)
 
   let handler =
     RouteHandler(
@@ -489,9 +495,15 @@ pub fn stream_route(
 /// `require_member` turns the app's `Context` into a `MemberContext`, or
 /// answers `401`. `cache_for_a_minute` is an ordinary middleware.
 ///
-/// ### Add a member area and a plain group <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/guide_routing_scope_app.gleam#L85-L105"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add a member area and a plain group <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/guide_routing_scope_app.gleam#L87-L107"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// pub fn create_router() -> Router(Context, EmptyServices) {
+///   router()
+///   |> scope(path: "/members", with: require_member, routes: member_routes())
+///   |> scope(path: "", with: cache_for_a_minute, routes: public_routes())
+/// }
+///
 /// fn member_routes() -> Router(MemberContext, EmptyServices) {
 ///   router()
 ///   |> route(method: Get, path: "/", controller: show_profile, middleware: [])
@@ -506,12 +518,6 @@ pub fn stream_route(
 /// fn public_routes() -> Router(Context, EmptyServices) {
 ///   router()
 ///   |> route(method: Get, path: "/about", controller: show_about, middleware: [])
-/// }
-///
-/// pub fn create_router() -> Router(Context, EmptyServices) {
-///   router()
-///   |> scope(path: "/members", with: require_member, routes: member_routes())
-///   |> scope(path: "", with: cache_for_a_minute, routes: public_routes())
 /// }
 /// ```
 ///
@@ -530,7 +536,7 @@ pub fn stream_route(
 /// - **Order.** On the way in, `enter` runs first, then the middleware of the
 ///   route in list order, then the controller. A scope in a scope runs the
 ///   `enter` of the outer scope first.
-/// - **Streaming.** A route that `stream_route` added stays a streaming
+/// - **Streaming.** A route that `route_stream` added stays a streaming
 ///   route.
 /// - **No match.** Routes from a scope give `404` and `405` (with `Allow`)
 ///   as other routes do, and `get_allowed_methods` lists their methods.
@@ -553,11 +559,11 @@ pub fn scope(
   ) -> Response,
   routes inner_router: Router(inner, services),
 ) -> Router(outer, services) {
-  let prefix_segments = parser.parse_pattern(prefix)
+  let prefix_segments = parse_pattern(prefix)
   let scope_prefix =
     ScopePrefix(
       segments: prefix_segments,
-      param_names: extract_param_names_from_segments(prefix_segments),
+      param_names: get_param_names_from_segments(prefix_segments),
       enter: enter,
     )
   // The routes of the inner router, the oldest first, so that a later route
@@ -572,51 +578,6 @@ pub fn scope(
     ..scoped_router,
     methods: list.fold(inner_router.methods, router_value.methods, add_method),
   )
-}
-
-/// A route of the inner router under the prefix of the scope
-fn add_scope_prefix(
-  added_route: AddedRoute(inner, services),
-  prefix: ScopePrefix(outer, inner, services),
-) -> AddedRoute(outer, services) {
-  AddedRoute(
-    method: added_route.method,
-    segments: append(prefix.segments, added_route.segments),
-    handler: scoped_handler(
-      added_route.handler,
-      prefix.param_names,
-      prefix.enter,
-    ),
-  )
-}
-
-/// The handler of a route from a scope: `enter`, then the route's own chain
-fn scoped_handler(
-  handler: RouteHandler(inner, services),
-  prefix_param_names: List(String),
-  enter: fn(Request, outer, services, fn(Request, inner, services) -> Response) ->
-    Response,
-) -> RouteHandler(outer, services) {
-  RouteHandler(
-    controller: enter_scope(
-      enter,
-      build_controller_chain(handler.middleware, handler.controller),
-    ),
-    middleware: [],
-    streaming: handler.streaming,
-    param_names: list.append(prefix_param_names, handler.param_names),
-  )
-}
-
-/// A controller that calls `enter` with the route's chain as `next`
-fn enter_scope(
-  enter: fn(Request, outer, services, fn(Request, inner, services) -> Response) ->
-    Response,
-  inner_chain: fn(Request, inner, services) -> Response,
-) -> fn(Request, outer, services) -> Response {
-  fn(request, context, services) {
-    enter(request, context, services, inner_chain)
-  }
 }
 
 // ============================================================================
@@ -642,7 +603,7 @@ fn enter_scope(
 ///
 /// ## Example
 ///
-/// ### Find a route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L106-L125"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Find a route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L107-L126"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn find_user_params(router, request) {
@@ -669,12 +630,12 @@ fn enter_scope(
 pub fn find_route(
   router_value: Router(context, services),
   request: Request,
-) -> option.Option(#(Route(context, services), List(#(String, String)))) {
-  let method_string = method_key(request.method)
+) -> Option(#(Route(context, services), List(#(String, String)))) {
+  let method_string = get_method_key(request.method)
   let path_segments = split_path(request.path)
 
-  case trie_module.lookup(router_value.trie, method_string, path_segments) {
-    option.Some(trie_module.Match(handler, params)) -> {
+  case lookup(router_value.trie, method_string, path_segments) {
+    Some(Match(handler, params)) -> {
       // Params are accumulated in reverse order during traversal, so reverse them
       // to get path order (first param in path = first in list)
       let reversed_params = list.reverse(params)
@@ -689,9 +650,9 @@ pub fn find_route(
           middleware: handler.middleware,
           streaming: handler.streaming,
         )
-      option.Some(#(route, remapped_params))
+      Some(#(route, remapped_params))
     }
-    option.None -> option.None
+    None -> None
   }
 }
 
@@ -714,7 +675,7 @@ pub fn find_route(
 ///
 /// ## Example
 ///
-/// ### Find the methods of a path <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L127-L140"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Find the methods of a path <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router.gleam#L128-L141"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn item_methods(request) {
@@ -738,110 +699,8 @@ pub fn get_allowed_methods(
 ) -> List(Method) {
   let path_segments = split_path(request.path)
   router_value.methods
-  |> list.filter(fn(method) {
-    option.is_some(trie_module.lookup(
-      router_value.trie,
-      method_key(method),
-      path_segments,
-    ))
-  })
-  |> list.sort(compare_method_names)
-}
-
-fn compare_method_names(first: Method, second: Method) -> order.Order {
-  string.compare(
-    request.method_to_string(first),
-    request.method_to_string(second),
-  )
-}
-
-/// Adds a route to the trie, and to the list of routes that `scope` copies.
-/// In the trie, it replaces a route with the same method and path.
-fn add_route(
-  router_value: Router(context, services),
-  added_route: AddedRoute(context, services),
-) -> Router(context, services) {
-  Router(
-    ..router_value,
-    trie: insert(
-      router_value.trie,
-      added_route.method,
-      added_route.segments,
-      added_route.handler,
-    ),
-    routes: [added_route, ..router_value.routes],
-  )
-}
-
-/// Adds a method to the list of the router's methods when it is not there yet
-fn add_method(methods: List(Method), method: Method) -> List(Method) {
-  case list.contains(methods, method) {
-    True -> methods
-    False -> [method, ..methods]
-  }
-}
-
-/// Split a path into segments for trie lookup
-fn split_path(path: String) -> List(String) {
-  path
-  |> string.split("/")
-  |> list.filter(is_non_empty_segment)
-}
-
-/// Check if a segment is non-empty
-fn is_non_empty_segment(segment: String) -> Bool {
-  segment != ""
-}
-
-/// Extract param names from segments in path order
-///
-/// Extracts names from Param, SingleWildcard, and MultiWildcard segments.
-/// Used to store param names with the route handler for remapping after lookup.
-fn extract_param_names_from_segments(segments: List(Segment)) -> List(String) {
-  case segments {
-    [] -> []
-    [segment, ..rest] -> {
-      let rest_names = extract_param_names_from_segments(rest)
-      let name = extract_param_name_from_segment(segment)
-      case name {
-        option.Some(param_name) -> [param_name, ..rest_names]
-        option.None -> rest_names
-      }
-    }
-  }
-}
-
-/// Extract param name from a single segment
-fn extract_param_name_from_segment(segment: Segment) -> option.Option(String) {
-  case segment {
-    trie_module.Param(name) -> option.Some(name)
-    trie_module.SingleWildcard(option.Some(name)) -> option.Some(name)
-    trie_module.MultiWildcard(option.Some(name)) -> option.Some(name)
-    trie_module.SingleWildcard(option.None) -> option.Some("wildcard")
-    trie_module.MultiWildcard(option.None) -> option.Some("path")
-    trie_module.ExtensionPattern(_) -> option.None
-    trie_module.LiteralExtension(_, _) -> option.None
-    trie_module.Literal(_) -> option.None
-  }
-}
-
-/// Remap params extracted during trie traversal to match route's param names
-///
-/// Params are extracted using the trie node's param names (which may differ
-/// from the route's param names when routes share param positions). This function
-/// remaps them to the correct names based on the matched route's param_names.
-///
-/// Both lists are in path order (first param first) and have the same length:
-/// the route gives one name for each param that the trie extracted.
-fn remap_params_to_route_names(
-  extracted_params: List(#(String, String)),
-  route_param_names: List(String),
-) -> List(#(String, String)) {
-  list.map2(extracted_params, route_param_names, rename_param)
-}
-
-fn rename_param(param: #(String, String), name: String) -> #(String, String) {
-  #(name, param.1)
+  |> filter(has_route_for_method(_, router_value, path_segments))
+  |> sort(compare_method_names)
 }
 
 // ============================================================================
@@ -870,38 +729,183 @@ fn rename_param(param: #(String, String), name: String) -> #(String, String) {
 /// ### Wrap a controller in middleware <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_router_build_controller_chain.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `router.run_controller_chain`.
+///
 /// import dream/http/request.{type Request}
-/// import dream/http/response.{type Response, Text, text_response}
+/// import dream/http/response.{type Response, Text, create_text_response}
 /// import dream/http/status.{ok}
-/// import dream/router.{type Middleware, Middleware, build_controller_chain}
+/// import dream/router.{type Middleware, Middleware, run_controller_chain}
+///
+/// pub fn handle(request: Request) -> Response {
+///   // The first middleware is the outermost: "outer(inner(controller))"
+///   run_controller_chain(
+///     [wrap("outer"), wrap("inner")],
+///     controller,
+///     request,
+///     Nil,
+///     Nil,
+///   )
+/// }
 ///
 /// fn controller(_request: Request, _context, _services) -> Response {
-///   text_response(ok, "controller")
+///   create_text_response(ok, "controller")
 /// }
 ///
 /// fn wrap(label: String) -> Middleware(context, services) {
 ///   Middleware(fn(request, context, services, next) {
 ///     let response = next(request, context, services)
 ///     case response.body {
-///       Text(body) -> text_response(response.status, label <> "(" <> body <> ")")
+///       Text(body) ->
+///         create_text_response(response.status, label <> "(" <> body <> ")")
 ///       _ -> response
 ///     }
 ///   })
 /// }
-///
-/// pub fn handle(request: Request) -> Response {
-///   let chain = build_controller_chain([wrap("outer"), wrap("inner")], controller)
-///   // The first middleware is the outermost: "outer(inner(controller))"
-///   chain(request, Nil, Nil)
-/// }
 /// ```
-pub fn build_controller_chain(
+pub fn run_controller_chain(
   middleware: List(Middleware(context, services)),
   final_controller: fn(Request, context, services) -> Response,
-) -> fn(Request, context, services) -> Response {
-  // Reverse middleware list so first added wraps outermost
-  let reversed = list.reverse(middleware)
-  build_chain_recursive(reversed, final_controller)
+  request: Request,
+  context: context,
+  services: services,
+) -> Response {
+  let chain = build_controller_chain(middleware, final_controller)
+  chain(request, context, services)
+}
+
+/// A route of the inner router under the prefix of the scope
+fn add_scope_prefix(
+  added_route: AddedRoute(inner, services),
+  prefix: ScopePrefix(outer, inner, services),
+) -> AddedRoute(outer, services) {
+  AddedRoute(
+    method: added_route.method,
+    segments: append(prefix.segments, added_route.segments),
+    handler: scoped_handler(
+      added_route.handler,
+      prefix.param_names,
+      prefix.enter,
+    ),
+  )
+}
+
+/// The handler of a route from a scope: `enter`, then the route's own chain
+fn scoped_handler(
+  handler: RouteHandler(inner, services),
+  prefix_param_names: List(String),
+  enter: fn(Request, outer, services, fn(Request, inner, services) -> Response) ->
+    Response,
+) -> RouteHandler(outer, services) {
+  RouteHandler(
+    controller: add_scope(
+      enter,
+      build_controller_chain(handler.middleware, handler.controller),
+    ),
+    middleware: [],
+    streaming: handler.streaming,
+    param_names: list.append(prefix_param_names, handler.param_names),
+  )
+}
+
+/// A controller that calls `enter` with the route's chain as `next`
+fn add_scope(
+  enter: fn(Request, outer, services, fn(Request, inner, services) -> Response) ->
+    Response,
+  inner_chain: fn(Request, inner, services) -> Response,
+) -> fn(Request, outer, services) -> Response {
+  fn(request, context, services) {
+    enter(request, context, services, inner_chain)
+  }
+}
+
+fn compare_method_names(first: Method, second: Method) -> Order {
+  compare(request.method_to_string(first), request.method_to_string(second))
+}
+
+/// Adds a route to the trie, and to the list of routes that `scope` copies.
+/// In the trie, it replaces a route with the same method and path.
+fn add_route(
+  router_value: Router(context, services),
+  added_route: AddedRoute(context, services),
+) -> Router(context, services) {
+  Router(
+    ..router_value,
+    trie: insert(
+      router_value.trie,
+      added_route.method,
+      added_route.segments,
+      added_route.handler,
+    ),
+    routes: [added_route, ..router_value.routes],
+  )
+}
+
+/// Adds a method to the list of the router's methods when it is not there yet
+fn add_method(methods: List(Method), method: Method) -> List(Method) {
+  case contains(methods, method) {
+    True -> methods
+    False -> [method, ..methods]
+  }
+}
+
+/// Split a path into segments for trie lookup
+fn split_path(path: String) -> List(String) {
+  path
+  |> split("/")
+  |> filter(is_non_empty_segment)
+}
+
+/// Check if a segment is non-empty
+fn is_non_empty_segment(segment: String) -> Bool {
+  segment != ""
+}
+
+/// Extract param names from segments in path order
+///
+/// Extracts names from Param, SingleWildcard, and MultiWildcard segments.
+/// Used to store param names with the route handler for remapping after lookup.
+fn get_param_names_from_segments(segments: List(Segment)) -> List(String) {
+  case segments {
+    [] -> []
+    [segment, ..rest] -> {
+      let rest_names = get_param_names_from_segments(rest)
+      let name = get_param_name_from_segment(segment)
+      add_param_name(name, rest_names)
+    }
+  }
+}
+
+/// Extract param name from a single segment
+fn get_param_name_from_segment(segment: Segment) -> Option(String) {
+  case segment {
+    Param(name) -> Some(name)
+    SingleWildcard(Some(name)) -> Some(name)
+    MultiWildcard(Some(name)) -> Some(name)
+    SingleWildcard(None) -> Some("wildcard")
+    MultiWildcard(None) -> Some("path")
+    ExtensionPattern(_) -> None
+    LiteralExtension(_, _) -> None
+    Literal(_) -> None
+  }
+}
+
+/// Remap params extracted during trie traversal to match route's param names
+///
+/// Params are extracted using the trie node's param names (which may differ
+/// from the route's param names when routes share param positions). This function
+/// remaps them to the correct names based on the matched route's param_names.
+///
+/// Both lists are in path order (first param first) and have the same length:
+/// the route gives one name for each param that the trie extracted.
+fn remap_params_to_route_names(
+  extracted_params: List(#(String, String)),
+  route_param_names: List(String),
+) -> List(#(String, String)) {
+  map2(extracted_params, route_param_names, set_param_name)
+}
+
+fn set_param_name(param: #(String, String), name: String) -> #(String, String) {
+  #(name, param.1)
 }
 
 /// Recursively build the middleware chain
@@ -912,13 +916,7 @@ fn build_chain_recursive(
   case middleware {
     [] -> controller
     [first_middleware, ..rest] -> {
-      case first_middleware {
-        Middleware(middleware_function) -> {
-          let wrapped_controller =
-            create_wrapped_controller(middleware_function, controller)
-          build_chain_recursive(rest, wrapped_controller)
-        }
-      }
+      add_middleware_to_chain(first_middleware, controller, rest)
     }
   }
 }
@@ -933,13 +931,13 @@ fn create_wrapped_controller(
   ) -> Response,
   controller: fn(Request, context, services) -> Response,
 ) -> fn(Request, context, services) -> Response {
-  wrap_controller_with_middleware(middleware_function, controller)
+  apply_middleware(middleware_function, controller)
 }
 
 /// Create a wrapped controller that applies middleware
 ///
 /// This is a named function to avoid anonymous functions in production code.
-fn wrap_controller_with_middleware(
+fn apply_middleware(
   middleware_function: fn(
     Request,
     context,
@@ -985,9 +983,45 @@ fn wrap_middleware(
 /// The trie key of a method. `Other` gets a space before its name. A space
 /// cannot be part of a method token, so `Other("GET")` never shares the key
 /// of `Get`, and a route matches only a request with an equal method.
-fn method_key(method: Method) -> String {
+fn get_method_key(method: Method) -> String {
   case method {
     request.Other(name) -> " " <> name
     _ -> request.method_to_string(method)
+  }
+}
+
+fn build_controller_chain(
+  middleware: List(Middleware(context, services)),
+  final_controller: fn(Request, context, services) -> Response,
+) -> fn(Request, context, services) -> Response {
+  build_chain_recursive(list.reverse(middleware), final_controller)
+}
+
+fn has_route_for_method(
+  method: Method,
+  router_value: Router(context, services),
+  path_segments: List(String),
+) -> Bool {
+  is_some(lookup(router_value.trie, get_method_key(method), path_segments))
+}
+
+fn add_param_name(name, rest_names) {
+  case name {
+    Some(param_name) -> [param_name, ..rest_names]
+    None -> rest_names
+  }
+}
+
+fn add_middleware_to_chain(
+  first_middleware,
+  controller: fn(Request, context, services) -> Response,
+  rest,
+) {
+  case first_middleware {
+    Middleware(middleware_function) -> {
+      let wrapped_controller =
+        create_wrapped_controller(middleware_function, controller)
+      build_chain_recursive(rest, wrapped_controller)
+    }
   }
 }

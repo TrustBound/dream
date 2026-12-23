@@ -3,12 +3,12 @@
 
 import clock.{FixedClock}
 import gleam/time/duration
-import gleam/time/timestamp.{type Timestamp}
+import gleam/time/timestamp.{type Timestamp, add, from_unix_seconds}
 import services.{type Services, Settings}
 
 /// The time of the first request of each test
 pub fn start_time() -> Timestamp {
-  timestamp.from_unix_seconds(1_800_000_000)
+  from_unix_seconds(1_800_000_000)
 }
 
 /// The services with tables of their own, named after `suite`, at
@@ -28,6 +28,6 @@ pub fn stop_shop(services: Services) -> Result(Nil, String) {
 
 /// The same services, with the clock `seconds` after `start_time`
 pub fn at_second(services: Services, seconds: Int) -> Services {
-  let time = timestamp.add(start_time(), duration.seconds(seconds))
+  let time = add(start_time(), duration.seconds(seconds))
   services.Services(..services, clock: FixedClock(time))
 }

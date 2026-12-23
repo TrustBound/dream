@@ -6,34 +6,21 @@ import dream/http/error.{type Error, BadRequest}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/option.{None}
-import gleam/result
-import snippets/rest_api_guide_cursor_pagination.{type Page, Page, Product}
-
-fn products() -> List(rest_api_guide_cursor_pagination.Product) {
-  [Product(1, "Desk"), Product(2, "Lamp"), Product(3, "Chair")]
-}
-
-// The first page, then the page that its cursor points to
-fn second_page() -> Result(Page, Error) {
-  use first <- result.try(rest_api_guide_cursor_pagination.list_after(
-    products(),
-    None,
-    2,
-  ))
-  rest_api_guide_cursor_pagination.list_after(products(), first.next_cursor, 2)
+import gleam/option.{None, Some}
+import gleam/result.{map, try}
+import snippets/rest_api_guide_cursor_pagination.{
+  type Page, Page, Product, list_after,
 }
 
 pub fn tests() -> TestSuite {
   describe("list_after", [
     it("gives the first two products on the first page", fn() {
       // Act
-      let page =
-        rest_api_guide_cursor_pagination.list_after(products(), None, 2)
+      let page = list_after(products(), None, 2)
 
       // Assert
       page
-      |> result.map(fn(first) { first.items })
+      |> map(fn(first) { first.items })
       |> should
       |> be_equal(Ok([Product(1, "Desk"), Product(2, "Lamp")]))
       |> or_fail_with("the first page should hold products 1 and 2")
@@ -50,12 +37,7 @@ pub fn tests() -> TestSuite {
     }),
     it("refuses a cursor that it did not make", fn() {
       // Act
-      let page =
-        rest_api_guide_cursor_pagination.list_after(
-          products(),
-          option.Some("not-a-cursor"),
-          2,
-        )
+      let page = list_after(products(), Some("not-a-cursor"), 2)
 
       // Assert
       page
@@ -64,4 +46,14 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("a made-up cursor should give BadRequest")
     }),
   ])
+}
+
+fn products() -> List(rest_api_guide_cursor_pagination.Product) {
+  [Product(1, "Desk"), Product(2, "Lamp"), Product(3, "Chair")]
+}
+
+// The first page, then the page that its cursor points to
+fn second_page() -> Result(Page, Error) {
+  use first <- try(list_after(products(), None, 2))
+  list_after(products(), first.next_cursor, 2)
 }

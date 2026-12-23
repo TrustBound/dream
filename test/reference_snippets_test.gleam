@@ -5,42 +5,54 @@
 //// dream_vs_mist_* is shown in one of those pages. These tests run it.
 
 import dream/context.{AppContext, EmptyContext}
-import dream/dream
+import dream/dream.{
+  get_bind_interface, get_context, get_max_body_size, get_services,
+  route_request,
+}
 import dream/http/error.{NotFound}
 import dream/http/header.{Header}
 import dream/http/request.{type Method, type Request, Get, Post, Request}
 import dream/http/response.{type Response}
 import dream/router.{EmptyServices}
-import dream_http_client/client.{ResponseError}
+import dream_http_client/client.{
+  type HttpResponse, ResponseError, add_header, body_text, get_host, get_scheme,
+  get_timeout, send,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
-import fixtures/request as test_request
-import gleam/erlang/process
-import gleam/http
+import fixtures/request.{create_request, create_request_with_params} as _
+import gleam/erlang/process.{send_exit}
+import gleam/http.{Http, Https}
 import gleam/http/request as http_request
 import gleam/http/response as http_response
-import gleam/list
+import gleam/list.{fold, map}
 import gleam/option.{None, Some}
 import gleam/result
+import gleam/string.{inspect}
 import matchers/extract_body_text.{extract_body_text}
 import matchers/extract_response_status.{extract_response_status}
-import mist.{type Connection, type ResponseData}
-import snippets/architecture_builders
-import snippets/architecture_closures
-import snippets/architecture_context
+import mist.{type Connection, type ResponseData, bind, start}
+import snippets/architecture_builders.{create_server, create_users_request}
+import snippets/architecture_closures.{create_handler}
+import snippets/architecture_context.{AuthContext}
 import snippets/architecture_router
-import snippets/architecture_server
+import snippets/architecture_server.{
+  MyContext, create_app_context_server, create_custom_server,
+  create_simple_server,
+}
 import snippets/architecture_task.{Task}
-import snippets/architecture_task_model
-import snippets/architecture_task_view
-import snippets/architecture_tasks_controller
+import snippets/architecture_task_model.{get_task}
+import snippets/architecture_task_view.{to_html, to_json}
+import snippets/architecture_tasks_controller.{show_task}
 import snippets/design_principles_builder
-import snippets/design_principles_captures
-import snippets/design_principles_closures
+import snippets/design_principles_captures.{
+  Order, create_discount, discount_orders,
+}
+import snippets/design_principles_closures.{create_controller}
 import snippets/design_principles_explicit
 import snippets/design_principles_implicit
-import snippets/design_principles_middleware
+import snippets/design_principles_middleware.{Admin, Member}
 import snippets/dream_vs_mist_middleware_dream
 import snippets/dream_vs_mist_middleware_mist
 import snippets/dream_vs_mist_params_dream
@@ -69,11 +81,11 @@ fn architecture_router_tests() -> UnitNode {
   group("architecture router", [
     it("GET / returns Home", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           architecture_router.create_router(),
           request,
           EmptyContext,
@@ -94,7 +106,7 @@ fn architecture_router_tests() -> UnitNode {
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           architecture_router.create_router(),
           request,
           EmptyContext,
@@ -110,11 +122,11 @@ fn architecture_router_tests() -> UnitNode {
     }),
     it("POST /users without a token returns 401", fn() {
       // Arrange
-      let request = test_request.create_request(Post, "/users")
+      let request = create_request(Post, "/users")
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           architecture_router.create_router(),
           request,
           EmptyContext,
@@ -153,10 +165,10 @@ fn architecture_server_tests() -> UnitNode {
     }),
     it("create_simple_server binds to localhost", fn() {
       // Arrange
-      let server = architecture_server.create_simple_server()
+      let server = create_simple_server()
 
       // Act
-      let interface = dream.get_bind_interface(server)
+      let interface = get_bind_interface(server)
 
       // Assert
       interface
@@ -166,10 +178,10 @@ fn architecture_server_tests() -> UnitNode {
     }),
     it("create_app_context_server uses AppContext", fn() {
       // Arrange
-      let server = architecture_server.create_app_context_server()
+      let server = create_app_context_server()
 
       // Act
-      let context = dream.get_context(server)
+      let context = get_context(server)
 
       // Assert
       context
@@ -179,23 +191,23 @@ fn architecture_server_tests() -> UnitNode {
     }),
     it("create_custom_server uses MyContext", fn() {
       // Arrange
-      let server = architecture_server.create_custom_server()
+      let server = create_custom_server()
 
       // Act
-      let context = dream.get_context(server)
+      let context = get_context(server)
 
       // Assert
       context
       |> should()
-      |> be_equal(architecture_server.MyContext(request_id: "", user: None))
+      |> be_equal(MyContext(request_id: "", user: None))
       |> or_fail_with("custom server should use MyContext")
     }),
     it("create_custom_server holds the services", fn() {
       // Arrange
-      let server = architecture_server.create_custom_server()
+      let server = create_custom_server()
 
       // Act
-      let services = dream.get_services(server)
+      let services = get_services(server)
 
       // Assert
       services
@@ -205,11 +217,11 @@ fn architecture_server_tests() -> UnitNode {
     }),
     it("create_router answers GET / with Home", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           architecture_server.create_router(),
           request,
           EmptyContext,
@@ -234,10 +246,10 @@ fn architecture_context_tests() -> UnitNode {
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           architecture_context.create_router(),
           request,
-          architecture_context.AuthContext(request_id: "", user: None),
+          AuthContext(request_id: "", user: None),
           architecture_context_services(),
         )
 
@@ -254,10 +266,10 @@ fn architecture_context_tests() -> UnitNode {
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           architecture_context.create_router(),
           request,
-          architecture_context.AuthContext(request_id: "", user: None),
+          AuthContext(request_id: "", user: None),
           architecture_context_services(),
         )
 
@@ -284,7 +296,7 @@ fn architecture_tasks_tests() -> UnitNode {
       let tasks = sample_tasks()
 
       // Act
-      let result = architecture_task_model.get_task(tasks, 1)
+      let result = get_task(tasks, 1)
 
       // Assert
       result
@@ -297,7 +309,7 @@ fn architecture_tasks_tests() -> UnitNode {
       let tasks = sample_tasks()
 
       // Act
-      let result = architecture_task_model.get_task(tasks, 99)
+      let result = get_task(tasks, 99)
 
       // Assert
       result
@@ -310,7 +322,7 @@ fn architecture_tasks_tests() -> UnitNode {
       let task = Task(id: 1, title: "Write docs", completed: False)
 
       // Act
-      let json = architecture_task_view.to_json(task)
+      let json = to_json(task)
 
       // Assert
       json
@@ -323,7 +335,7 @@ fn architecture_tasks_tests() -> UnitNode {
       let task = Task(id: 2, title: "Fix <b> & \"quotes\"", completed: True)
 
       // Act
-      let html = architecture_task_view.to_html(task)
+      let html = to_html(task)
 
       // Assert
       html
@@ -343,7 +355,7 @@ fn architecture_tasks_tests() -> UnitNode {
 
       // Act
       let response =
-        architecture_tasks_controller.show_task(
+        show_task(
           request,
           EmptyContext,
           architecture_tasks_controller.Services(tasks: sample_tasks()),
@@ -358,12 +370,11 @@ fn architecture_tasks_tests() -> UnitNode {
     }),
     it("show_task returns HTML by default", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_params(Get, "/tasks/1", [#("id", "1")])
+      let request = create_request_with_params(Get, "/tasks/1", [#("id", "1")])
 
       // Act
       let response =
-        architecture_tasks_controller.show_task(
+        show_task(
           request,
           EmptyContext,
           architecture_tasks_controller.Services(tasks: sample_tasks()),
@@ -379,13 +390,13 @@ fn architecture_tasks_tests() -> UnitNode {
     it("show_task returns 404 for a missing task", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_params(Get, "/tasks/99", [
+        create_request_with_params(Get, "/tasks/99", [
           #("id", "99"),
         ])
 
       // Act
       let response =
-        architecture_tasks_controller.show_task(
+        show_task(
           request,
           EmptyContext,
           architecture_tasks_controller.Services(tasks: sample_tasks()),
@@ -401,13 +412,13 @@ fn architecture_tasks_tests() -> UnitNode {
     it("show_task returns 400 for an id that is not a number", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_params(Get, "/tasks/abc", [
+        create_request_with_params(Get, "/tasks/abc", [
           #("id", "abc"),
         ])
 
       // Act
       let response =
-        architecture_tasks_controller.show_task(
+        show_task(
           request,
           EmptyContext,
           architecture_tasks_controller.Services(tasks: sample_tasks()),
@@ -436,15 +447,11 @@ fn architecture_closures_tests() -> UnitNode {
       // Arrange
       let database =
         architecture_closures.Database(user_names: ["Ada", "Grace"])
-      let handler = architecture_closures.create_handler(database)
+      let handler = create_handler(database)
 
       // Act
       let response =
-        handler(
-          test_request.create_request(Get, "/"),
-          EmptyContext,
-          EmptyServices,
-        )
+        handler(create_request(Get, "/"), EmptyContext, EmptyServices)
 
       // Assert
       response
@@ -463,7 +470,7 @@ fn architecture_closures_tests() -> UnitNode {
       // Act
       let response =
         architecture_closures.handle_request(
-          test_request.create_request(Get, "/"),
+          create_request(Get, "/"),
           EmptyContext,
           services,
         )
@@ -482,10 +489,10 @@ fn architecture_builders_tests() -> UnitNode {
   group("architecture builders", [
     it("create_server binds to localhost", fn() {
       // Arrange
-      let server = architecture_builders.create_server()
+      let server = create_server()
 
       // Act
-      let interface = dream.get_bind_interface(server)
+      let interface = get_bind_interface(server)
 
       // Assert
       interface
@@ -495,11 +502,11 @@ fn architecture_builders_tests() -> UnitNode {
     }),
     it("create_router answers GET /about", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/about")
+      let request = create_request(Get, "/about")
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           architecture_builders.create_router(),
           request,
           EmptyContext,
@@ -515,10 +522,10 @@ fn architecture_builders_tests() -> UnitNode {
     }),
     it("create_users_request targets api.example.com", fn() {
       // Arrange
-      let client_request = architecture_builders.create_users_request()
+      let client_request = create_users_request()
 
       // Act
-      let host = client.get_host(client_request)
+      let host = get_host(client_request)
 
       // Assert
       host
@@ -528,23 +535,23 @@ fn architecture_builders_tests() -> UnitNode {
     }),
     it("create_users_request uses HTTPS", fn() {
       // Arrange
-      let client_request = architecture_builders.create_users_request()
+      let client_request = create_users_request()
 
       // Act
-      let scheme = client.get_scheme(client_request)
+      let scheme = get_scheme(client_request)
 
       // Assert
       scheme
       |> should()
-      |> be_equal(http.Https)
+      |> be_equal(Https)
       |> or_fail_with("request should use HTTPS")
     }),
     it("create_users_request has a 5 second timeout", fn() {
       // Arrange
-      let client_request = architecture_builders.create_users_request()
+      let client_request = create_users_request()
 
       // Act
-      let timeout = client.get_timeout(client_request)
+      let timeout = get_timeout(client_request)
 
       // Assert
       timeout
@@ -566,7 +573,7 @@ fn design_principles_tests() -> UnitNode {
       let server = design_principles_implicit.configure_server()
 
       // Act
-      let interface = dream.get_bind_interface(server)
+      let interface = get_bind_interface(server)
 
       // Assert
       interface
@@ -592,12 +599,12 @@ fn design_principles_tests() -> UnitNode {
     }),
     it("the explicit router answers GET /", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
       let services = design_principles_explicit.initialize_services()
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           design_principles_explicit.create_router(),
           request,
           EmptyContext,
@@ -613,10 +620,8 @@ fn design_principles_tests() -> UnitNode {
     }),
     it("the closure controller finds the user name", fn() {
       // Arrange
-      let controller =
-        design_principles_closures.create_controller(closure_database())
-      let request =
-        test_request.create_request_with_params(Get, "/users/1", [#("id", "1")])
+      let controller = create_controller(closure_database())
+      let request = create_request_with_params(Get, "/users/1", [#("id", "1")])
 
       // Act
       let response = controller(request, EmptyContext, EmptyServices)
@@ -632,8 +637,7 @@ fn design_principles_tests() -> UnitNode {
       // Arrange
       let services =
         design_principles_closures.Services(database: closure_database())
-      let request =
-        test_request.create_request_with_params(Get, "/users/1", [#("id", "1")])
+      let request = create_request_with_params(Get, "/users/1", [#("id", "1")])
 
       // Act
       let response =
@@ -651,16 +655,13 @@ fn design_principles_tests() -> UnitNode {
       fn() {
         // Arrange
         let orders = [
-          design_principles_captures.Order(total: 200),
-          design_principles_captures.Order(total: 50),
+          Order(total: 200),
+          Order(total: 50),
         ]
-        let discount = design_principles_captures.create_discount(10)
+        let discount = create_discount(10)
 
         // Act
-        let result = #(
-          design_principles_captures.discount_orders(orders, 10),
-          list.map(orders, discount),
-        )
+        let result = #(discount_orders(orders, 10), map(orders, discount))
 
         // Assert
         result
@@ -668,12 +669,12 @@ fn design_principles_tests() -> UnitNode {
         |> be_equal(
           #(
             [
-              design_principles_captures.Order(total: 180),
-              design_principles_captures.Order(total: 45),
+              Order(total: 180),
+              Order(total: 45),
             ],
             [
-              design_principles_captures.Order(total: 180),
-              design_principles_captures.Order(total: 45),
+              Order(total: 180),
+              Order(total: 45),
             ],
           ),
         )
@@ -684,8 +685,7 @@ fn design_principles_tests() -> UnitNode {
       // Arrange
       let services =
         design_principles_closures.Services(database: closure_database())
-      let request =
-        test_request.create_request_with_params(Get, "/users/9", [#("id", "9")])
+      let request = create_request_with_params(Get, "/users/9", [#("id", "9")])
 
       // Act
       let response =
@@ -728,7 +728,7 @@ fn design_principles_tests() -> UnitNode {
     }),
     it("a request with no token cannot open /admin", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/admin")
+      let request = create_request(Get, "/admin")
 
       // Act
       let response = route_admin_request(request)
@@ -745,7 +745,7 @@ fn design_principles_tests() -> UnitNode {
       let server = design_principles_builder.configure_server()
 
       // Act
-      let max_body_size = dream.get_max_body_size(server)
+      let max_body_size = get_max_body_size(server)
 
       // Assert
       max_body_size
@@ -768,20 +768,14 @@ fn route_admin_request(request: Request) -> Response {
     design_principles_middleware.Services(users_by_token: [
       #(
         "token-admin",
-        design_principles_middleware.User(
-          name: "Ada",
-          role: design_principles_middleware.Admin,
-        ),
+        design_principles_middleware.User(name: "Ada", role: Admin),
       ),
       #(
         "token-member",
-        design_principles_middleware.User(
-          name: "Grace",
-          role: design_principles_middleware.Member,
-        ),
+        design_principles_middleware.User(name: "Grace", role: Member),
       ),
     ])
-  dream.route_request(
+  route_request(
     design_principles_middleware.create_router(),
     request,
     design_principles_middleware.Context(request_id: "", user: None),
@@ -837,11 +831,11 @@ fn dream_vs_mist_tests() -> UnitNode {
     }),
     it("dream answers GET / with Hello, World!", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           dream_vs_mist_simple_dream.create_router(),
           request,
           EmptyContext,
@@ -897,11 +891,11 @@ fn dream_vs_mist_tests() -> UnitNode {
     }),
     it("dream show_user returns the user as JSON", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/users/1")
+      let request = create_request(Get, "/users/1")
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           dream_vs_mist_params_dream.create_router(),
           request,
           EmptyContext,
@@ -917,11 +911,11 @@ fn dream_vs_mist_tests() -> UnitNode {
     }),
     it("dream show_user returns 404 for an unknown user", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/users/2")
+      let request = create_request(Get, "/users/2")
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           dream_vs_mist_params_dream.create_router(),
           request,
           EmptyContext,
@@ -997,7 +991,7 @@ fn dream_vs_mist_tests() -> UnitNode {
     }),
     it("dream serves the home page without a token", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
 
       // Act
       let response = route_dream_middleware_request(request)
@@ -1026,7 +1020,7 @@ fn dream_vs_mist_tests() -> UnitNode {
     }),
     it("dream refuses POST /posts without a token", fn() {
       // Arrange
-      let request = test_request.create_request(Post, "/posts")
+      let request = create_request(Post, "/posts")
 
       // Act
       let response = route_dream_middleware_request(request)
@@ -1042,7 +1036,7 @@ fn dream_vs_mist_tests() -> UnitNode {
 }
 
 fn route_dream_middleware_request(request: Request) -> Response {
-  dream.route_request(
+  route_request(
     dream_vs_mist_middleware_dream.create_router(),
     request,
     dream_vs_mist_middleware_dream.Context(request_id: "", user: None),
@@ -1060,7 +1054,7 @@ fn with_header(
   name: String,
   value: String,
 ) -> Request {
-  Request(..test_request.create_request(method, path), headers: [
+  Request(..create_request(method, path), headers: [
     Header(name: name, value: value),
   ])
 }
@@ -1077,16 +1071,16 @@ fn request_raw_mist(
 ) -> Result(#(Int, String), String) {
   let started =
     mist.new(handler)
-    |> mist.bind("127.0.0.1")
+    |> bind("127.0.0.1")
     |> mist.port(port)
-    |> mist.start()
+    |> start()
   case started {
     Ok(server) -> {
       let result = send_request(port, method, path, headers)
-      process.send_exit(server.pid)
+      send_exit(server.pid)
       result
     }
-    Error(_start_error) -> Error("mist did not start")
+    Error(reason) -> Error("mist did not start. " <> inspect(reason))
   }
 }
 
@@ -1099,26 +1093,20 @@ fn send_request(
   let base_request =
     client.new()
     |> client.method(method)
-    |> client.scheme(http.Http)
+    |> client.scheme(Http)
     |> client.host("127.0.0.1")
     |> client.port(port)
     |> client.path(path)
   let client_request =
-    list.fold(headers, base_request, fn(request, header) {
-      client.add_header(request, header.0, header.1)
+    fold(headers, base_request, fn(request, header) {
+      add_header(request, header.0, header.1)
     })
-  case client.send(client_request) {
-    Ok(response) -> status_and_text(response)
-    Error(ResponseError(response: response)) -> status_and_text(response)
-    Error(_transport_error) -> Error("request failed")
-  }
+  get_remote_response(client_request)
 }
 
 // The response body is bytes. These tests compare it as text.
-fn status_and_text(
-  response: client.HttpResponse,
-) -> Result(#(Int, String), String) {
-  client.body_text(response)
+fn status_and_text(response: HttpResponse) -> Result(#(Int, String), String) {
+  body_text(response)
   |> result.map(fn(text) { #(response.status, text) })
   |> result.replace_error("the response body is not text")
 }
@@ -1126,3 +1114,11 @@ fn status_and_text(
 /// Asks the operating system for a free TCP port.
 @external(erlang, "port_ffi", "free_port")
 fn free_port() -> Int
+
+fn get_remote_response(client_request) {
+  case send(client_request) {
+    Ok(response) -> status_and_text(response)
+    Error(ResponseError(response: response)) -> status_and_text(response)
+    Error(reason) -> Error("request failed. " <> inspect(reason))
+  }
+}

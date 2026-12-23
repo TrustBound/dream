@@ -10,16 +10,37 @@
 %% Runs links/main in a new VM, in Directory, with Variables. Waits for
 %% the VM to stop, and returns {ExitStatus, Output}.
 run_app(Directory, Variables) ->
-    Port = open_app(Directory, Variables),
-    collect(Port, <<>>).
+    with_fixture(Directory, Variables, fun collect_all/1).
+
+collect_all(Port) -> collect(Port, <<>>).
 
 %% Runs links/main in a new VM, returns its first line of output, and
 %% stops the VM.
 first_line(Directory, Variables) ->
-    Port = open_app(Directory, Variables),
-    Line = read_line(Port, <<>>),
-    stop(Port),
-    Line.
+    with_fixture(Directory, Variables, fun read_first_line/1).
+
+read_first_line(Port) ->
+    try read_line(Port, <<>>) after stop(Port) end.
+
+%% The app reads .env in its own working directory. Only the example
+%% template is tracked, and each invocation owns a fresh temporary copy.
+with_fixture(Directory, Variables, Run) ->
+    Template = filename:join(Directory, <<".env.example">>),
+    case filelib:is_regular(Template) of
+        false -> Run(open_app(Directory, Variables));
+        true ->
+            Id = integer_to_binary(erlang:unique_integer([positive])),
+            Path = <<"build/startup-", (list_to_binary(os:getpid()))/binary, "-", Id/binary>>,
+            ok = file:make_dir(Path),
+            File = filename:join(Path, <<".env">>),
+            try
+                {ok, _} = file:copy(Template, File),
+                Run(open_app(Path, Variables))
+            after
+                file:delete(File),
+                ok = file:del_dir(Path)
+            end
+    end.
 
 %% The text of test/outputs/<Name>.txt.
 read_output(Name) ->

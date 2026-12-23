@@ -7,25 +7,27 @@ import dream/http/header.{type Header}
 import dream/http/request.{
   type BodyReadError, type Request, MalformedBody, Post, Put, Request,
 }
-import dream/http/response.{type Response, Response, Stream, text_response}
-import dream/http/status
-import dream/router.{type Router, router, stream_route}
-import dream/servers/mist/server.{max_body_size, server}
-import gleam/bit_array
-import gleam/int
-import gleam/list
+import dream/http/response.{
+  type Response, Response, Stream, create_text_response,
+}
+import dream/http/status.{bad_request, ok, unauthorized}
+import dream/router.{type Router, route_stream, router}
+import dream/servers/mist/server.{server, set_max_body_size}
+import gleam/bit_array.{append, byte_size}
+import gleam/int.{to_string}
+import gleam/list.{any}
 import gleam/result
-import gleam/yielder
+import gleam/yielder.{try_fold}
 
 pub fn create_router() -> Router(context, services) {
   router()
-  |> stream_route(
+  |> route_stream(
     method: Post,
     path: "/upload",
     controller: upload,
     middleware: [],
   )
-  |> stream_route(
+  |> route_stream(
     method: Put,
     path: "/files/:id",
     controller: replace_file,
@@ -37,35 +39,14 @@ pub fn upload(request: Request, _context, _services) -> Response {
   case request.body {
     request.Stream(chunks) ->
       chunks
-      |> yielder.try_fold(0, add_chunk_size)
+      |> try_fold(0, add_chunk_size)
       |> respond_with_total
-    _ -> text_response(status.bad_request, "Expected a streaming body")
-  }
-}
-
-// try_fold stops at an Error item: the connection broke before the end
-fn add_chunk_size(
-  total: Int,
-  item: Result(BitArray, BodyReadError),
-) -> Result(Int, BodyReadError) {
-  use chunk <- result.map(item)
-  total + bit_array.byte_size(chunk)
-}
-
-fn respond_with_total(counted: Result(Int, BodyReadError)) -> Response {
-  case counted {
-    Ok(total_bytes) ->
-      text_response(
-        status.ok,
-        "Received " <> int.to_string(total_bytes) <> " bytes",
-      )
-    Error(MalformedBody) ->
-      text_response(status.bad_request, "The upload stopped before its end")
+    _ -> create_text_response(bad_request, "Expected a streaming body")
   }
 }
 
 pub fn replace_file(_request: Request, _context, _services) -> Response {
-  text_response(status.ok, "File replaced")
+  create_text_response(ok, "File replaced")
 }
 
 pub fn require_api_key(
@@ -74,15 +55,11 @@ pub fn require_api_key(
   services: services,
   next: fn(Request, context, services) -> Response,
 ) -> Response {
-  let has_key = list.any(request.headers, is_api_key_header)
+  let has_key = any(request.headers, is_api_key_header)
   case has_key {
     True -> next(request, context, services)
-    False -> text_response(status.unauthorized, "Missing API key")
+    False -> create_text_response(unauthorized, "Missing API key")
   }
-}
-
-fn is_api_key_header(header: Header) -> Bool {
-  header.name == "X-Api-Key"
 }
 
 pub fn uppercase_incoming(
@@ -100,6 +77,54 @@ pub fn uppercase_incoming(
     }
     _ -> next(request, context, services)
   }
+}
+
+pub fn end_outgoing_chunks_with_newline(
+  request: Request,
+  context: context,
+  services: services,
+  next: fn(Request, context, services) -> Response,
+) -> Response {
+  let response = next(request, context, services)
+
+  case response.body {
+    Stream(stream) -> {
+      let newline_stream = yielder.map(stream, append_newline)
+      Response(..response, body: Stream(newline_stream))
+    }
+    _ -> response
+  }
+}
+
+pub fn create_large_payload_server() {
+  server()
+  // 100MB for large JSON payloads
+  |> set_max_body_size(100_000_000)
+}
+
+// try_fold stops at an Error item: the connection broke before the end
+fn add_chunk_size(
+  total: Int,
+  item: Result(BitArray, BodyReadError),
+) -> Result(Int, BodyReadError) {
+  use chunk <- result.map(item)
+  total + byte_size(chunk)
+}
+
+fn respond_with_total(counted: Result(Int, BodyReadError)) -> Response {
+  case counted {
+    Ok(total_bytes) ->
+      create_text_response(
+        ok,
+        "Received " <> to_string(total_bytes) <> " bytes",
+      )
+    Error(MalformedBody) ->
+      create_text_response(bad_request, "The upload stopped before its end")
+  }
+}
+
+fn is_api_key_header(header: Header) -> Bool {
+  header.name == "X-Api-Key"
 }
 
 // An Error item stays as it is, so the controller still sees the failure
@@ -124,35 +149,16 @@ fn uppercase_bytes(remaining: BitArray, uppercased: BitArray) -> BitArray {
 // Only the ASCII letters a to z change. Every byte of a multi-byte UTF-8
 // character is 128 or more, so a character split across two chunks is kept.
 fn uppercase_byte(byte: Int) -> Int {
-  case byte >= 97 && byte <= 122 {
+  case is_lowercase_ascii(byte) {
     True -> byte - 32
     False -> byte
   }
 }
 
-pub fn end_outgoing_chunks_with_newline(
-  request: Request,
-  context: context,
-  services: services,
-  next: fn(Request, context, services) -> Response,
-) -> Response {
-  let response = next(request, context, services)
-
-  case response.body {
-    Stream(stream) -> {
-      let newline_stream = yielder.map(stream, append_newline)
-      Response(..response, body: Stream(newline_stream))
-    }
-    _ -> response
-  }
-}
-
 fn append_newline(chunk: BitArray) -> BitArray {
-  bit_array.append(chunk, <<"\n":utf8>>)
+  append(chunk, <<"\n":utf8>>)
 }
 
-pub fn create_large_payload_server() {
-  server()
-  // 100MB for large JSON payloads
-  |> max_body_size(100_000_000)
+fn is_lowercase_ascii(byte: Int) -> Bool {
+  byte >= 97 && byte <= 122
 }

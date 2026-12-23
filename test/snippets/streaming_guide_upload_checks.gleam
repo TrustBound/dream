@@ -5,14 +5,18 @@
 //// of docs/guides/streaming.md.
 
 import dream/http/request.{type BodyReadError, type Request, Stream}
-import dream/http/response.{type Response, json_response, text_response}
-import dream/http/status
-import gleam/bit_array
+import dream/http/response.{
+  type Response, create_json_response, create_text_response,
+}
+import dream/http/status.{
+  bad_request, created, internal_server_error, ok, unprocessable_content,
+}
+import gleam/bit_array.{byte_size}
 import gleam/int
-import gleam/json
+import gleam/json.{object, string}
 import gleam/result
-import gleam/yielder
-import simplifile
+import gleam/yielder.{type Step, type Yielder, Done, Next, prepend, try_fold}
+import simplifile.{type FileError, append_bits, delete, write_bits}
 
 const max_upload_bytes = 1_000_000
 
@@ -21,20 +25,44 @@ pub type UploadError {
   UploadBroke(BodyReadError)
 }
 
+pub type ImageError {
+  EmptyUpload
+  InvalidFileType
+  ImageUploadBroke(BodyReadError)
+  SaveFailed(FileError)
+}
+
+pub type Services {
+  Services(upload_path: String)
+}
+
 pub fn upload_stream(request: Request, _context, _services) -> Response {
   case request.body {
     Stream(stream) ->
       process_stream_safely(stream)
       |> handle_upload_result
-    _ -> text_response(status.bad_request, "Expected streaming request")
+    _ -> create_text_response(bad_request, "Expected streaming request")
+  }
+}
+
+pub fn upload_image(
+  request: Request,
+  _context,
+  services: Services,
+) -> Response {
+  case request.body {
+    Stream(stream) ->
+      validate_and_save_image(stream, services.upload_path)
+      |> map_validation_result_to_response
+    _ -> create_text_response(bad_request, "Expected file upload")
   }
 }
 
 fn process_stream_safely(
-  stream: yielder.Yielder(Result(BitArray, BodyReadError)),
+  stream: Yielder(Result(BitArray, BodyReadError)),
 ) -> Result(String, UploadError) {
   stream
-  |> yielder.try_fold(0, add_chunk_size)
+  |> try_fold(0, add_chunk_size)
   |> result.map(format_bytes_message)
 }
 
@@ -44,7 +72,7 @@ fn add_chunk_size(
   item: Result(BitArray, BodyReadError),
 ) -> Result(Int, UploadError) {
   use chunk <- result.try(result.map_error(item, UploadBroke))
-  let new_total = total_bytes + bit_array.byte_size(chunk)
+  let new_total = total_bytes + byte_size(chunk)
   case new_total > max_upload_bytes {
     True -> Error(UploadTooLarge(limit: max_upload_bytes))
     False -> Ok(new_total)
@@ -57,43 +85,19 @@ fn format_bytes_message(total_bytes: Int) -> String {
 
 fn handle_upload_result(result: Result(String, UploadError)) -> Response {
   case result {
-    Ok(message) -> text_response(status.ok, message)
+    Ok(message) -> create_text_response(ok, message)
     Error(UploadTooLarge(limit)) ->
-      text_response(
-        status.bad_request,
+      create_text_response(
+        bad_request,
         "Upload is larger than " <> int.to_string(limit) <> " bytes",
       )
     Error(UploadBroke(_read_error)) ->
-      text_response(status.bad_request, "The upload stopped before its end")
-  }
-}
-
-pub type ImageError {
-  EmptyUpload
-  InvalidFileType
-  ImageUploadBroke(BodyReadError)
-  SaveFailed(simplifile.FileError)
-}
-
-pub type Services {
-  Services(upload_path: String)
-}
-
-pub fn upload_image(
-  request: Request,
-  _context,
-  services: Services,
-) -> Response {
-  case request.body {
-    Stream(stream) ->
-      validate_and_save_image(stream, services.upload_path)
-      |> map_validation_result_to_response
-    _ -> text_response(status.bad_request, "Expected file upload")
+      create_text_response(bad_request, "The upload stopped before its end")
   }
 }
 
 fn validate_and_save_image(
-  stream: yielder.Yielder(Result(BitArray, BodyReadError)),
+  stream: Yielder(Result(BitArray, BodyReadError)),
   path: String,
 ) -> Result(String, ImageError) {
   use full_stream <- result.try(validate_image_header(yielder.step(stream)))
@@ -101,19 +105,15 @@ fn validate_and_save_image(
 }
 
 fn validate_image_header(
-  step: yielder.Step(
+  step: Step(
     Result(BitArray, BodyReadError),
-    yielder.Yielder(Result(BitArray, BodyReadError)),
+    Yielder(Result(BitArray, BodyReadError)),
   ),
-) -> Result(yielder.Yielder(Result(BitArray, BodyReadError)), ImageError) {
+) -> Result(Yielder(Result(BitArray, BodyReadError)), ImageError) {
   case step {
-    yielder.Next(Ok(first_chunk), rest) -> {
-      use _ <- result.try(check_is_valid_image(first_chunk))
-      Ok(yielder.prepend(rest, Ok(first_chunk)))
-    }
-    yielder.Next(Error(read_error), _rest) ->
-      Error(ImageUploadBroke(read_error))
-    yielder.Done -> Error(EmptyUpload)
+    Next(Ok(first_chunk), rest) -> validate_first_chunk(first_chunk, rest)
+    Next(Error(read_error), _rest) -> Error(ImageUploadBroke(read_error))
+    Done -> Error(EmptyUpload)
   }
 }
 
@@ -135,13 +135,11 @@ fn is_valid_image(chunk: BitArray) -> Bool {
 }
 
 fn save_to_storage(
-  stream: yielder.Yielder(Result(BitArray, BodyReadError)),
+  stream: Yielder(Result(BitArray, BodyReadError)),
   path: String,
 ) -> Result(String, ImageError) {
-  use _ <- result.try(
-    simplifile.write_bits(path, <<>>) |> result.map_error(SaveFailed),
-  )
-  yielder.try_fold(stream, Nil, fn(_nothing, item) { append_item(path, item) })
+  use _ <- result.try(write_bits(path, <<>>) |> result.map_error(SaveFailed))
+  try_fold(stream, Nil, fn(_nothing, item) { append_item(path, item) })
   |> result.replace(path)
   |> result.try_recover(delete_partial_file(path, _))
 }
@@ -151,7 +149,7 @@ fn append_item(
   item: Result(BitArray, BodyReadError),
 ) -> Result(Nil, ImageError) {
   use chunk <- result.try(result.map_error(item, ImageUploadBroke))
-  simplifile.append_bits(path, chunk) |> result.map_error(SaveFailed)
+  append_bits(path, chunk) |> result.map_error(SaveFailed)
 }
 
 // Never keep part of an upload: delete the file, then give the error
@@ -159,7 +157,7 @@ fn delete_partial_file(
   path: String,
   error: ImageError,
 ) -> Result(String, ImageError) {
-  use _ <- result.try(simplifile.delete(path) |> result.map_error(SaveFailed))
+  use _ <- result.try(delete(path) |> result.map_error(SaveFailed))
   Error(error)
 }
 
@@ -168,14 +166,19 @@ fn map_validation_result_to_response(
 ) -> Response {
   case result {
     Ok(path) ->
-      json_response(
-        status.created,
-        json.to_string(json.object([#("path", json.string(path))])),
+      create_json_response(
+        created,
+        json.to_string(object([#("path", string(path))])),
       )
     Error(InvalidFileType) ->
-      text_response(status.unprocessable_content, "Invalid image format")
+      create_text_response(unprocessable_content, "Invalid image format")
     Error(ImageUploadBroke(_read_error)) ->
-      text_response(status.bad_request, "The upload stopped before its end")
-    Error(_) -> text_response(status.internal_server_error, "Upload failed")
+      create_text_response(bad_request, "The upload stopped before its end")
+    Error(_) -> create_text_response(internal_server_error, "Upload failed")
   }
+}
+
+fn validate_first_chunk(first_chunk, rest) {
+  use _ <- result.try(check_is_valid_image(first_chunk))
+  Ok(prepend(rest, Ok(first_chunk)))
 }

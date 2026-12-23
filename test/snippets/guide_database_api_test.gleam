@@ -7,15 +7,7 @@ import dream/http/error.{BadRequest, NotFound}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import snippets/operations_guide_tasks.{Services, Task}
-
-fn three_tasks() -> operations_guide_tasks.Services {
-  Services(tasks: [
-    Task(id: 1, title: "Write"),
-    Task(id: 2, title: "Test"),
-    Task(id: 3, title: "Ship"),
-  ])
-}
+import snippets/operations_guide_tasks.{Services, Task, reorder_task}
 
 pub fn tests() -> TestSuite {
   describe("reorder_task", [
@@ -24,7 +16,7 @@ pub fn tests() -> TestSuite {
       let services = three_tasks()
 
       // Act
-      let reordered = operations_guide_tasks.reorder_task(services, 3, 1)
+      let reordered = reorder_task(services, 3, 1)
 
       // Assert
       reordered
@@ -43,7 +35,7 @@ pub fn tests() -> TestSuite {
       let services = three_tasks()
 
       // Act
-      let reordered = operations_guide_tasks.reorder_task(services, 1, 3)
+      let reordered = reorder_task(services, 1, 3)
 
       // Assert
       reordered
@@ -62,7 +54,7 @@ pub fn tests() -> TestSuite {
       let services = three_tasks()
 
       // Act
-      let reordered = operations_guide_tasks.reorder_task(services, 9, 1)
+      let reordered = reorder_task(services, 9, 1)
 
       // Assert
       reordered
@@ -75,7 +67,7 @@ pub fn tests() -> TestSuite {
       let services = three_tasks()
 
       // Act
-      let reordered = operations_guide_tasks.reorder_task(services, 1, 4)
+      let reordered = reorder_task(services, 1, 4)
 
       // Assert
       reordered
@@ -85,5 +77,13 @@ pub fn tests() -> TestSuite {
       )
       |> or_fail_with("position 4 of 3 tasks should be refused")
     }),
+  ])
+}
+
+fn three_tasks() -> operations_guide_tasks.Services {
+  Services(tasks: [
+    Task(id: 1, title: "Write"),
+    Task(id: 2, title: "Test"),
+    Task(id: 3, title: "Ship"),
   ])
 }

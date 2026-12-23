@@ -67,17 +67,21 @@ streams, see the [Streaming Guide](https://hexdocs.pm/dream/3.0.0/guides/streami
 
 Dream's SSE support lives in the Mist server adapter module:
 
-### The SSE module import <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_controller.gleam#L10"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The SSE module import <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_controller.gleam#L10-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream/servers/mist/sse
+import dream/servers/mist/sse.{
+  type Action, type Event, type SSEConnection, EventWriteFailed,
+  create_continuation, event, handle_event, set_event_id, set_event_name,
+  stop_connection, upgrade_to_sse,
+}
 ```
 
 From your application's point of view, you work with:
 
 - `sse.SSEConnection`: an opaque handle to the SSE connection.
-- `sse.Event`: a structured SSE event built with `event`, `event_name`,
-  `event_id`, and `event_retry`.
+- `sse.Event`: a structured SSE event built with `event`, `set_event_name`,
+  `set_event_id`, and `set_event_retry`.
 - `sse.Action(state, message)`: what to do after handling a message.
 - `sse.upgrade_to_sse`: called from a controller to upgrade HTTP to SSE.
 
@@ -93,7 +97,7 @@ The high-level flow is:
    - `on_init` (once, when the actor starts, and receives a `Subject(message)`).
    - `on_message` (every time a message is received by the actor).
 
-Unlike the old `sse_response` function which used chunked encoding and
+Unlike the old `create_sse_response` function which used chunked encoding and
 would stall after a few events, `upgrade_to_sse` gives the SSE connection
 its own mailbox, completely avoiding TCP message contention.
 
@@ -107,17 +111,21 @@ For SSE we usually create a small `Dependencies` type. The example below
 shows the top of the controller module: the imports that all of the steps
 use, then the type.
 
-### Imports and the Dependencies type <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_controller.gleam#L6-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Imports and the Dependencies type <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_controller.gleam#L6-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/http/header.{get_header}
 import dream/http/request.{type Request}
-import dream/http/response.{type Response}
-import dream/http/status
-import dream/servers/mist/sse
-import gleam/erlang/process
-import gleam/int
-import gleam/option.{None, Some}
+import dream/http/response.{type Response, create_text_response}
+import dream/http/status.{unauthorized}
+import dream/servers/mist/sse.{
+  type Action, type Event, type SSEConnection, EventWriteFailed,
+  create_continuation, event, handle_event, set_event_id, set_event_name,
+  stop_connection, upgrade_to_sse,
+}
+import gleam/erlang/process.{type Selector, type Subject, send, send_after}
+import gleam/int.{to_string}
+import gleam/option.{type Option, None, Some}
 
 pub type Dependencies {
   Dependencies(counter_start: Int)
@@ -131,16 +139,21 @@ Add a route in your router that points to a controller function:
 ### A router with an SSE route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_router.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
+//// SSE guide: the router
+////
+//// A router that sends GET /events to the SSE controller, as shown in
+//// docs/guides/sse.md.
+
 import dream/http/request.{Get}
 import dream/router.{route, router}
-import snippets/sse_guide_controller as sse_controller
+import snippets/sse_guide_controller.{handle_events}
 
 pub fn create_router() {
   router()
   |> route(
     method: Get,
     path: "/events",
-    controller: sse_controller.handle_events,
+    controller: handle_events,
     middleware: [],
   )
 }
@@ -148,13 +161,13 @@ pub fn create_router() {
 
 An SSE controller has the same shape as a regular controller:
 
-### An SSE controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_controller.gleam#L19-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### An SSE controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_controller.gleam#L31-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn handle_events(request: Request, _context, _services) -> Response {
   let dependencies = Dependencies(counter_start: 0)
 
-  sse.upgrade_to_sse(
+  upgrade_to_sse(
     request,
     dependencies: dependencies,
     on_init: handle_init,
@@ -182,7 +195,7 @@ for example events from a broadcaster (see
 [Broadcasting with SSE](#broadcasting-with-sse)). This handler needs no
 other messages, so it returns `None`:
 
-### The on_init handler <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_controller.gleam#L30-L45"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The on_init handler <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_controller.gleam#L23-L49"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Tick {
@@ -190,15 +203,26 @@ pub type Tick {
 }
 
 pub type State {
-  State(count: Int, self: process.Subject(Tick))
+  State(count: Int, self: Subject(Tick))
+}
+
+pub fn handle_events(request: Request, _context, _services) -> Response {
+  let dependencies = Dependencies(counter_start: 0)
+
+  upgrade_to_sse(
+    request,
+    dependencies: dependencies,
+    on_init: handle_init,
+    on_message: handle_message,
+  )
 }
 
 pub fn handle_init(
-  subject: process.Subject(Tick),
+  subject: Subject(Tick),
   dependencies: Dependencies,
-) -> #(State, option.Option(process.Selector(Tick))) {
+) -> #(State, Option(Selector(Tick))) {
   // Send the first tick to start the loop
-  process.send(subject, Tick)
+  send(subject, Tick)
   #(State(count: dependencies.counter_start, self: subject), None)
 }
 ```
@@ -216,41 +240,49 @@ extra 500 response.
 Every time a message arrives, Dream calls your `on_message` function.
 The handler below sends one event for each tick. `tick_event` builds the
 event in a function of its own, so a test can call it (see
-[Test your code](#test-your-code)). When `send_event`
+[Test your code](#test-your-code)). When `handle_event`
 returns an error, the client has gone away, so the handler stops the
 actor instead of ticking forever.
 
 `on_message` must return an `Action(state, message)` created by one of:
 
-- `sse.continue_connection(state)`: keep the actor running.
-- `sse.continue_connection_with_selector(state, selector)`: keep running
+- `sse.create_continuation(state)`: keep the actor running.
+- `sse.create_continuation_with_selector(state, selector)`: keep running
   and change the message selector.
 - `sse.stop_connection()`: shut down the actor.
 
-### The on_message handler <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_controller.gleam#L47-L68"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The on_message handler <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_controller.gleam#L51-L80"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-fn handle_message(
-  state: State,
-  _message: Tick,
-  connection: sse.SSEConnection,
-  _dependencies: Dependencies,
-) -> sse.Action(State, Tick) {
-  case sse.send_event(connection, tick_event(state.count)) {
-    Ok(Nil) -> {
-      // Schedule the next tick
-      process.send_after(state.self, 1000, Tick)
-      sse.continue_connection(State(..state, count: state.count + 1))
-    }
-    // The client has gone away, so stop the actor
-    Error(Nil) -> sse.stop_connection()
+pub fn tick_event(count: Int) -> Event {
+  event("{\"count\": " <> to_string(count) <> "}")
+  |> set_event_name("tick")
+  |> set_event_id(to_string(count))
+}
+
+pub fn handle_private_events(request: Request, context, services) -> Response {
+  // Decide before the upgrade: a refused client gets a normal answer
+  case get_header(request.headers, "Authorization") {
+    Some("Bearer secret-token") -> handle_events(request, context, services)
+    _ -> create_text_response(unauthorized, "Unauthorized")
   }
 }
 
-pub fn tick_event(count: Int) -> sse.Event {
-  sse.event("{\"count\": " <> int.to_string(count) <> "}")
-  |> sse.event_name("tick")
-  |> sse.event_id(int.to_string(count))
+fn handle_message(
+  state: State,
+  _message: Tick,
+  connection: SSEConnection,
+  _dependencies: Dependencies,
+) -> Action(State, Tick) {
+  case handle_event(connection, tick_event(state.count)) {
+    Ok(Nil) -> {
+      // Schedule the next tick
+      send_after(state.self, 1000, Tick)
+      create_continuation(State(..state, count: state.count + 1))
+    }
+    // The client has gone away, so stop the actor
+    Error(EventWriteFailed) -> stop_connection()
+  }
 }
 ```
 
@@ -258,48 +290,48 @@ pub fn tick_event(count: Int) -> sse.Event {
 
 SSE events are built with a pipeline of builder functions:
 
-### Building events <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_events.gleam#L7-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Building events <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_events.gleam#L11-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-pub fn build_minimal_event() -> sse.Event {
+pub fn build_minimal_event() -> Event {
   // Minimal event (data only)
   sse.event("hello world")
 }
 
-pub fn build_full_event() -> sse.Event {
+pub fn build_full_event() -> Event {
   // Event with all optional fields
   sse.event("{\"count\": 42}")
   // event: tick
-  |> sse.event_name("tick")
+  |> set_event_name("tick")
   // id: 42
-  |> sse.event_id("42")
+  |> set_event_id("42")
   // retry: 5000
-  |> sse.event_retry(5000)
+  |> set_event_retry(5000)
 }
 ```
 
 - `event(data)`: creates an event. The only required field.
-- `event_name(event, name)`: sets the event type. Clients filter on this
+- `set_event_name(event, name)`: sets the event type. Clients filter on this
   with `EventSource.addEventListener("name", ...)`.
-- `event_id(event, id)`: sets the event ID. The browser sends
+- `set_event_id(event, id)`: sets the event ID. The browser sends
   `Last-Event-ID` on reconnection so you can resume.
-- `event_retry(event, ms)`: tells the client how long to wait before
+- `set_event_retry(event, ms)`: tells the client how long to wait before
   reconnecting after a connection loss.
 
 To stop the actor when the client has gone away, check the result of
-`send_event`:
+`handle_event`:
 
-### Sending an event <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_events.gleam#L23-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Sending an event <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_events.gleam#L27-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn send_event_or_stop(
   state: state,
-  connection: sse.SSEConnection,
-  event: sse.Event,
-) -> sse.Action(state, message) {
-  case sse.send_event(connection, event) {
-    Ok(Nil) -> sse.continue_connection(state)
-    Error(Nil) -> sse.stop_connection()
+  connection: SSEConnection,
+  event: Event,
+) -> Action(state, message) {
+  case handle_event(connection, event) {
+    Ok(Nil) -> create_continuation(state)
+    Error(EventWriteFailed) -> stop_connection()
   }
 }
 ```
@@ -371,28 +403,38 @@ arrive.
 ### An SSE controller that uses a broadcaster <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_broadcast.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
+//// SSE guide: broadcasting
+////
+//// An SSE controller that subscribes to a broadcaster and sends each
+//// published event to the client, as shown in docs/guides/sse.md.
+
 import dream/http/request.{type Request}
 import dream/http/response.{type Response}
-import dream/servers/mist/sse
-import dream/services/broadcaster
-import gleam/erlang/process
-import gleam/int
-import gleam/option.{Some}
+import dream/servers/mist/sse.{
+  type Action, type SSEConnection, EventWriteFailed, create_continuation,
+  handle_event, set_event_id, stop_connection, upgrade_to_sse,
+}
+import dream/services/broadcaster.{
+  type Broadcaster, channel_to_selector, subscribe,
+}
+import gleam/erlang/process.{type Selector, type Subject}
+import gleam/int.{to_string}
+import gleam/option.{type Option, Some}
 
 pub type AppEvent {
   AppEvent(text: String)
 }
 
 pub type Dependencies {
-  Dependencies(event_bus: broadcaster.Broadcaster(AppEvent))
+  Dependencies(event_bus: Broadcaster(AppEvent))
 }
 
 pub fn handle_events(
   request: Request,
   _context,
-  event_bus: broadcaster.Broadcaster(AppEvent),
+  event_bus: Broadcaster(AppEvent),
 ) -> Response {
-  sse.upgrade_to_sse(
+  upgrade_to_sse(
     request,
     dependencies: Dependencies(event_bus: event_bus),
     on_init: handle_init,
@@ -401,28 +443,28 @@ pub fn handle_events(
 }
 
 pub fn handle_init(
-  _subject: process.Subject(AppEvent),
+  _subject: Subject(AppEvent),
   dependencies: Dependencies,
-) -> #(Int, option.Option(process.Selector(AppEvent))) {
+) -> #(Int, Option(Selector(AppEvent))) {
   let selector =
-    broadcaster.subscribe(dependencies.event_bus)
-    |> broadcaster.channel_to_selector
+    subscribe(dependencies.event_bus)
+    |> channel_to_selector
   #(0, Some(selector))
 }
 
 fn handle_message(
   count: Int,
   message: AppEvent,
-  connection: sse.SSEConnection,
+  connection: SSEConnection,
   _dependencies: Dependencies,
-) -> sse.Action(Int, AppEvent) {
+) -> Action(Int, AppEvent) {
   let AppEvent(text) = message
   let event =
     sse.event(text)
-    |> sse.event_id(int.to_string(count))
-  case sse.send_event(connection, event) {
-    Ok(Nil) -> sse.continue_connection(count + 1)
-    Error(Nil) -> sse.stop_connection()
+    |> set_event_id(to_string(count))
+  case handle_event(connection, event) {
+    Ok(Nil) -> create_continuation(count + 1)
+    Error(EventWriteFailed) -> stop_connection()
   }
 }
 ```
@@ -468,20 +510,22 @@ in the SSE response sent to the client.
 ### A CORS middleware on an SSE route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_middleware.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
+//// SSE guide: middleware
+////
+//// A router that adds a CORS header to the SSE response, as shown in
+//// docs/guides/sse.md.
+
 import dream/http/header.{Header}
 import dream/http/request.{Get}
 import dream/http/response.{Response}
 import dream/router.{route, router}
-import snippets/sse_guide_controller as sse_controller
+import snippets/sse_guide_controller.{handle_events}
 
 pub fn create_router() {
   router()
-  |> route(
-    method: Get,
-    path: "/events",
-    controller: sse_controller.handle_events,
-    middleware: [cors_middleware],
-  )
+  |> route(method: Get, path: "/events", controller: handle_events, middleware: [
+    cors_middleware,
+  ])
 }
 
 fn cors_middleware(request, context, services, next) {
@@ -525,20 +569,20 @@ Unauthorized
 
 `EventSource` treats a non-200 answer as fatal and stops reconnecting, so refuse with a status only when the client must not retry.
 
-When the client goes away (above, `head` closes the connection after a few lines), the next `send_event` returns `Error(Nil)`. Return `sse.stop_connection()` then, as `send_event_or_stop` in Step 5 does, and the actor ends. If you ignore the error, the actor keeps running and sends into a closed connection.
+When the client goes away (above, `head` closes the connection after a few lines), the next `handle_event` returns `Error(EventWriteFailed)`. Return `sse.stop_connection()` then, as `send_event_or_stop` in Step 5 does, and the actor ends. If you ignore the error, the actor keeps running and sends into a closed connection.
 
 ## Test your code
 
 The SSE connection needs a client, but the code around it doesn't. `tick_event` builds the event, `on_init` gets a subject that a test can make, and a controller can decide before the upgrade. This controller refuses a client without the token:
 
-### Decide before the upgrade <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_controller.gleam#L70-L76"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Decide before the upgrade <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_guide_controller.gleam#L57-L63"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn handle_private_events(request: Request, context, services) -> Response {
   // Decide before the upgrade: a refused client gets a normal answer
   case get_header(request.headers, "Authorization") {
     Some("Bearer secret-token") -> handle_events(request, context, services)
-    _ -> response.text_response(status.unauthorized, "Unauthorized")
+    _ -> create_text_response(unauthorized, "Unauthorized")
   }
 }
 ```
@@ -559,15 +603,123 @@ import dream/context.{EmptyContext}
 import dream/http/header.{type Header, Header}
 import dream/http/request.{type Request, Get, Http, Http1, Request, Text}
 import dream/router.{EmptyServices}
-import dream/servers/mist/sse
-import dream/services/broadcaster
+import dream/servers/mist/sse.{set_event_id, set_event_name}
+import dream/services/broadcaster.{publish, start_broadcaster}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import gleam/erlang/process
-import gleam/option.{None, Some}
+import gleam/erlang/process.{
+  type Selector, new_subject, receive, selector_receive,
+}
+import gleam/option.{type Option, None, Some}
 import snippets/sse_guide_broadcast.{AppEvent}
-import snippets/sse_guide_controller.{Dependencies, Tick}
+import snippets/sse_guide_controller.{
+  Dependencies, Tick, handle_private_events, tick_event,
+}
+
+pub fn tests() -> TestSuite {
+  describe("SSE ticker", [
+    group("tick_event", [
+      it("names the event tick and numbers it with the count", fn() {
+        // Act
+        let event = tick_event(3)
+
+        // Assert
+        event
+        |> should
+        |> be_equal(
+          sse.event("{\"count\": 3}")
+          |> set_event_name("tick")
+          |> set_event_id("3"),
+        )
+        |> or_fail_with("tick 3 should carry count 3, name tick and id 3")
+      }),
+    ]),
+    group("handle_private_events", [
+      it("answers 401 when the token is missing", fn() {
+        // Arrange
+        let request = events_request([])
+
+        // Act
+        let response =
+          handle_private_events(request, EmptyContext, EmptyServices)
+
+        // Assert
+        response.status
+        |> should
+        |> be_equal(401)
+        |> or_fail_with("a request without a token should get 401")
+      }),
+      it("upgrades when the token is right", fn() {
+        // Arrange
+        let request =
+          events_request([Header("Authorization", "Bearer secret-token")])
+
+        // Act
+        let response =
+          handle_private_events(request, EmptyContext, EmptyServices)
+
+        // Assert
+        response.status
+        |> should
+        |> be_equal(200)
+        |> or_fail_with("200 tells the server to upgrade to SSE")
+      }),
+    ]),
+    group("handle_init", [
+      it("starts the count at counter_start", fn() {
+        // Arrange
+        let subject = new_subject()
+
+        // Act
+        let #(state, _selector) =
+          sse_guide_controller.handle_init(
+            subject,
+            Dependencies(counter_start: 5),
+          )
+
+        // Assert
+        state.count
+        |> should
+        |> be_equal(5)
+        |> or_fail_with("the first tick should carry counter_start")
+      }),
+      it("sends the first tick to the actor", fn() {
+        // Arrange
+        let subject = new_subject()
+
+        // Act
+        let _started =
+          sse_guide_controller.handle_init(
+            subject,
+            Dependencies(counter_start: 0),
+          )
+
+        // Assert
+        receive(subject, 0)
+        |> should
+        |> be_equal(Ok(Tick))
+        |> or_fail_with("on_init should send Tick to its own subject")
+      }),
+      it("subscribes the actor to the event bus", fn() {
+        // Arrange
+        let assert Ok(event_bus) = start_broadcaster()
+        let dependencies = sse_guide_broadcast.Dependencies(event_bus:)
+        let #(_count, selector) =
+          sse_guide_broadcast.handle_init(new_subject(), dependencies)
+
+        // Act
+        publish(event_bus, AppEvent("hello"))
+
+        // Assert
+        receive_from(selector)
+        |> should
+        |> be_equal(Ok(AppEvent("hello")))
+        |> or_fail_with("a published event should reach the actor")
+      }),
+    ]),
+  ])
+}
 
 fn events_request(headers: List(Header)) -> Request {
   Request(
@@ -588,123 +740,9 @@ fn events_request(headers: List(Header)) -> Request {
   )
 }
 
-pub fn tests() -> TestSuite {
-  describe("SSE ticker", [
-    group("tick_event", [
-      it("names the event tick and numbers it with the count", fn() {
-        // Act
-        let event = sse_guide_controller.tick_event(3)
-
-        // Assert
-        event
-        |> should
-        |> be_equal(
-          sse.event("{\"count\": 3}")
-          |> sse.event_name("tick")
-          |> sse.event_id("3"),
-        )
-        |> or_fail_with("tick 3 should carry count 3, name tick and id 3")
-      }),
-    ]),
-    group("handle_private_events", [
-      it("answers 401 when the token is missing", fn() {
-        // Arrange
-        let request = events_request([])
-
-        // Act
-        let response =
-          sse_guide_controller.handle_private_events(
-            request,
-            EmptyContext,
-            EmptyServices,
-          )
-
-        // Assert
-        response.status
-        |> should
-        |> be_equal(401)
-        |> or_fail_with("a request without a token should get 401")
-      }),
-      it("upgrades when the token is right", fn() {
-        // Arrange
-        let request =
-          events_request([Header("Authorization", "Bearer secret-token")])
-
-        // Act
-        let response =
-          sse_guide_controller.handle_private_events(
-            request,
-            EmptyContext,
-            EmptyServices,
-          )
-
-        // Assert
-        response.status
-        |> should
-        |> be_equal(200)
-        |> or_fail_with("200 tells the server to upgrade to SSE")
-      }),
-    ]),
-    group("handle_init", [
-      it("starts the count at counter_start", fn() {
-        // Arrange
-        let subject = process.new_subject()
-
-        // Act
-        let #(state, _selector) =
-          sse_guide_controller.handle_init(
-            subject,
-            Dependencies(counter_start: 5),
-          )
-
-        // Assert
-        state.count
-        |> should
-        |> be_equal(5)
-        |> or_fail_with("the first tick should carry counter_start")
-      }),
-      it("sends the first tick to the actor", fn() {
-        // Arrange
-        let subject = process.new_subject()
-
-        // Act
-        let _started =
-          sse_guide_controller.handle_init(
-            subject,
-            Dependencies(counter_start: 0),
-          )
-
-        // Assert
-        process.receive(subject, 0)
-        |> should
-        |> be_equal(Ok(Tick))
-        |> or_fail_with("on_init should send Tick to its own subject")
-      }),
-      it("subscribes the actor to the event bus", fn() {
-        // Arrange
-        let assert Ok(event_bus) = broadcaster.start_broadcaster()
-        let dependencies = sse_guide_broadcast.Dependencies(event_bus:)
-        let #(_count, selector) =
-          sse_guide_broadcast.handle_init(process.new_subject(), dependencies)
-
-        // Act
-        broadcaster.publish(event_bus, AppEvent("hello"))
-
-        // Assert
-        receive_from(selector)
-        |> should
-        |> be_equal(Ok(AppEvent("hello")))
-        |> or_fail_with("a published event should reach the actor")
-      }),
-    ]),
-  ])
-}
-
-fn receive_from(
-  selector: option.Option(process.Selector(message)),
-) -> Result(message, Nil) {
+fn receive_from(selector: Option(Selector(message))) -> Result(message, Nil) {
   case selector {
-    Some(selector) -> process.selector_receive(selector, 100)
+    Some(selector) -> selector_receive(selector, 100)
     None -> Error(Nil)
   }
 }
@@ -749,7 +787,7 @@ To run them:
 
 ## Common pitfalls
 
-- **The actor keeps running after the client left.** Check the result of `send_event` and return `sse.stop_connection()` on `Error(Nil)`.
+- **The actor keeps running after the client left.** Check the result of `handle_event` and return `sse.stop_connection()` on `Error(EventWriteFailed)`.
 - **A proxy buffers the stream.** Some proxies hold a response until it ends. Turn buffering off for the SSE path (for nginx, `proxy_buffering off`), or the browser sees nothing.
 - **Work in the controller.** The controller only upgrades. Start timers and subscriptions in `on_init`, which runs in the actor.
 - **Browser connection limits.** Over HTTP/1.1 a browser opens few connections to one host, and each SSE stream holds one. Serve over HTTP/2, see [Serve HTTPS and HTTP/2](https://hexdocs.pm/dream/3.0.0/guides/http2.html), or share one stream between tabs.
@@ -757,7 +795,7 @@ To run them:
 ## Where to go next
 
 - Read the source for `src/dream/servers/mist/sse.gleam` to see the full
-  API (`SSEConnection`, `Event`, `Action`, `send_event`, etc.).
+  API (`SSEConnection`, `Event`, `Action`, `handle_event`, etc.).
 - Explore `src/dream/services/broadcaster.gleam` for the pub/sub
   implementation.
 - Run and modify the [`examples/sse/`](https://github.com/TrustBound/dream/tree/3.0.0/examples/sse) example to

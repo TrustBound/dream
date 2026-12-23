@@ -2,18 +2,6 @@
 //// functions of dream_postgres and dream_migrate are stood in below, so the
 //// test needs no database.
 
-pub fn run_all(
-  connection: Connection,
-  plan: Transaction,
-  settings: Settings,
-  database: Database,
-) -> #(Result(Nil, String), Result(Int, String)) {
-  let created = run_sql("CREATE TABLE notes (id int)", connection)
-  let saved = run_transaction(plan, save_note)
-  let Nil = run_command_line(settings, database)
-  #(created, saved)
-}
-
 pub type Connection {
   Connection
 }
@@ -28,6 +16,18 @@ pub type Settings {
 
 pub type Database {
   Database(url: String)
+}
+
+pub fn run_all(
+  plan: Transaction,
+  settings: Settings,
+  database: Database,
+  connection: Connection,
+) -> #(Result(Nil, String), Result(Int, String)) {
+  let created = run_sql("CREATE TABLE notes (id int)", connection)
+  let saved = run_transaction(plan, save_note)
+  let Nil = run_command_line(settings, database)
+  #(created, saved)
 }
 
 pub fn run_sql(_sql: String, _connection: Connection) -> Result(Nil, String) {

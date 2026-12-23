@@ -1,31 +1,33 @@
 //// Doc comment example: dream/servers/mist/listen_with_handle
 
 import dream/http/request.{Get}
-import dream/http/response.{text_response}
-import dream/http/status
+import dream/http/response.{create_text_response}
+import dream/http/status.{ok}
 import dream/router.{route}
-import dream/servers/mist/server.{listen_with_handle, router, server, stop}
-import dream_http_client/client
-import gleam/http
-import gleam/result
+import dream/servers/mist/server.{router, server, start_with_handle, stop}
+import dream_http_client/client.{
+  type HttpResponse, type SendError, body_text, host, new, path, scheme, send,
+}
+import gleam/http.{Http}
+import gleam/result.{replace_error}
 
 pub fn test_server(port: Int) -> Result(String, String) {
   // Start server and get handle
   let started =
     server()
     |> router(test_router())
-    |> listen_with_handle(port)
+    |> start_with_handle(port)
 
   case started {
     Ok(handle) -> {
       // Make test requests
       let response =
-        client.new()
-        |> client.scheme(http.Http)
-        |> client.host("localhost")
+        new()
+        |> scheme(Http)
+        |> host("localhost")
         |> client.port(port)
-        |> client.path("/test")
-        |> client.send()
+        |> path("/test")
+        |> send()
 
       // Stop the server
       stop(handle)
@@ -36,12 +38,12 @@ pub fn test_server(port: Int) -> Result(String, String) {
 }
 
 fn response_body(
-  response: Result(client.HttpResponse, client.SendError),
+  response: Result(HttpResponse, SendError),
 ) -> Result(String, String) {
   case response {
     Ok(response) ->
-      client.body_text(response)
-      |> result.replace_error("the body is not text")
+      body_text(response)
+      |> replace_error("the body is not text")
     Error(_send_error) -> Error("request failed")
   }
 }
@@ -52,5 +54,5 @@ fn test_router() {
 }
 
 fn index(_request, _context, _services) {
-  text_response(status.ok, "test passed")
+  create_text_response(ok, "test passed")
 }

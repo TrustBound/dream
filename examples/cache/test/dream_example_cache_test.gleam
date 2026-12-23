@@ -1,10 +1,10 @@
-import cache_tests
+import cache_tests.{tests}
 import dream_test/reporters/bdd
-import dream_test/runner
+import dream_test/runner.{exit_on_failure, results_reporters, run}
 
 pub fn main() {
-  runner.new([cache_tests.tests()])
-  |> runner.results_reporters([bdd.new()])
-  |> runner.exit_on_failure()
-  |> runner.run()
+  runner.new([tests()])
+  |> results_reporters([bdd.new()])
+  |> exit_on_failure()
+  |> run()
 }

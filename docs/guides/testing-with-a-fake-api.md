@@ -43,7 +43,7 @@ The app needs the HTTP client:
 ### The dependency of the app <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/fake_api/gleam.toml#L8"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_http_client = { git = "https://github.com/TrustBound/dream_http_client.git", ref = "670b51b63a9e98e56cc52893321c10f5f13b2488" }
+dream_http_client = ">= 6.0.1 and < 7.0.0"
 ```
 
 The tests need the mock server, Dream Test, `envoy` to read one environment variable, and `simplifile` to read the expected reports:
@@ -52,7 +52,7 @@ The tests need the mock server, Dream Test, `envoy` to read one environment vari
 
 ```toml
 dream_mock_server = ">= 2.0.0 and < 3.0.0"
-dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "29e20450d9dd4cb86337b32395f2867adda99345" }
+dream_test = ">= 3.1.0 and < 4.0.0"
 envoy = ">= 1.0.2 and < 2.0.0"
 simplifile = ">= 2.3.0 and < 3.0.0"
 ```
@@ -89,31 +89,30 @@ A Dream controller gets its dependencies from the services, and a test makes its
 
 The news service gives each feed as a URL. So the app keeps one complete request, path included, for each feed:
 
-### The services of the news app <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/fake_api/src/services.gleam#L7-L30"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The services of the news app <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/fake_api/src/services.gleam#L7-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The news service gives each feed as its own URL, so the app keeps one
 /// request for each feed.
 pub type Services {
+  /// Provide the upstream news client to the controllers.
   Services(headlines: ClientRequest, live: ClientRequest)
 }
 
 /// The services of the running app: the feeds of the news service at
 /// their real addresses. The app builds the requests one time, at start.
+///
+/// ```gleam
+/// import services.{initialize_services}
+///
+/// pub fn configure_application() {
+///   initialize_services()
+/// }
+/// ```
 pub fn initialize_services() -> Services {
   Services(
-    headlines: news_service.feed_request(
-      http.Https,
-      "news.example.com",
-      443,
-      "/v2/headlines",
-    ),
-    live: news_service.feed_request(
-      http.Https,
-      "news.example.com",
-      443,
-      "/v2/live",
-    ),
+    headlines: feed_request(Https, "news.example.com", 443, "/v2/headlines"),
+    live: feed_request(Https, "news.example.com", 443, "/v2/live"),
   )
 }
 ```
@@ -135,7 +134,7 @@ pub fn news_routes() -> List(MockRoute) {
     MockRoute(
       path: "/v2/headlines",
       path_match: Exact,
-      method: Some(http.Get),
+      method: Some(Get),
       status: 200,
       body: "{\"headlines\":["
         <> "{\"title\":\"Gleam on the BEAM\",\"url\":\"https://news.example.com/1\"},"
@@ -145,14 +144,14 @@ pub fn news_routes() -> List(MockRoute) {
     MockRoute(
       path: "/v2/headlines-unavailable",
       path_match: Exact,
-      method: Some(http.Get),
+      method: Some(Get),
       status: 503,
       body: "Service Unavailable",
     ),
     MockRoute(
       path: "/v2/headlines-not-json",
       path_match: Exact,
-      method: Some(http.Get),
+      method: Some(Get),
       status: 200,
       body: "<html>Down for maintenance</html>",
     ),
@@ -191,7 +190,7 @@ pub fn news_routes() -> List(MockRoute) {
     MockRoute(
       path: "/v2/headlines",
       path_match: Exact,
-      method: Some(http.Get),
+      method: Some(Get),
       status: 200,
       body: "{\"headlines\":["
         <> "{\"title\":\"Gleam on the BEAM\",\"url\":\"https://news.example.com/1\"},"
@@ -201,14 +200,14 @@ pub fn news_routes() -> List(MockRoute) {
     MockRoute(
       path: "/v2/headlines-unavailable",
       path_match: Exact,
-      method: Some(http.Get),
+      method: Some(Get),
       status: 503,
       body: "Service Unavailable",
     ),
     MockRoute(
       path: "/v2/headlines-not-json",
       path_match: Exact,
-      method: Some(http.Get),
+      method: Some(Get),
       status: 200,
       body: "<html>Down for maintenance</html>",
     ),
@@ -218,15 +217,15 @@ pub fn news_routes() -> List(MockRoute) {
 /// Starts both servers. When the second one cannot start, it stops the
 /// first one, so that no server stays on after a failed setup.
 pub fn start() -> Result(FakeNews, String) {
-  use answers <- result.try(
-    server.start_with_config(answers_port, news_routes())
-    |> result.map_error(string.inspect),
+  use answers <- try(
+    start_with_config(answers_port, news_routes())
+    |> map_error(inspect),
   )
   case server.start(failures_port) {
     Ok(failures) -> Ok(FakeNews(answers:, failures:))
     Error(start_error) -> {
       server.stop(answers)
-      Error(string.inspect(start_error))
+      Error(inspect(start_error))
     }
   }
 }
@@ -255,8 +254,8 @@ Each test makes services with the feed that its case needs. `feed` builds the re
 /// The request of a feed at `path` on the fake, with a timeout of 500 ms,
 /// so that the test of a slow answer is fast.
 pub fn feed(port: Int, path: String) -> ClientRequest {
-  news_service.feed_request(http.Http, "localhost", port, path)
-  |> client.timeout(500)
+  feed_request(Http, "localhost", port, path)
+  |> timeout(500)
 }
 ```
 
@@ -264,7 +263,7 @@ The timeout of the app is 2 seconds. In the tests it is 500 ms, so the test of a
 
 The suite has two small helpers, one for each feed:
 
-### The services of one case <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/fake_api/test/news_tests.gleam#L144-L159"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The services of one case <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/fake_api/test/news_tests.gleam#L157-L172"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The services of the app with the headlines feed at `path` on `port`.
@@ -291,45 +290,57 @@ The tests send each request through the router of the app with `dream.route_requ
 
 Here is the start of the suite, with the setup, the happy path and the `503`:
 
-### The headlines and a 503 <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/fake_api/test/news_tests.gleam#L15-L50"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The headlines and a 503 <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/fake_api/test/news_tests.gleam#L18-L65"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-pub fn tests() -> TestSuite {
-  describe(
-    "News",
-    context.setup(fake_news_service.start, teardown: fake_news_service.stop),
-    [
-      group("GET /headlines", [
-        it("answers the headlines as JSON", fn(_fake: FakeNews) {
-          let services = news_services(answers_port, "/v2/headlines")
+      it("answers the headlines as JSON", fn(_fake: FakeNews) {
+        // Arrange
+        let services = news_services(answers_port, "/v2/headlines")
 
-          let answer = get(services, "/headlines")
+        // Act
+        let answer = get(services, "/headlines")
 
-          answer
-          |> should
-          |> be_equal(#(
-            200,
-            "{\"headlines\":["
-              <> "{\"title\":\"Gleam on the BEAM\",\"url\":\"https://news.example.com/1\"},"
-              <> "{\"title\":\"Dream 3.0.0\",\"url\":\"https://news.example.com/2\"}"
-              <> "]}",
-          ))
-          |> or_fail_with("GET /headlines should answer the headlines")
-        }),
-        it("answers 502 when the service answers 503", fn(_fake: FakeNews) {
-          let services =
-            news_services(answers_port, "/v2/headlines-unavailable")
+        // Assert
+        answer
+        |> should
+        |> be_equal(#(
+          200,
+          "{\"headlines\":["
+            <> "{\"title\":\"Gleam on the BEAM\",\"url\":\"https://news.example.com/1\"},"
+            <> "{\"title\":\"Dream 3.0.0\",\"url\":\"https://news.example.com/2\"}"
+            <> "]}",
+        ))
+        |> or_fail_with("GET /headlines should answer the headlines")
+      }),
+      it("answers 502 when the service answers 503", fn(_fake: FakeNews) {
+        // Arrange
+        let services = news_services(answers_port, "/v2/headlines-unavailable")
 
-          let answer = get(services, "/headlines")
+        // Act
+        let answer = get(services, "/headlines")
 
-          answer
-          |> should
-          |> be_equal(#(
-            502,
-            "{\"error\":\"The news service failed: HTTP 503\"}",
-          ))
-          |> or_fail_with("GET /headlines should answer 502")
-        }),
+        // Assert
+        answer
+        |> should
+        |> be_equal(#(502, "{\"error\":\"The news service failed: HTTP 503\"}"))
+        |> or_fail_with("GET /headlines should answer 502")
+      }),
+      it("answers 502 when the body is not JSON", fn(_fake: FakeNews) {
+        // Arrange
+        let services = news_services(answers_port, "/v2/headlines-not-json")
+
+        // Act
+        let answer = get(services, "/headlines")
+
+        // Assert
+        answer
+        |> should
+        |> be_equal(#(
+          502,
+          "{\"error\":\"The news service failed: The body is not a list of headlines: the JSON has the byte 0x3C\"}",
+        ))
+        |> or_fail_with("GET /headlines should answer 502")
+      }),
 ```
 
 Each test has three parts: the services of its case, one request, and one exact assertion on the status and the body. The `503` of the service becomes a `502` of our app, with the reason in the body. The test of the HTML page works the same way, and expects the `502` with the decode error.
@@ -338,35 +349,41 @@ Each test has three parts: the services of its case, one request, and one exact 
 
 A slow answer needs the built-in `/slow`, because config mode has no delay. A closed port needs no server at all:
 
-### A slow answer and a closed port <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/fake_api/test/news_tests.gleam#L64-L89"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A slow answer and a closed port <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/fake_api/test/news_tests.gleam#L66-L97"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-        it("answers 504 when the service is slow", fn(_fake: FakeNews) {
-          let services = news_services(failures_port, "/slow")
+      it("answers 504 when the service is slow", fn(_fake: FakeNews) {
+        // Arrange
+        let services = news_services(failures_port, "/slow")
 
-          let answer = get(services, "/headlines")
+        // Act
+        let answer = get(services, "/headlines")
 
-          answer
-          |> should
-          |> be_equal(#(
-            504,
-            "{\"error\":\"The news service did not answer in 500 ms\"}",
-          ))
-          |> or_fail_with("GET /headlines should answer 504")
-        }),
-        it("answers 502 when nothing listens", fn(_fake: FakeNews) {
-          let services = news_services(closed_port, "/v2/headlines")
+        // Assert
+        answer
+        |> should
+        |> be_equal(#(
+          504,
+          "{\"error\":\"The news service did not answer in 500 ms\"}",
+        ))
+        |> or_fail_with("GET /headlines should answer 504")
+      }),
+      it("answers 502 when nothing listens", fn(_fake: FakeNews) {
+        // Arrange
+        let services = news_services(closed_port, "/v2/headlines")
 
-          let answer = get(services, "/headlines")
+        // Act
+        let answer = get(services, "/headlines")
 
-          answer
-          |> should
-          |> be_equal(#(
-            502,
-            "{\"error\":\"The news service failed: Connection failed: Connection refused\"}",
-          ))
-          |> or_fail_with("GET /headlines should answer 502")
-        }),
+        // Assert
+        answer
+        |> should
+        |> be_equal(#(
+          502,
+          "{\"error\":\"The news service failed: Connection failed: Connection refused\"}",
+        ))
+        |> or_fail_with("GET /headlines should answer 502")
+      }),
 ```
 
 The first test points the headlines feed at `/slow` on the `failures` server. The client gives up after 500 ms, and the app answers `504`. The second test points the feed at `closed_port`. The connection fails at once, and the app answers `502`.
@@ -377,57 +394,64 @@ The test of the slow answer has a cost that you do not see in its own time. `/sl
 
 Config mode cannot stream, so the stream tests use the built-in stream endpoints. The app relays the lines of the live feed to its client:
 
-### The stream tests <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/fake_api/test/news_tests.gleam#L91-L138"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The stream tests <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/fake_api/test/news_tests.gleam#L99-L153"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-      group("GET /live", [
-        it("streams the feed line by line", fn(_fake: FakeNews) {
-          let services = live_services("/stream/json")
+    group("GET /live", [
+      it("streams the feed line by line", fn(_fake: FakeNews) {
+        // Arrange
+        let services = live_services("/stream/json")
 
+        // Act
+        let answer = get(services, "/live")
+
+        // Assert
+        answer
+        |> should
+        |> be_equal(#(
+          200,
+          "{\"event\":\"chunk\",\"number\":1,\"message\":\"JSON event 1\"}\n"
+            <> "{\"event\":\"chunk\",\"number\":2,\"message\":\"JSON event 2\"}\n"
+            <> "{\"event\":\"chunk\",\"number\":3,\"message\":\"JSON event 3\"}\n"
+            <> "{\"event\":\"chunk\",\"number\":4,\"message\":\"JSON event 4\"}\n"
+            <> "{\"event\":\"chunk\",\"number\":5,\"message\":\"JSON event 5\"}\n",
+        ))
+        |> or_fail_with("GET /live should stream the five lines")
+      }),
+      it("answers 502 when the stream starts with 500", fn(_fake: FakeNews) {
+        // Arrange
+        let services = live_services("/stream/error")
+
+        // Act
+        let answer = get(services, "/live")
+
+        // Assert
+        answer
+        |> should
+        |> be_equal(#(502, "{\"error\":\"The news service failed: HTTP 500\"}"))
+        |> or_fail_with("GET /live should answer 502")
+      }),
+      it(
+        "ends the stream with the failure when the connection drops",
+        fn(_fake: FakeNews) {
+          // Arrange
+          let services = live_services("/stream/drop")
+
+          // Act
           let answer = get(services, "/live")
 
+          // Assert
           answer
           |> should
           |> be_equal(#(
             200,
-            "{\"event\":\"chunk\",\"number\":1,\"message\":\"JSON event 1\"}\n"
-              <> "{\"event\":\"chunk\",\"number\":2,\"message\":\"JSON event 2\"}\n"
-              <> "{\"event\":\"chunk\",\"number\":3,\"message\":\"JSON event 3\"}\n"
-              <> "{\"event\":\"chunk\",\"number\":4,\"message\":\"JSON event 4\"}\n"
-              <> "{\"event\":\"chunk\",\"number\":5,\"message\":\"JSON event 5\"}\n",
+            "Drop chunk 1\nDrop chunk 2\n"
+              <> "The news service failed: Remote closed connection\n",
           ))
-          |> or_fail_with("GET /live should stream the five lines")
-        }),
-        it("answers 502 when the stream starts with 500", fn(_fake: FakeNews) {
-          let services = live_services("/stream/error")
-
-          let answer = get(services, "/live")
-
-          answer
-          |> should
-          |> be_equal(#(
-            502,
-            "{\"error\":\"The news service failed: HTTP 500\"}",
-          ))
-          |> or_fail_with("GET /live should answer 502")
-        }),
-        it(
-          "ends the stream with the failure when the connection drops",
-          fn(_fake: FakeNews) {
-            let services = live_services("/stream/drop")
-
-            let answer = get(services, "/live")
-
-            answer
-            |> should
-            |> be_equal(#(
-              200,
-              "Drop chunk 1\nDrop chunk 2\n"
-                <> "The news service failed: Remote closed connection\n",
-            ))
-            |> or_fail_with("GET /live should end with the failure")
-          },
-        ),
+          |> or_fail_with("GET /live should end with the failure")
+        },
+      ),
+    ]),
 ```
 
 The first test checks that all 5 lines of `/stream/json` reach the client, in order. The lines are the fixed lines of the mock server, not news. That is enough to test the relay.
@@ -462,31 +486,29 @@ The example sets each time to `0ms` in its outputs, so that the outputs do not c
 
 The fake proves the app against our idea of the service. If the idea is wrong, every test can pass while production fails. A contract test is a small guard. It is one assertion about the shape that the app needs, and it runs against both sides: always against the fake, and against the real service when you give its URL.
 
-### The contract suite <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/fake_api/test/contract_tests.gleam#L24-L63"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The contract suite <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/fake_api/test/contract_tests.gleam#L24-L67"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn tests() -> TestSuite {
-  describe(
-    "The headlines contract",
-    context.setup(start_fake, teardown: stop_fake),
-    [
-      it("holds for the fake", fn(_fake: ServerHandle) {
-        let headlines = feed(contract_port, "/v2/headlines")
+  describe("The headlines contract", setup(start_fake, teardown: stop_fake), [
+    it("holds for the fake", fn(_fake: ServerHandle) {
+      // Act
+      let headlines = feed(contract_port, "/v2/headlines")
 
-        has_headlines(headlines)
-      }),
-      real_service_test(envoy.get("NEWS_HEADLINES_URL")),
-    ],
-  )
+      // Assert
+      match_headlines(headlines)
+    }),
+    real_service_test(get("NEWS_HEADLINES_URL")),
+  ])
 }
 
 /// Passes when the feed answers at least one headline with a title and a
 /// URL: the shape that the app needs.
-fn has_headlines(feed: ClientRequest) -> Result(AssertionResult, String) {
-  let count = news_service.get_headlines(feed) |> result.map(list.length)
+fn match_headlines(feed: ClientRequest) -> Result(AssertionResult, String) {
+  let count = get_headlines(feed) |> map(length)
 
   count
-  |> result.map(fn(count) { count > 0 })
+  |> map(fn(count) { count > 0 })
   |> should
   |> be_equal(Ok(True))
   |> or_fail_with("the feed should answer at least one headline")
@@ -496,12 +518,18 @@ fn real_service_test(url: Result(String, Nil)) -> ContextNode(ServerHandle) {
   case url {
     Ok(text) ->
       it("holds for the real service", fn(_fake: ServerHandle) {
-        use headlines <- result.try(real_feed(text))
-        has_headlines(headlines)
+        // Act
+        use headlines <- try(real_feed(text))
+        // Assert
+        match_headlines(headlines)
       })
     Error(Nil) ->
       skip("holds for the real service", fn(_fake: ServerHandle) {
-        Error("Set NEWS_HEADLINES_URL to run it")
+        // Act
+        let failure = "Set NEWS_HEADLINES_URL to run it"
+
+        // Assert
+        Error(failure)
       })
   }
 }

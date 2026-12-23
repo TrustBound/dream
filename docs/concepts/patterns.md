@@ -174,7 +174,7 @@ where to learn more about each.
 **What it is**
 
 - **Ingress streaming** – `request.body` is
-  `Stream(Yielder(Result(BitArray, BodyReadError)))` on a `stream_route`,
+  `Stream(Yielder(Result(BitArray, BodyReadError)))` on a `route_stream`,
   for large request bodies (uploads, proxying). An `Error` item means that
   a read from the connection failed.
 - **Egress streaming** – `ResponseBody.Stream` for large responses or
@@ -200,7 +200,7 @@ where to learn more about each.
 **What it is**
 
 - WebSocket upgrade pattern using
-  `dream/servers/mist/websocket.upgrade_websocket`.
+  `dream/servers/mist/websocket.start_websocket`.
 - Broadcaster service (`dream/services/broadcaster`) for pub/sub style
   fan-out.
 - Handlers: `on_init`, `on_message`, `on_close` work with typed

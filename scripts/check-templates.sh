@@ -9,18 +9,20 @@ trap 'rm -r "$WORK"' EXIT
 
 mkdir "$WORK/snippets"
 cp test/snippets/*.matcha "$WORK/snippets/"
-(cd "$WORK/snippets" && matcha > /dev/null)
+python3 scripts/format_templates.py "$WORK/snippets"
 gleam format "$WORK/snippets"
 for generated in "$WORK"/snippets/*.gleam; do
   diff -u "test/snippets/$(basename "$generated")" "$generated"
 done
 
+mkdir "$WORK/scripts"
+cp scripts/format_templates.py "$WORK/scripts/"
 for example in websocket_chat multi_format tasks; do
-  mkdir -p "$WORK/$example/test"
-  cp -R "examples/$example/src" "examples/$example/Makefile" "$WORK/$example/"
-  cp "examples/$example/test/templates.sh" "$WORK/$example/test/"
-  (cd "$WORK/$example" && sh test/templates.sh > /dev/null)
-  diff -ru "examples/$example/src" "$WORK/$example/src"
+  mkdir -p "$WORK/examples/$example/test"
+  cp -R "examples/$example/src" "examples/$example/Makefile" "$WORK/examples/$example/"
+  cp "examples/$example/test/templates.sh" "$WORK/examples/$example/test/"
+  (cd "$WORK/examples/$example" && sh test/templates.sh > /dev/null)
+  diff -ru "examples/$example/src" "$WORK/examples/$example/src"
 done
 
 echo "The generated template modules are up to date."

@@ -5,15 +5,19 @@ import dream/http/params.{
   get_optional_field, require_field, require_field_int, require_form,
   require_int, require_json, require_string,
 }
-import dream/http/request.{Get, Post}
+import dream/http/request.{Get, MalformedBody, Post, Request, Stream}
 import dream_test/matchers.{
   be_equal, be_none, be_ok, be_some, contain_string, have_length, or_fail_with,
   should,
 }
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
-import fixtures/request as test_request
-import gleam/dynamic/decode
+import fixtures/request.{
+  create_request, create_request_with_body, create_request_with_bytes,
+  create_request_with_params, create_streaming_request_from_strings,
+} as _
+import gleam/dynamic/decode.{type Decoder, field, int, string, success}
+import gleam/yielder.{from_list}
 import matchers/extract_error_message.{extract_error_message}
 import matchers/extract_field.{extract_field}
 
@@ -38,8 +42,7 @@ fn require_int_tests() -> UnitNode {
   group("require_int", [
     it("returns Ok with valid integer", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_params(Get, "/test", [#("id", "123")])
+      let request = create_request_with_params(Get, "/test", [#("id", "123")])
 
       // Act
       let result = require_int(request, "id")
@@ -53,7 +56,7 @@ fn require_int_tests() -> UnitNode {
     }),
     it("returns error for missing parameter", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/test")
+      let request = create_request(Get, "/test")
 
       // Act
       let result = require_int(request, "id")
@@ -67,8 +70,7 @@ fn require_int_tests() -> UnitNode {
     }),
     it("returns error for non-integer", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_params(Get, "/test", [#("id", "abc")])
+      let request = create_request_with_params(Get, "/test", [#("id", "abc")])
 
       // Act
       let result = require_int(request, "id")
@@ -82,8 +84,7 @@ fn require_int_tests() -> UnitNode {
     }),
     it("returns Ok with negative integer", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_params(Get, "/test", [#("id", "-42")])
+      let request = create_request_with_params(Get, "/test", [#("id", "-42")])
 
       // Act
       let result = require_int(request, "id")
@@ -97,8 +98,7 @@ fn require_int_tests() -> UnitNode {
     }),
     it("returns Ok with zero", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_params(Get, "/test", [#("id", "0")])
+      let request = create_request_with_params(Get, "/test", [#("id", "0")])
 
       // Act
       let result = require_int(request, "id")
@@ -113,7 +113,7 @@ fn require_int_tests() -> UnitNode {
     it("returns Ok with large integer", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_params(Get, "/test", [
+        create_request_with_params(Get, "/test", [
           #("id", "999999"),
         ])
 
@@ -135,7 +135,7 @@ fn require_string_tests() -> UnitNode {
     it("returns Ok with valid parameter", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_params(Get, "/test", [
+        create_request_with_params(Get, "/test", [
           #("name", "john"),
         ])
 
@@ -151,7 +151,7 @@ fn require_string_tests() -> UnitNode {
     }),
     it("returns error for missing parameter", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/test")
+      let request = create_request(Get, "/test")
 
       // Act
       let result = require_string(request, "name")
@@ -165,8 +165,7 @@ fn require_string_tests() -> UnitNode {
     }),
     it("returns Ok with empty string", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_params(Get, "/test", [#("name", "")])
+      let request = create_request_with_params(Get, "/test", [#("name", "")])
 
       // Act
       let result = require_string(request, "name")
@@ -181,7 +180,7 @@ fn require_string_tests() -> UnitNode {
     it("returns Ok with special characters", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_params(Get, "/test", [
+        create_request_with_params(Get, "/test", [
           #("name", "user@example"),
         ])
 
@@ -203,11 +202,7 @@ fn require_form_tests() -> UnitNode {
     it("parses valid form body", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_body(
-          Get,
-          "/test",
-          "title=Hello&description=World",
-        )
+        create_request_with_body(Get, "/test", "title=Hello&description=World")
 
       // Act
       let result = require_form(request)
@@ -222,11 +217,7 @@ fn require_form_tests() -> UnitNode {
     it("extracts title field correctly", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_body(
-          Get,
-          "/test",
-          "title=Hello&description=World",
-        )
+        create_request_with_body(Get, "/test", "title=Hello&description=World")
 
       // Act
       let result = require_form(request)
@@ -242,11 +233,7 @@ fn require_form_tests() -> UnitNode {
     it("extracts description field correctly", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_body(
-          Get,
-          "/test",
-          "title=Hello&description=World",
-        )
+        create_request_with_body(Get, "/test", "title=Hello&description=World")
 
       // Act
       let result = require_form(request)
@@ -261,7 +248,7 @@ fn require_form_tests() -> UnitNode {
     }),
     it("returns error for empty body", fn() {
       // Arrange
-      let request = test_request.create_request_with_body(Get, "/test", "")
+      let request = create_request_with_body(Get, "/test", "")
 
       // Act
       let result = require_form(request)
@@ -275,12 +262,7 @@ fn require_form_tests() -> UnitNode {
     }),
     it("decodes URL-encoded space", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_body(
-          Get,
-          "/test",
-          "name=hello%20world",
-        )
+      let request = create_request_with_body(Get, "/test", "name=hello%20world")
 
       // Act
       let result = require_form(request)
@@ -296,11 +278,7 @@ fn require_form_tests() -> UnitNode {
     it("decodes URL-encoded email", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_body(
-          Get,
-          "/test",
-          "email=user%40example.com",
-        )
+        create_request_with_body(Get, "/test", "email=user%40example.com")
 
       // Act
       let result = require_form(request)
@@ -315,8 +293,7 @@ fn require_form_tests() -> UnitNode {
     }),
     it("decodes plus sign as space", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_body(Get, "/test", "query=search+term")
+      let request = create_request_with_body(Get, "/test", "query=search+term")
 
       // Act
       let result = require_form(request)
@@ -331,8 +308,7 @@ fn require_form_tests() -> UnitNode {
     }),
     it("handles single field", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_body(Get, "/test", "title=Hello")
+      let request = create_request_with_body(Get, "/test", "title=Hello")
 
       // Act
       let result = require_form(request)
@@ -346,8 +322,7 @@ fn require_form_tests() -> UnitNode {
     }),
     it("handles field without value", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_body(Get, "/test", "flag&other=value")
+      let request = create_request_with_body(Get, "/test", "flag&other=value")
 
       // Act
       let result = require_form(request)
@@ -362,8 +337,7 @@ fn require_form_tests() -> UnitNode {
     }),
     it("keeps a value that contains an equals sign", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_body(Get, "/test", "token=a=b")
+      let request = create_request_with_body(Get, "/test", "token=a=b")
 
       // Act
       let result = require_form(request)
@@ -378,11 +352,7 @@ fn require_form_tests() -> UnitNode {
     it("keeps a field whose value ends in equals padding", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_body(
-          Get,
-          "/test",
-          "name=Ada&token=abc==",
-        )
+        create_request_with_body(Get, "/test", "name=Ada&token=abc==")
 
       // Act
       let result = require_form(request)
@@ -396,8 +366,7 @@ fn require_form_tests() -> UnitNode {
     }),
     it("decodes a percent-encoded equals sign", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_body(Get, "/test", "token=a%3Db")
+      let request = create_request_with_body(Get, "/test", "token=a%3Db")
 
       // Act
       let result = require_form(request)
@@ -411,7 +380,7 @@ fn require_form_tests() -> UnitNode {
     }),
     it("gives an empty value for a key without an equals sign", fn() {
       // Arrange
-      let request = test_request.create_request_with_body(Get, "/test", "key")
+      let request = create_request_with_body(Get, "/test", "key")
 
       // Act
       let result = require_form(request)
@@ -425,7 +394,7 @@ fn require_form_tests() -> UnitNode {
     }),
     it("gives an empty value for a key with an empty value", fn() {
       // Arrange
-      let request = test_request.create_request_with_body(Get, "/test", "key=")
+      let request = create_request_with_body(Get, "/test", "key=")
 
       // Act
       let result = require_form(request)
@@ -439,8 +408,7 @@ fn require_form_tests() -> UnitNode {
     }),
     it("skips an empty pair between two pairs", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_body(Get, "/test", "a=1&&b=2")
+      let request = create_request_with_body(Get, "/test", "a=1&&b=2")
 
       // Act
       let result = require_form(request)
@@ -454,7 +422,7 @@ fn require_form_tests() -> UnitNode {
     }),
     it("skips an empty pair after a trailing ampersand", fn() {
       // Arrange
-      let request = test_request.create_request_with_body(Get, "/test", "a=1&")
+      let request = create_request_with_body(Get, "/test", "a=1&")
 
       // Act
       let result = require_form(request)
@@ -469,7 +437,7 @@ fn require_form_tests() -> UnitNode {
     it("joins the decode messages of two wrong fields", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_body(
+        create_request_with_body(
           Post,
           "/tasks",
           "{\"title\":1,\"priority\":\"high\"}",
@@ -490,8 +458,7 @@ fn require_form_tests() -> UnitNode {
     }),
     it("returns BadRequest for a body that is not text", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_bytes(Post, "/test", <<0xFF, 0xD8>>)
+      let request = create_request_with_bytes(Post, "/test", <<0xFF, 0xD8>>)
 
       // Act
       let result = require_form(request)
@@ -505,7 +472,7 @@ fn require_form_tests() -> UnitNode {
     it("parses a form body that arrives as a Stream", fn() {
       // Arrange
       let request =
-        test_request.create_streaming_request_from_strings(Post, "/test", [
+        create_streaming_request_from_strings(Post, "/test", [
           "title=Buy",
           "+milk",
         ])
@@ -527,7 +494,7 @@ fn require_json_tests() -> UnitNode {
     it("decodes valid JSON to the exact value", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_body(
+        create_request_with_body(
           Post,
           "/tasks",
           "{\"title\":\"Buy milk\",\"priority\":2}",
@@ -544,8 +511,7 @@ fn require_json_tests() -> UnitNode {
     }),
     it("returns BadRequest with the parse message for bad JSON", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_body(Post, "/tasks", "{\"title\":")
+      let request = create_request_with_body(Post, "/tasks", "{\"title\":")
 
       // Act
       let result = require_json(request, task_decoder())
@@ -561,7 +527,7 @@ fn require_json_tests() -> UnitNode {
       fn() {
         // Arrange
         let request =
-          test_request.create_request_with_body(
+          create_request_with_body(
             Post,
             "/tasks",
             "{\"title\":\"Buy milk\",\"priority\":\"high\"}",
@@ -582,7 +548,7 @@ fn require_json_tests() -> UnitNode {
     it("returns BadRequest for a body that is not text", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_bytes(Post, "/tasks", <<
+        create_request_with_bytes(Post, "/tasks", <<
           0xFF,
           0xD8,
           0xFF,
@@ -601,10 +567,10 @@ fn require_json_tests() -> UnitNode {
   ])
 }
 
-fn task_decoder() -> decode.Decoder(#(String, Int)) {
-  use title <- decode.field("title", decode.string)
-  use priority <- decode.field("priority", decode.int)
-  decode.success(#(title, priority))
+fn task_decoder() -> Decoder(#(String, Int)) {
+  use title <- field("title", string)
+  use priority <- field("priority", int)
+  success(#(title, priority))
 }
 
 fn require_field_tests() -> UnitNode {
@@ -835,10 +801,24 @@ fn field_optional_tests() -> UnitNode {
 
 fn form_decoding_tests() -> UnitNode {
   group("form decoding", [
+    it("reports a stream interrupted before the form ended", fn() {
+      // Arrange
+      let stream = Stream(from_list([Ok(<<"q=":utf8>>), Error(MalformedBody)]))
+      let request = Request(..create_request(Post, "/form"), body: stream)
+
+      // Act
+      let actual = require_form(request)
+
+      // Assert
+      actual
+      |> should()
+      |> be_equal(Error(BadRequest("Could not read the complete request body")))
+      |> or_fail_with("A partial read cannot be parsed as a complete form")
+    }),
+
     it("keeps a form value that is not valid percent-encoding", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_body(Post, "/test", "q=100%zz+off")
+      let request = create_request_with_body(Post, "/test", "q=100%zz+off")
 
       // Act
       let result = require_form(request)

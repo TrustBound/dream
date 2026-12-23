@@ -50,8 +50,8 @@ pub fn describe_start(days: Range(Int)) -> String {
   case days {
     EmptyRange -> "empty"
     Range(lower: Unbounded, ..) -> "no start"
-    Range(lower: Inclusive(day), ..) -> "from day " <> int.to_string(day)
-    Range(lower: Exclusive(day), ..) -> "after day " <> int.to_string(day)
+    Range(lower: Inclusive(day), ..) -> "from day " <> to_string(day)
+    Range(lower: Exclusive(day), ..) -> "after day " <> to_string(day)
   }
 }
 ```
@@ -78,7 +78,7 @@ Gleam does not re-export a type. The compiler replaces an alias with the type it
 
 ```gleam
 pub type PoolName =
-  process.Name(pool_message.PoolMessage(Settings))
+  Name(PoolMessage(Settings))
 ```
 
 ✅ **Good:** the public module declares the type. Hidden modules work with plain functions and values. The public module puts them together.

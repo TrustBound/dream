@@ -40,10 +40,10 @@ You need a Dream app, and Dream Test for its tests. If you do not have them, sta
 
 The app needs the HTTP client. The tests read the mode from the environment with `envoy`:
 
-### The dependencies <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/gleam.toml#L8-L8"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The dependencies <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/gleam.toml#L8"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_http_client = { git = "https://github.com/TrustBound/dream_http_client.git", ref = "670b51b63a9e98e56cc52893321c10f5f13b2488" }
+dream_http_client = ">= 6.0.1 and < 7.0.0"
 ```
 
 The record run uses [`dream_mock_server`](https://hexdocs.pm/dream_mock_server/2.0.0/) as a fake carrier API, so this guide needs no internet. With a real API, you do not need it:
@@ -52,7 +52,7 @@ The record run uses [`dream_mock_server`](https://hexdocs.pm/dream_mock_server/2
 
 ```toml
 dream_mock_server = ">= 2.0.0 and < 3.0.0"
-dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "29e20450d9dd4cb86337b32395f2867adda99345" }
+dream_test = ">= 3.1.0 and < 4.0.0"
 ```
 
 ## Which mode to use
@@ -73,54 +73,71 @@ A Dream controller gets three values: the request, the context and the services.
 
 The parcels app keeps the base request of the carrier API in its services. The base request has the scheme, the host, the port and the headers, with the token:
 
-### The services of the parcels app <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/src/parcels/services.gleam#L8-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The services of the parcels app <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/src/parcels/services.gleam#L11-L37"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Services {
+  /// Provide the parcel tracking client to the controllers.
   Services(carrier: ClientRequest)
 }
 
 /// The services of the running app: the carrier API at its real address,
 /// with the token from the environment variable `CARRIER_TOKEN`.
+///
+/// ```gleam
+/// import parcels/services.{initialize_services}
+///
+/// pub fn configure_application() {
+///   initialize_services()
+/// }
+/// ```
 pub fn initialize_services() -> Result(Services, String) {
-  use token <- result.try(
-    envoy.get("CARRIER_TOKEN")
-    |> result.replace_error("Set CARRIER_TOKEN to the token of the carrier API"),
+  use token <- try(
+    get("CARRIER_TOKEN")
+    |> replace_error("Set CARRIER_TOKEN to the token of the carrier API"),
   )
   let carrier =
-    client.new()
-    |> client.scheme(http.Https)
-    |> client.host("api.carrier.example")
-    |> client.add_header("authorization", "Bearer " <> token)
+    new()
+    |> scheme(Https)
+    |> host("api.carrier.example")
+    |> add_header("authorization", "Bearer " <> token)
   Ok(Services(carrier:))
 }
 ```
 
 The client of the carrier API takes the base request as its first parameter, and adds only the path:
 
-### Ask the carrier for a parcel <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/src/parcels/carrier.gleam#L21-L35"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Ask the carrier for a parcel <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/src/parcels/carrier.gleam#L29-L51"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The parcel with `code`, from `GET /v1/parcels/<code>`.
+///
+/// ```gleam
+/// import parcels/carrier.{track}
+///
+/// pub fn preview(carrier) {
+///   track(carrier, "PKG-42")
+/// }
+/// ```
 pub fn track(
   carrier: ClientRequest,
   code: String,
 ) -> Result(Parcel, CarrierError) {
-  case carrier |> client.path("/v1/parcels/" <> code) |> client.send() {
-    Ok(response) -> decode_parcel(response.body)
-    Error(client.ResponseError(response:)) if response.status == 404 ->
+  case carrier |> path("/v1/parcels/" <> code) |> send() {
+    Ok(response) -> parse_parcel(response.body)
+    Error(ResponseError(response:)) if response.status == 404 ->
       Error(UnknownParcel(code))
-    Error(client.ResponseError(response:)) ->
-      Error(CarrierFailed("HTTP " <> int.to_string(response.status)))
-    Error(client.RequestError(error:)) ->
-      Error(CarrierFailed(client.transport_error_to_string(error)))
+    Error(ResponseError(response:)) ->
+      Error(CarrierFailed("HTTP " <> to_string(response.status)))
+    Error(RequestError(error:)) ->
+      Error(CarrierFailed(transport_error_to_string(error)))
   }
 }
 ```
 
 The controller of `GET /parcels/:code` gives `services.carrier` to `track`, and turns the result into a response:
 
-### The parcels controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/src/parcels/parcels_controller.gleam#L14-L31"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The parcels controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/src/parcels/parcels_controller.gleam#L24-L37"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn show(
@@ -129,16 +146,12 @@ pub fn show(
   services: Services,
 ) -> Response {
   case require_string(request, "code") {
-    Error(_) -> json_response(status.bad_request, error_json("No parcel code"))
-    Ok(code) ->
-      case carrier.track(services.carrier, code) {
-        Ok(parcel) -> json_response(status.ok, parcel_json(parcel))
-        Error(UnknownParcel(code:)) ->
-          json_response(status.not_found, error_json("No parcel " <> code))
-        // The body names the cause, so a failed test shows it
-        Error(CarrierFailed(reason:)) ->
-          text_response(bad_gateway, "The carrier API failed:\n" <> reason)
-      }
+    Error(reason) ->
+      create_json_response(
+        error_to_status_code(reason),
+        format_error_json("No parcel code"),
+      )
+    Ok(code) -> get_tracking_response(services, code)
   }
 }
 ```
@@ -167,7 +180,7 @@ pub const carrier_port = 19_870
 /// `RECORDER_MODE=record gleam test` records. With no `RECORDER_MODE`,
 /// the tests play back, so CI needs no network.
 pub fn recorder_mode() -> Result(recorder.Mode, String) {
-  case envoy.get("RECORDER_MODE") {
+  case get("RECORDER_MODE") {
     Ok(text) -> recorder.parse_mode(text)
     Error(Nil) -> Ok(recorder.Playback)
   }
@@ -188,14 +201,14 @@ A recorder is a process. Something must start it before the first test and stop 
 /// Starts a recorder in `mode`, and the services of the app with it. Only
 /// a run that sends requests starts the fake carrier API.
 pub fn start_app(mode: recorder.Mode, port: Int) -> Result(App, String) {
-  use carrier <- result.try(case mode {
+  use carrier <- try(case mode {
     recorder.Playback -> Ok(None)
     recorder.Record | recorder.Passthrough ->
       start_fake_carrier(port)
       |> result.map(Some)
-      |> result.map_error(string.inspect)
+      |> map_error(inspect)
   })
-  use recorder <- result.try(
+  use recorder <- try(
     recorder.new()
     |> recorder.directory("test/recordings/carrier")
     |> recorder.mode(mode)
@@ -204,18 +217,18 @@ pub fn start_app(mode: recorder.Mode, port: Int) -> Result(App, String) {
     |> recorder.start(),
   )
   let base =
-    client.new()
-    |> client.scheme(http.Http)
-    |> client.host("localhost")
+    new()
+    |> scheme(Http)
+    |> host("localhost")
     |> client.port(port)
-    |> client.add_header("authorization", "Bearer test-carrier-token")
+    |> add_header("authorization", "Bearer test-carrier-token")
     |> client.recorder(recorder)
   Ok(App(services: Services(carrier: base), recorder:, carrier:))
 }
 
 pub fn stop_app(app: App) -> Result(Nil, String) {
   let stopped = recorder.stop(app.recorder)
-  option.map(app.carrier, server.stop)
+  option.map(app.carrier, stop)
   stopped
 }
 ```
@@ -230,24 +243,24 @@ How it works:
 
 The fake carrier API of the record run has two parcels, and a `404` for every other code:
 
-### The fake carrier API <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_http/carrier_setup.gleam#L102-L128"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The fake carrier API <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_http/carrier_setup.gleam#L99-L125"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The fake carrier API of a record run: two parcels, and a 404 for the
 /// rest. With the real API, leave it out and point the base request at it.
 fn start_fake_carrier(port: Int) {
-  server.start_with_config(port, [
+  start_with_config(port, [
     MockRoute(
       path: "/v1/parcels/PX-100",
       path_match: Exact,
-      method: Some(http.Get),
+      method: Some(Get),
       status: 200,
       body: "{\"code\":\"PX-100\",\"status\":\"in_transit\",\"eta\":\"2026-12-02\"}",
     ),
     MockRoute(
       path: "/v1/parcels/PX-200",
       path_match: Exact,
-      method: Some(http.Get),
+      method: Some(Get),
       status: 200,
       body: "{\"code\":\"PX-200\",\"status\":\"delivered\",\"eta\":\"2026-11-20\"}",
     ),
@@ -266,49 +279,47 @@ fn start_fake_carrier(port: Int) {
 
 Each test sends a request through the router of the app with `dream.route_request`, as the server does, with the services of the test. The tests check what a client of your app sees: the status and the body.
 
-### The parcels suite <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_http/parcels_tests.gleam#L19-L45"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The parcels suite <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_http/parcels_tests.gleam#L19-L80"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn tests() -> TestSuite {
-  describe("Parcels", context.setup(start_parcels_app, teardown: stop_app), [
+  describe("Parcels", setup(start_parcels_app, teardown: stop_app), [
     it("shows a parcel on its way", fn(app: App) {
-      get(app, "/parcels/PX-100")
+      // Act
+      let actual_value = get(app, "/parcels/PX-100")
+
+      // Assert
+      actual_value
       |> have_answer(
         200,
         "{\"code\":\"PX-100\",\"status\":\"in_transit\",\"eta\":\"2026-12-02\"}",
       )
     }),
     it("shows a delivered parcel", fn(app: App) {
-      get(app, "/parcels/PX-200")
+      // Act
+      let actual_value = get(app, "/parcels/PX-200")
+
+      // Assert
+      actual_value
       |> have_answer(
         200,
         "{\"code\":\"PX-200\",\"status\":\"delivered\",\"eta\":\"2026-11-20\"}",
       )
     }),
     it("answers 404 for a parcel the carrier does not know", fn(app: App) {
-      get(app, "/parcels/PX-404")
-      |> have_answer(404, "{\"error\":\"No parcel PX-404\"}")
+      // Act
+      let actual_value = get(app, "/parcels/PX-404")
+
+      // Assert
+      actual_value |> have_answer(404, "{\"error\":\"No parcel PX-404\"}")
     }),
   ])
 }
 
-fn start_parcels_app() -> Result(App, String) {
-  use mode <- result.try(recorder_mode())
-  start_app(mode, carrier_port)
-}
-```
-
-The tests do not know the mode. The same three tests check the live API in a record run, and the files in a playback run. The third test checks an error status: a `404` of the carrier is a recording like any other.
-
-`get` sends the request, and `have_answer` checks it. When the carrier call fails, `have_answer` gives the body of the `502` to `fail_with`, so the report shows the reason line by line:
-
-### Send a request and check the answer <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_http/parcels_tests.gleam#L47-L69"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-
-```gleam
 /// Sends `GET path` through the routes of the app, with the services of
 /// the test.
 pub fn get(app: App, path: String) -> Response {
-  send(router.create_router(), app.services, Get, path, "")
+  send(create_router(), app.services, Get, path, "")
 }
 
 /// Passes when the app answers `status` with `body`. When the call to the
@@ -325,7 +336,44 @@ pub fn have_answer(
       #(response.status, body_text(response))
       |> should
       |> be_equal(#(status, body))
-      |> or_fail_with("GET should answer " <> int.to_string(status))
+      |> or_fail_with("GET should answer " <> to_string(status))
+  }
+}
+
+fn start_parcels_app() -> Result(App, String) {
+  use mode <- try(recorder_mode())
+  start_app(mode, carrier_port)
+}
+```
+
+The tests do not know the mode. The same three tests check the live API in a record run, and the files in a playback run. The third test checks an error status: a `404` of the carrier is a recording like any other.
+
+`get` sends the request, and `have_answer` checks it. When the carrier call fails, `have_answer` gives the body of the `502` to `fail_with`, so the report shows the reason line by line:
+
+### Send a request and check the answer <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_http/parcels_tests.gleam#L53-L75"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Sends `GET path` through the routes of the app, with the services of
+/// the test.
+pub fn get(app: App, path: String) -> Response {
+  send(create_router(), app.services, Get, path, "")
+}
+
+/// Passes when the app answers `status` with `body`. When the call to the
+/// carrier fails, the app answers 502, and the failure message is its
+/// body: the reason, line by line.
+pub fn have_answer(
+  response: Response,
+  status: Int,
+  body: String,
+) -> Result(AssertionResult, String) {
+  case response.status {
+    502 if status != 502 -> Ok(fail_with(body_text(response)))
+    _ ->
+      #(response.status, body_text(response))
+      |> should
+      |> be_equal(#(status, body))
+      |> or_fail_with("GET should answer " <> to_string(status))
   }
 }
 ```
@@ -334,16 +382,16 @@ pub fn have_answer(
 
 The suite runs from the test `main`. The output checks compare the reports with the outputs on this page, so a record run leaves them out. Two output checks play back the same query recording, and a recording has one recorder at a time, so the output checks also run one at a time:
 
-### The test main <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/dream_example_recorded_tests_test.gleam#L8-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The test main <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/dream_example_recorded_tests_test.gleam#L10-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn main() {
   runner.new([parcels_tests.tests()])
-  |> runner.add_suites_with_config(one_at_a_time(), [lists_tests.tests()])
-  |> runner.add_suites_with_config(one_at_a_time(), output_checks())
-  |> runner.results_reporters([bdd.new()])
-  |> runner.exit_on_failure()
-  |> runner.run()
+  |> add_suites_with_config(one_at_a_time(), [lists_tests.tests()])
+  |> add_suites_with_config(one_at_a_time(), output_checks())
+  |> results_reporters([bdd.new()])
+  |> exit_on_failure()
+  |> run()
 }
 
 /// The output checks compare the reports of a playback run with the
@@ -351,9 +399,9 @@ pub fn main() {
 /// them play back the same recording, and a recording has one recorder at
 /// a time, so they run one at a time.
 fn output_checks() {
-  case envoy.get("RECORDER_MODE") {
+  case get("RECORDER_MODE") {
     Ok("record") -> []
-    _ -> [outputs_tests.tests()]
+    Ok(_) | Error(Nil) -> [outputs_tests.tests()]
   }
 }
 ```
@@ -364,15 +412,15 @@ fn output_checks() {
 
 A recording file goes into your repository, so it must not hold a secret. The base request sends `authorization: Bearer test-carrier-token`. A request transformer removes the header before the recorder computes the key, and before it writes the file. The `date` header of a response changes on each run, so a response transformer removes it too. Then a new record run of the same answer gives the same file, and `git diff` shows only real changes:
 
-### Remove the token and the date <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_http/carrier_setup.gleam#L73-L100"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Remove the token and the date <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_http/carrier_setup.gleam#L73-L97"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Runs before the recorder computes the key and before it writes the
 /// file: no recording holds the token.
 fn drop_authorization(request: RecordedRequest) -> RecordedRequest {
   let headers =
-    list.filter(request.headers, fn(header) {
-      string.lowercase(header.0) != "authorization"
+    filter(request.headers, fn(header) {
+      lowercase(header.0) != "authorization"
     })
   RecordedRequest(..request, headers:)
 }
@@ -387,12 +435,9 @@ fn drop_date(
   let keep = fn(header: #(String, String)) { header.0 != "date" }
   case response {
     BlockingResponse(..) ->
-      BlockingResponse(..response, headers: list.filter(response.headers, keep))
+      BlockingResponse(..response, headers: filter(response.headers, keep))
     StreamingResponse(..) ->
-      StreamingResponse(
-        ..response,
-        headers: list.filter(response.headers, keep),
-      )
+      StreamingResponse(..response, headers: filter(response.headers, keep))
   }
 }
 ```
@@ -455,26 +500,31 @@ In playback mode, a request with no file is not sent. `client.send` fails with t
 
 `track` turns the error into text with `client.transport_error_to_string`, and the controller answers `502` with that text. Here are two tests with no recording. The first asks for parcel PX-300, which the record run did not ask for. The second asks for PX-100 on port 19871, a port that the record run did not use:
 
-### Tests with no recording <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_http/miss_tests.gleam#L11-L35"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Tests with no recording <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_http/miss_tests.gleam#L11-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn tests() -> TestSuite {
   describe(
     "Parcels",
-    context.setup(
-      fn() { start_app(recorder.Playback, 19_871) },
-      teardown: stop_app,
-    ),
+    setup(fn() { start_app(Playback, 19_871) }, teardown: stop_app),
     [
       it("shows parcel PX-300", fn(app: App) {
-        get(app, "/parcels/PX-300")
+        // Act
+        let actual_value = get(app, "/parcels/PX-300")
+
+        // Assert
+        actual_value
         |> have_answer(
           200,
           "{\"code\":\"PX-300\",\"status\":\"in_transit\",\"eta\":\"2026-12-04\"}",
         )
       }),
       it("shows a parcel on its way from port 19871", fn(app: App) {
-        get(app, "/parcels/PX-100")
+        // Act
+        let actual_value = get(app, "/parcels/PX-100")
+
+        // Assert
+        actual_value
         |> have_answer(
           200,
           "{\"code\":\"PX-100\",\"status\":\"in_transit\",\"eta\":\"2026-12-02\"}",

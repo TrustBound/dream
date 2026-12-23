@@ -4,44 +4,14 @@
 //// database check is a function in Services, so a test gives a stub.
 
 import dream/context.{EmptyContext}
-import dream/dream
+import dream/dream.{route_request}
 import dream/http/request.{type Request, Get, Http, Http1, Request}
 import dream/http/response.{Text}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/option
-import snippets/deployment_guide_app.{Services}
-
-fn health_request() -> Request {
-  Request(
-    method: Get,
-    protocol: Http,
-    version: Http1,
-    path: "/health",
-    query: "",
-    params: [],
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
-    body: request.Text(""),
-    headers: [],
-    cookies: [],
-    content_type: option.None,
-    content_length: option.None,
-  )
-}
-
-fn ask_health(
-  check_database: fn() -> Result(Nil, String),
-) -> response.Response {
-  dream.route_request(
-    deployment_guide_app.create_router(),
-    health_request(),
-    EmptyContext,
-    Services(check_database: check_database),
-  )
-}
+import gleam/option.{None}
+import snippets/deployment_guide_app.{Services, create_router}
 
 pub fn tests() -> TestSuite {
   describe("GET /health", [
@@ -76,4 +46,34 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("the body should say the database is unavailable")
     }),
   ])
+}
+
+fn health_request() -> Request {
+  Request(
+    method: Get,
+    protocol: Http,
+    version: Http1,
+    path: "/health",
+    query: "",
+    params: [],
+    host: None,
+    port: None,
+    remote_address: None,
+    body: request.Text(""),
+    headers: [],
+    cookies: [],
+    content_type: None,
+    content_length: None,
+  )
+}
+
+fn ask_health(
+  check_database: fn() -> Result(Nil, String),
+) -> response.Response {
+  route_request(
+    create_router(),
+    health_request(),
+    EmptyContext,
+    Services(check_database: check_database),
+  )
 }

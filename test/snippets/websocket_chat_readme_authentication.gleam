@@ -3,12 +3,15 @@
 //// connection, and returns 401 when the token is missing or unknown.
 
 import dream/http/request.{type Request, get_query_param}
-import dream/http/response.{type Response, text_response}
-import dream/http/status
-import dream/servers/mist/websocket
-import gleam/erlang/process
-import gleam/option
-import gleam/result
+import dream/http/response.{type Response, create_text_response}
+import dream/http/status.{unauthorized}
+import dream/servers/mist/websocket.{
+  type Action, type Connection, type Message, BinaryMessage, CustomMessage,
+  TextMessage, create_continuation, handle_text_send, start_websocket,
+}
+import gleam/erlang/process.{type Selector}
+import gleam/option.{type Option, None, to_result}
+import gleam/result.{try}
 
 pub type Dependencies {
   Dependencies(user: String)
@@ -21,14 +24,14 @@ pub fn handle_upgrade(
 ) -> Response {
   case authenticate(request) {
     Ok(user) -> upgrade_for_user(request, user)
-    Error(Nil) -> text_response(status.unauthorized, "Invalid auth token")
+    Error(Nil) -> create_text_response(unauthorized, "Invalid auth token")
   }
 }
 
 pub fn authenticate(request: Request) -> Result(String, Nil) {
   get_query_param(request.query, "token")
-  |> option.to_result(Nil)
-  |> result.try(user_for_token)
+  |> to_result(Nil)
+  |> try(user_for_token)
 }
 
 fn user_for_token(token: String) -> Result(String, Nil) {
@@ -39,7 +42,7 @@ fn user_for_token(token: String) -> Result(String, Nil) {
 }
 
 fn upgrade_for_user(request: Request, user: String) -> Response {
-  websocket.upgrade_websocket(
+  start_websocket(
     request,
     dependencies: Dependencies(user: user),
     on_init: handle_init,
@@ -49,25 +52,24 @@ fn upgrade_for_user(request: Request, user: String) -> Response {
 }
 
 fn handle_init(
-  _connection: websocket.Connection,
   dependencies: Dependencies,
-) -> #(String, option.Option(process.Selector(String))) {
-  #(dependencies.user, option.None)
+  _connection: Connection,
+) -> #(String, Option(Selector(String))) {
+  #(dependencies.user, None)
 }
 
 fn handle_message(
   state: String,
-  message: websocket.Message(String),
-  connection: websocket.Connection,
+  message: Message(String),
   _dependencies: Dependencies,
-) -> websocket.Action(String, String) {
+  connection: Connection,
+) -> Action(String, String) {
   case message {
-    websocket.TextMessage(text) -> {
-      let _ = websocket.send_text(connection, state <> ": " <> text)
-      websocket.continue_connection(state)
+    TextMessage(text) -> {
+      let _ = handle_text_send(state <> ": " <> text, connection)
+      create_continuation(state)
     }
-    websocket.BinaryMessage(_) | websocket.CustomMessage(_) ->
-      websocket.continue_connection(state)
+    BinaryMessage(_) | CustomMessage(_) -> create_continuation(state)
   }
 }
 

@@ -25,9 +25,11 @@ Here's what a controller module (`controllers/hello_controller.gleam`) looks lik
 //// Concepts: a controller module with two actions
 
 import dream/context.{type EmptyContext}
-import dream/http.{type Request, type Response, require_string, text_response}
-import dream/http/error
-import dream/http/status
+import dream/http/api.{
+  type Request, type Response, create_text_response, require_string,
+}
+import dream/http/error.{error_to_status_code, get_error_message}
+import dream/http/status.{ok}
 import dream/router.{type EmptyServices}
 import gleam/result
 
@@ -36,7 +38,7 @@ pub fn greet_world(
   _context: EmptyContext,
   _services: EmptyServices,
 ) -> Response {
-  text_response(status.ok, "Hello, World!")
+  create_text_response(ok, "Hello, World!")
 }
 
 pub fn greet_person(
@@ -50,9 +52,12 @@ pub fn greet_person(
   }
 
   case result {
-    Ok(name) -> text_response(status.ok, "Hello, " <> name <> "!")
-    Error(err) ->
-      text_response(error.to_status_code(err), error.get_error_message(err))
+    Ok(name) -> create_text_response(ok, "Hello, " <> name <> "!")
+    Error(failure) ->
+      create_text_response(
+        error_to_status_code(failure),
+        get_error_message(failure),
+      )
   }
 }
 ```
@@ -69,29 +74,22 @@ Use controllers for simple CRUD operations, single-model operations, or any dire
 
 The router matches incoming requests to your controller actions based on HTTP method and path pattern. You define routes like this:
 
-### A router <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/custom_context/src/router.gleam#L9-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A router <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/custom_context/src/router.gleam#L20-L33"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_router() -> Router(AuthContext, Services) {
   router()
-  |> route(
-    method: Get,
-    path: "/",
-    controller: posts_controller.index,
-    middleware: [],
-  )
+  |> route(method: Get, path: "/", controller: index, middleware: [])
   |> route(
     method: Get,
     path: "/users/:id/posts/:post_id",
-    controller: posts_controller.show,
-    middleware: [auth_middleware],
+    controller: show,
+    middleware: [apply_auth_middleware],
   )
-  |> route(
-    method: Get,
-    path: "/admin",
-    controller: posts_controller.index,
-    middleware: [auth_middleware, admin_middleware],
-  )
+  |> route(method: Get, path: "/admin", controller: index, middleware: [
+    apply_auth_middleware,
+    apply_admin_middleware,
+  ])
 }
 ```
 
@@ -113,34 +111,35 @@ Your controller actions need things like database connections, HTTP clients, and
 
 Services solves this with type-safe dependency injection. You define what your app needs as fields of one type. The database example needs one service:
 
-### The Services type <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/services.gleam#L8-L10"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The Services type <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/services.gleam#L8-L11"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Services {
+  /// Provide the PostgreSQL connection to the controllers.
   Services(database: DatabaseService)
 }
 ```
 
 Initialize it once at startup:
 
-### Initializing services <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/services.gleam#L14-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Initializing services <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/services.gleam#L23-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn initialize_services() -> Services {
-  let assert Ok(database_service) = database.init_database()
+  let assert Ok(database_service) = init_database()
   Services(database: database_service)
 }
 ```
 
 Then give it to the server in `main`:
 
-### Passing services to the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/main.gleam#L17-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Passing services to the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/main.gleam#L26-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn main() {
   let assert Ok(Nil) =
     server()
-    |> context(db_context.context)
+    |> context(database_context.context)
     |> services(initialize_services())
     |> router(create_router())
     |> bind("localhost")
@@ -159,9 +158,9 @@ Yes, Services is a "god object" that holds multiple dependencies. We're okay wit
 Call the server builder functions in this order: `context()`, `services()`, `router()`, then `listen()`. The compiler enforces this order:
 
 - A router's type includes the context and services types: `Router(context, services)`. Thus `context()` and `services()` accept only an app that has no router yet. If you call one of them after `router()`, the build fails with a type mismatch between `NoRouter` and `Router(...)`.
-- `listen()` and `listen_with_handle()` accept only an app that has a router. If you forget `router()`, the build fails with the same type mismatch.
+- `listen()` and `start_with_handle()` accept only an app that has a router. If you forget `router()`, the build fails with the same type mismatch.
 
-`bind()`, `max_body_size()` and `tls()` work before or after `router()`.
+`bind()`, `set_max_body_size()` and `tls()` work before or after `router()`.
 
 ---
 
@@ -171,20 +170,22 @@ Context holds per-request data that changes for each request. Request A's authen
 
 Dream provides `EmptyContext` for simple apps that don't need per-request data:
 
-### EmptyContext <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/context.gleam#L144-L146"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### EmptyContext <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/context.gleam#L167-L170"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type EmptyContext {
+  /// Use when the handler needs no request-specific state.
   EmptyContext
 }
 ```
 
 This is the default when you call `server()`. For apps that need request tracking, Dream also provides `AppContext`:
 
-### AppContext <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/context.gleam#L152-L154"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### AppContext <a href="https://github.com/TrustBound/dream/blob/3.0.0/src/dream/context.gleam#L176-L179"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type AppContext {
+  /// Carry request-specific values through the middleware chain.
   AppContext(request_id: String)
 }
 ```
@@ -219,7 +220,7 @@ fn handle_token(request, context, services, next, token) {
       // Controller receives enriched context
       next(request, enriched, services)
     }
-    Error(_) -> unauthorized_response()
+    Error(Nil) -> unauthorized_response()
   }
 }
 ```
@@ -259,16 +260,16 @@ You get the request, context, services, and a `next` function. You can modify th
 
 Here's a logging middleware:
 
-### A logging middleware <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/concepts_middleware.gleam#L13-L24"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A logging middleware <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/concepts_middleware.gleam#L16-L27"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn logging_middleware(request, context, services, next) {
-  let start_time = timestamp.system_time()
+  let start_time = system_time()
 
   // Call next (could be another middleware or the controller action)
   let response = next(request, context, services)
 
-  let duration = timestamp.difference(start_time, timestamp.system_time())
+  let duration = difference(start_time, system_time())
   log_request(request, response, duration)
 
   // Return (possibly modified) response
@@ -278,7 +279,7 @@ pub fn logging_middleware(request, context, services, next) {
 
 Apply middleware to routes:
 
-### Middleware on routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/concepts_middleware.gleam#L26-L38"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Middleware on routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/concepts_middleware.gleam#L29-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_router() -> Router(AuthContext, services) {
@@ -326,42 +327,58 @@ Say the task page shows a task card. The card needs:
 
 Extract that to an operation. The controller action stays thin, with only HTTP work:
 
-### Controller action calls the operation <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/controllers/tasks_controller.gleam#L19-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Controller action calls the operation <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/controllers/tasks_controller.gleam#L28-L51"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Show single task
+///
+/// ```gleam
+/// import controllers/tasks_controller.{show}
+///
+/// pub fn handle_request(request, context, services) {
+///   show(request, context, services)
+/// }
+/// ```
 pub fn show(
-  request: http.Request,
+  request: Request,
   _context: TasksContext,
   services: Services,
-) -> http.Response {
+) -> Response {
   let result = {
-    use task_id <- result.try(http.require_int(request, "task_id"))
-    task_operations.get_task_with_tags(services.db, task_id)
+    use task_id <- result.try(require_int(request, "task_id"))
+    get_task_with_tags(task_id, services.database)
   }
 
   case result {
-    Ok(#(task, tags)) -> http.html_response(http.ok, task_view.card(task, tags))
-    Error(err) -> response_helpers.handle_error(err)
+    Ok(#(task, tags)) -> create_html_response(ok, card(task, tags))
+    Error(failure) -> handle_error(failure)
   }
 }
 ```
 
 The operation holds the logic, with no HTTP. If the task does not exist, it returns the error. If the tags query fails, it shows the task with no tags:
 
-### Operation coordinates two models <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/operations/task_operations.gleam#L33-L45"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Operation coordinates two models <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/tasks/src/operations/task_operations.gleam#L60-L80"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Get a task with its tags
+///
+/// ```gleam
+/// import operations/task_operations.{get_task_with_tags}
+///
+/// pub fn load_example(database) {
+///   get_task_with_tags(7, database)
+/// }
+/// ```
 pub fn get_task_with_tags(
-  db: Connection,
   task_id: Int,
+  database: Connection,
 ) -> Result(#(Task, List(Tag)), Error) {
-  use task <- result.try(task_model.get(db, task_id))
+  use task <- try(get(task_id, database))
 
   let tags =
-    tag_model.get_tags_for_task(db, task.id)
-    |> result.unwrap([])
+    get_tags_for_task(task.id, database)
+    |> unwrap([])
 
   Ok(#(task, tags))
 }
@@ -391,30 +408,46 @@ Use operations when you coordinate 2 or more models, when an action has steps th
 
 Models handle data access. They take a database connection (explicit dependency, no globals), run queries, and convert database rows into your domain types. Controller actions call models, not SQL directly.
 
-### Model functions <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L25-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Model functions <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L33-L64"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Get a single user by ID
-pub fn get(db: Connection, id: Int) -> Result(User, Error) {
-  sql.get_user(db, id)
-  |> result.map(row_to_user)
-  |> result.map_error(to_http_error)
+///
+/// ```gleam
+/// import models/user.{get}
+///
+/// pub fn load_example(database) {
+///   get(7, database)
+/// }
+/// ```
+pub fn get(id: Int, database: Connection) -> Result(User, Error) {
+  get_user(id, database)
+  |> map(row_to_user)
+  |> map_error(error_to_http_error)
 }
 
 /// Create a new user
+///
+/// ```gleam
+/// import models/user.{create}
+///
+/// pub fn preview(database) {
+///   create("Alex", "alex@example.org", database)
+/// }
+/// ```
 pub fn create(
-  db: Connection,
   name: String,
   email: String,
+  database: Connection,
 ) -> Result(User, Error) {
-  sql.create_user(db, name, email)
-  |> result.map(row_to_user)
-  |> result.map_error(to_http_error)
+  create_user(name, email, database)
+  |> map(row_to_user)
+  |> map_error(error_to_http_error)
 ```
 
 A private function converts each row of the generated module to the domain type:
 
-### Converting a row to a domain type <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L71-L78"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Converting a row to a domain type <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/models/user.gleam#L119-L126"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn row_to_user(row: sql.User) -> User {
@@ -422,7 +455,7 @@ fn row_to_user(row: sql.User) -> User {
     id: row.id,
     name: row.name,
     email: row.email,
-    created_at: option.unwrap(row.created_at, timestamp.system_time()),
+    created_at: unwrap(row.created_at, system_time()),
   )
 }
 ```
@@ -437,19 +470,19 @@ Models take connections as parameters, return domain types (not DB types), and h
 
 Views format domain types into strings. JSON, HTML, CSV—whatever format you need. They're pure functions: take a domain type, return a string. No Result types, no HTTP knowledge.
 
-### A view for JSON, CSV and HTML <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/concepts_user_view.gleam#L16-L31"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A view for JSON, CSV and HTML <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/concepts_user_view.gleam#L17-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn respond(user: User, param: PathParam) -> Response {
   case param.format {
-    Some("json") -> json_response(status.ok, to_json(user))
-    Some("csv") -> text_response(status.ok, to_csv(user))
-    _ -> html_response(status.ok, to_html(user))
+    Some("json") -> create_json_response(ok, to_json(user))
+    Some("csv") -> create_text_response(ok, to_csv(user))
+    _ -> create_html_response(ok, to_html(user))
   }
 }
 
 pub fn to_json(user: User) -> String {
-  json.object([
+  object([
     #("id", json.int(user.id)),
     #("email", json.string(user.email)),
     #("name", json.string(user.name)),
@@ -485,13 +518,13 @@ Dream enforces clear boundaries between layers.
 
 Keep validation and response building separate. Validation takes a string and a decoder, returns `Result(T, List(ValidationError))`. Response building takes a status and body, returns a `Response`. Controllers connect them explicitly:
 
-### Validate, then build the response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/concepts_validation.gleam#L36-L39"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Validate, then build the response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/concepts_validation.gleam#L40-L43"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   let decoder = note_decoder()
   case validate_json(body, decoder) {
     Ok(data) -> create_with_data(services, data)
-    Error(err) -> json_response(status.bad_request, error_json(err))
+    Error(failure) -> create_json_response(bad_request, error_json(failure))
 ```
 
 **Models ≠ Views**

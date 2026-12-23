@@ -3,15 +3,7 @@
 //// The functions and types below the example stand in for a real package,
 //// so the test needs no database and no network.
 
-import gleam/string
-
-pub fn trims_whitespace() -> AssertionResult {
-  "  hello  "
-  |> string.trim()
-  |> should
-  |> be_equal("hello")
-  |> or_fail_with("Should remove surrounding whitespace")
-}
+import gleam/string.{trim}
 
 pub type MatchResult(value) {
   MatchOk(value)
@@ -21,6 +13,14 @@ pub type MatchResult(value) {
 pub type AssertionResult {
   AssertionOk
   AssertionFailed(String)
+}
+
+pub fn trims_whitespace() -> AssertionResult {
+  "  hello  "
+  |> trim()
+  |> should
+  |> be_equal("hello")
+  |> or_fail_with("Should remove surrounding whitespace")
 }
 
 pub fn should(value: value) -> MatchResult(value) {

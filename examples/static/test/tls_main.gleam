@@ -3,32 +3,18 @@
 //// certificate that `integration/run-scenarios.sh` writes.
 
 import dream/servers/mist/server.{bind, listen, router, server, tls}
-import gleam/io
-import router as app_router
-import simplifile
+import gleam/io.{println}
+import router.{create_router}
+import simplifile.{current_directory, describe_error, is_directory}
 
 pub fn main() {
-  // Debug: Log working directory
-  case simplifile.current_directory() {
-    Ok(dir) -> io.println("Server starting from: " <> dir)
-    Error(_) -> io.println("Could not determine directory")
-  }
+  log_working_directory()
+  print_directory_status("./public")
+  print_directory_status("./assets")
 
-  // Debug: Check if public/ exists
-  case simplifile.is_directory("./public") {
-    Ok(True) -> io.println("✓ ./public exists")
-    _ -> io.println("✗ ./public NOT FOUND")
-  }
+  let router_instance = create_router()
 
-  // Debug: Check if assets/ exists
-  case simplifile.is_directory("./assets") {
-    Ok(True) -> io.println("✓ ./assets exists")
-    _ -> io.println("✗ ./assets NOT FOUND")
-  }
-
-  let router_instance = app_router.create_router()
-
-  io.println("=== STARTING SERVER ON PORT 3000 ===")
+  println("=== STARTING SERVER ON PORT 3000 ===")
 
   let assert Ok(Nil) =
     server()
@@ -39,4 +25,22 @@ pub fn main() {
       keyfile: "build/test_tls/key.pem",
     )
     |> listen(3000)
+}
+
+fn log_working_directory() -> Nil {
+  case current_directory() {
+    Ok(dir) -> println("Server starting from: " <> dir)
+    Error(reason) ->
+      println(
+        "Cannot determine the working directory. " <> describe_error(reason),
+      )
+  }
+}
+
+fn print_directory_status(path: String) -> Nil {
+  case is_directory(path) {
+    Ok(True) -> println("✓ " <> path <> " exists")
+    Ok(False) -> println("✗ " <> path <> " NOT FOUND")
+    Error(reason) -> println("✗ " <> path <> " " <> describe_error(reason))
+  }
 }

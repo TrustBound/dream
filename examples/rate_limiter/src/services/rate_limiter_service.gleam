@@ -4,17 +4,19 @@
 //// one atomic ETS step.
 
 import dream_ets/config
-import dream_ets/helpers
-import dream_ets/operations
+import dream_ets/helpers.{increment}
+import dream_ets/operations.{delete, get, insert_new, member, to_list}
 import dream_ets/table.{type EtsError, type Table}
-import gleam/int
-import gleam/list
+import gleam/int.{parse, to_string}
+import gleam/list.{filter, length, try_each}
 import gleam/option.{None, Some}
-import gleam/result
-import gleam/string
-import gleam/time/timestamp.{type Timestamp}
+import gleam/result.{map_error, replace, try}
+import gleam/string.{inspect, split_once}
+import gleam/time/timestamp.{type Timestamp, to_unix_seconds_and_nanoseconds}
 
+/// The number of requests allowed in each time window.
 pub type RateLimitConfig {
+  /// Build a request budget and its reset interval.
   RateLimitConfig(max_requests: Int, window_seconds: Int)
 }
 
@@ -27,11 +29,13 @@ pub type Decision {
   Denied(limit: Int, retry_after_seconds: Int)
 }
 
+/// Why the limiter could not accept a request.
 pub type RateLimitError {
   /// An ETS operation failed, for example because the table is gone
   StoreFailed(reason: String)
 }
 
+/// The shared state used to count requests for each client.
 pub opaque type RateLimiter {
   RateLimiter(
     /// The time of the first request of each client, in milliseconds
@@ -43,17 +47,33 @@ pub opaque type RateLimiter {
 }
 
 /// 10 requests in each 60 seconds
+///
+/// ```gleam
+/// import services/rate_limiter_service.{default_config}
+///
+/// pub fn preview() {
+///   default_config()
+/// }
+/// ```
 pub fn default_config() -> RateLimitConfig {
   RateLimitConfig(max_requests: 10, window_seconds: 60)
 }
 
 /// Makes the two tables. The process that calls this function owns them:
 /// call it in a process that lives as long as the app.
+///
+/// ```gleam
+/// import services/rate_limiter_service.{new}
+///
+/// pub fn preview(config) {
+///   new("Alex", config)
+/// }
+/// ```
 pub fn new(
   name: String,
   config: RateLimitConfig,
 ) -> Result(RateLimiter, EtsError) {
-  use starts <- result.try(
+  use starts <- try(
     config.new(name <> "_starts")
     |> config.counter()
     |> config.write_concurrency(True)
@@ -69,23 +89,49 @@ pub fn new(
 }
 
 /// Counts one request of `client` at `now`, and says if it can go on
+///
+/// ```gleam
+/// import services/rate_limiter_service.{count_request}
+///
+/// pub fn preview(limiter, now) {
+///   count_request(limiter, "reader-7", now)
+/// }
+/// ```
 pub fn count_request(
   limiter: RateLimiter,
   client: String,
   now: Timestamp,
 ) -> Result(Decision, RateLimitError) {
-  let now_milliseconds = to_milliseconds(now)
-  use first_start <- result.try(find_first_start(
-    limiter,
-    client,
-    now_milliseconds,
-  ))
+  let now_milliseconds = duration_to_milliseconds(now)
+  use first_start <- try(find_first_start(limiter, client, now_milliseconds))
   let window_start = find_window_start(limiter, first_start, now_milliseconds)
   use count <- result.map(
-    helpers.increment(limiter.counts, count_key(window_start, client))
-    |> result.map_error(store_failed),
+    increment(limiter.counts, count_key(window_start, client))
+    |> map_error(store_failed),
   )
   decide(limiter, count, window_start, now_milliseconds)
+}
+
+/// Deletes the counts of the windows that ended before `now`, and the start
+/// of each client with no request in its current window. Gives the number
+/// of rows that it deleted. Without it, the tables keep rows for each
+/// client that ever sent a request.
+///
+/// ```gleam
+/// import services/rate_limiter_service.{sweep}
+///
+/// pub fn preview(limiter, now) {
+///   sweep(limiter, now)
+/// }
+/// ```
+pub fn sweep(
+  limiter: RateLimiter,
+  now: Timestamp,
+) -> Result(Int, RateLimitError) {
+  let now_milliseconds = duration_to_milliseconds(now)
+  use counts <- try(remove_expired_counts(limiter, now_milliseconds))
+  use starts <- result.map(remove_expired_starts(limiter, now_milliseconds))
+  counts + starts
 }
 
 /// The time of the first request of `client`. `insert_new` is atomic: when
@@ -96,19 +142,19 @@ fn find_first_start(
   client: String,
   now_milliseconds: Int,
 ) -> Result(Int, RateLimitError) {
-  case operations.insert_new(limiter.starts, client, now_milliseconds) {
+  case insert_new(limiter.starts, client, now_milliseconds) {
     Ok(True) -> Ok(now_milliseconds)
-    Ok(False) -> read_first_start(limiter, client, now_milliseconds)
+    Ok(False) -> get_first_start(limiter, client, now_milliseconds)
     Error(error) -> Error(store_failed(error))
   }
 }
 
-fn read_first_start(
+fn get_first_start(
   limiter: RateLimiter,
   client: String,
   now_milliseconds: Int,
 ) -> Result(Int, RateLimitError) {
-  case operations.get(limiter.starts, client) {
+  case get(limiter.starts, client) {
     Ok(Some(first_start)) -> Ok(first_start)
     // The sweep deleted the row after `insert_new` saw it: start again
     Ok(None) -> find_first_start(limiter, client, now_milliseconds)
@@ -123,7 +169,7 @@ fn find_window_start(
   first_start: Int,
   now_milliseconds: Int,
 ) -> Int {
-  let window = window_milliseconds(limiter)
+  let window = get_window_milliseconds(limiter)
   first_start + { now_milliseconds - first_start } / window * window
 }
 
@@ -137,48 +183,31 @@ fn decide(
   case count <= limit {
     True -> Allowed(limit:, remaining: limit - count)
     False -> {
-      let left = window_start + window_milliseconds(limiter) - now_milliseconds
+      let left =
+        window_start + get_window_milliseconds(limiter) - now_milliseconds
       Denied(limit:, retry_after_seconds: { left + 999 } / 1000)
     }
   }
 }
 
-/// Deletes the counts of the windows that ended before `now`, and the start
-/// of each client with no request in its current window. Gives the number
-/// of rows that it deleted. Without it, the tables keep rows for each
-/// client that ever sent a request.
-pub fn sweep(
-  limiter: RateLimiter,
-  now: Timestamp,
-) -> Result(Int, RateLimitError) {
-  let now_milliseconds = to_milliseconds(now)
-  use counts <- result.try(sweep_counts(limiter, now_milliseconds))
-  use starts <- result.map(sweep_starts(limiter, now_milliseconds))
-  counts + starts
-}
-
-fn sweep_counts(
+fn remove_expired_counts(
   limiter: RateLimiter,
   now_milliseconds: Int,
 ) -> Result(Int, RateLimitError) {
-  use keys <- result.try(
-    operations.keys(limiter.counts) |> result.map_error(store_failed),
-  )
+  use keys <- try(operations.keys(limiter.counts) |> map_error(store_failed))
   let ended =
-    list.filter(keys, fn(key) { has_ended(limiter, key, now_milliseconds) })
+    filter(keys, fn(key) { has_ended(limiter, key, now_milliseconds) })
   delete_all(limiter.counts, ended)
 }
 
-fn sweep_starts(
+fn remove_expired_starts(
   limiter: RateLimiter,
   now_milliseconds: Int,
 ) -> Result(Int, RateLimitError) {
-  use starts <- result.try(
-    operations.to_list(limiter.starts) |> result.map_error(store_failed),
-  )
+  use starts <- try(to_list(limiter.starts) |> map_error(store_failed))
   let idle =
     starts
-    |> list.filter(fn(row) { is_idle(limiter, row, now_milliseconds) })
+    |> filter(fn(row) { is_idle(limiter, row, now_milliseconds) })
     |> list.map(fn(row) { row.0 })
   delete_all(limiter.starts, idle)
 }
@@ -191,44 +220,43 @@ fn is_idle(
 ) -> Bool {
   let #(client, first_start) = row
   let window_start = find_window_start(limiter, first_start, now_milliseconds)
-  operations.member(limiter.counts, count_key(window_start, client))
-  == Ok(False)
+  member(limiter.counts, count_key(window_start, client)) == Ok(False)
 }
 
 fn delete_all(
   table: Table(String, Int),
   keys: List(String),
 ) -> Result(Int, RateLimitError) {
-  list.try_each(keys, fn(key) { operations.delete(table, key) })
-  |> result.map_error(store_failed)
-  |> result.replace(list.length(keys))
+  try_each(keys, fn(key) { delete(table, key) })
+  |> map_error(store_failed)
+  |> replace(length(keys))
 }
 
 fn count_key(window_start: Int, client: String) -> String {
-  int.to_string(window_start) <> " " <> client
+  to_string(window_start) <> " " <> client
 }
 
 /// True when the window at the front of a count key ended at `now`
 fn has_ended(limiter: RateLimiter, key: String, now_milliseconds: Int) -> Bool {
   let window_start =
-    string.split_once(key, " ")
-    |> result.try(fn(parts) { int.parse(parts.0) })
+    split_once(key, " ")
+    |> try(fn(parts) { parse(parts.0) })
   case window_start {
-    Ok(start) -> start + window_milliseconds(limiter) <= now_milliseconds
+    Ok(start) -> start + get_window_milliseconds(limiter) <= now_milliseconds
     // Only `count_key` makes keys, so each key has a window start
     Error(Nil) -> False
   }
 }
 
 fn store_failed(error: EtsError) -> RateLimitError {
-  StoreFailed(reason: string.inspect(error))
+  StoreFailed(reason: inspect(error))
 }
 
-fn window_milliseconds(limiter: RateLimiter) -> Int {
+fn get_window_milliseconds(limiter: RateLimiter) -> Int {
   limiter.config.window_seconds * 1000
 }
 
-fn to_milliseconds(time: Timestamp) -> Int {
-  let #(seconds, nanoseconds) = timestamp.to_unix_seconds_and_nanoseconds(time)
+fn duration_to_milliseconds(time: Timestamp) -> Int {
+  let #(seconds, nanoseconds) = to_unix_seconds_and_nanoseconds(time)
   seconds * 1000 + nanoseconds / 1_000_000
 }

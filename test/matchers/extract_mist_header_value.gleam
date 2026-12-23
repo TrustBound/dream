@@ -4,10 +4,10 @@ import dream_test/types.{
   type MatchResult, AssertionFailure, CustomMatcherFailure, MatchFailed, MatchOk,
 }
 import gleam/http/response.{type Response}
-import gleam/list
+import gleam/list.{find, map}
 import gleam/option.{Some}
 import gleam/result
-import gleam/string
+import gleam/string.{join}
 import mist.{type ResponseData}
 
 /// Extract a header value from a mist response for further assertions.
@@ -38,7 +38,7 @@ fn find_header_value(
 ) -> MatchResult(String) {
   let found =
     headers
-    |> list.find(fn(header) {
+    |> find(fn(header) {
       let #(header_name, _header_value) = header
       header_name == name
     })
@@ -69,9 +69,9 @@ fn header_not_found_failure(
 
 fn format_headers(headers: List(#(String, String))) -> String {
   headers
-  |> list.map(fn(header) {
+  |> map(fn(header) {
     let #(header_name, header_value) = header
     header_name <> ": " <> header_value
   })
-  |> string.join(", ")
+  |> join(", ")
 }

@@ -8,10 +8,13 @@
 ////
 //// Most applications will import this module as:
 ////
-//// ### Import the module <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_websocket_chat.gleam#L6"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Import the module <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_websocket_chat.gleam#L6-L9"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
-//// import dream/servers/mist/websocket
+//// import dream/servers/mist/websocket.{
+////   type Action, type Connection, type Message, TextMessage, create_continuation,
+////   handle_text_send, start_websocket,
+//// }
 //// ```
 ////
 //// ## Concepts
@@ -27,25 +30,31 @@
 //// The typical lifecycle is:
 ////
 //// 1. Router sends a request to a controller.
-//// 2. Controller calls `upgrade_websocket`.
+//// 2. Controller calls `start_websocket`.
 //// 3. `on_init` runs once when the WebSocket is established.
 //// 4. `on_message` runs for each incoming or custom message.
 //// 5. `on_close` runs after the connection closes.
 ////
 //// Handlers follow Dream's "no closures" rule: instead of capturing
 //// dependencies, you define a `Dependencies` type and pass it explicitly
-//// into `upgrade_websocket` so every handler receives what it needs.
+//// into `start_websocket` so every handler receives what it needs.
 ////
 //// ## Example (echo chat)
 ////
 //// ### Echo chat <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_websocket_chat.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
+//// //// Doc comment example: dream/servers/mist/websocket, module "Example (echo
+//// //// chat)".
+////
 //// import dream/http/request.{type Request, get_query_param}
 //// import dream/http/response.{type Response}
-//// import dream/servers/mist/websocket
-//// import gleam/erlang/process
-//// import gleam/option
+//// import dream/servers/mist/websocket.{
+////   type Action, type Connection, type Message, TextMessage, create_continuation,
+////   handle_text_send, start_websocket,
+//// }
+//// import gleam/erlang/process.{type Selector}
+//// import gleam/option.{type Option, None, unwrap}
 ////
 //// pub type Dependencies {
 ////   Dependencies(user_name: String)
@@ -53,10 +62,10 @@
 ////
 //// pub fn handle_upgrade(request: Request, _context, _services) -> Response {
 ////   let user = get_query_param(request.query, "user")
-////   let user = option.unwrap(user, "Anonymous")
+////   let user = unwrap(user, "Anonymous")
 ////   let dependencies = Dependencies(user_name: user)
 ////
-////   websocket.upgrade_websocket(
+////   start_websocket(
 ////     request,
 ////     dependencies: dependencies,
 ////     on_init: handle_init,
@@ -66,26 +75,26 @@
 //// }
 ////
 //// fn handle_init(
-////   _connection: websocket.Connection,
 ////   _dependencies: Dependencies,
-//// ) -> #(String, option.Option(process.Selector(String))) {
+////   _connection: Connection,
+//// ) -> #(String, Option(Selector(String))) {
 ////   // Initial state is an empty string, no extra messages yet
-////   #("", option.None)
+////   #("", None)
 //// }
 ////
 //// fn handle_message(
 ////   state: String,
-////   message: websocket.Message(String),
-////   connection: websocket.Connection,
+////   message: Message(String),
 ////   dependencies: Dependencies,
-//// ) -> websocket.Action(String, String) {
+////   connection: Connection,
+//// ) -> Action(String, String) {
 ////   case message {
-////     websocket.TextMessage(text) -> {
+////     TextMessage(text) -> {
 ////       let reply = dependencies.user_name <> ": " <> text
-////       let _ = websocket.send_text(connection, reply)
-////       websocket.continue_connection(state)
+////       let _ = handle_text_send(reply, connection)
+////       create_continuation(state)
 ////     }
-////     _ -> websocket.continue_connection(state)
+////     _ -> create_continuation(state)
 ////   }
 //// }
 ////
@@ -95,13 +104,20 @@
 //// ```
 
 import dream/http/request.{type Request}
-import dream/http/response.{type Response, empty_response}
-import dream/servers/mist/internal
-import gleam/erlang/atom
+import dream/http/response.{
+  type Response, Response, Upgrade, create_empty_response,
+}
 import gleam/erlang/process.{type Selector}
 import gleam/http/request as http_request
-import gleam/option.{type Option, Some}
-import mist.{type WebsocketConnection, type WebsocketMessage}
+import gleam/http/response as http_response
+import gleam/option.{type Option}
+import gleam/result.{map_error}
+import glisten/socket.{type SocketReason}
+import mist.{
+  type Next, type ResponseData, type WebsocketConnection, type WebsocketMessage,
+  Binary, Custom, Text, continue, send_binary_frame, send_text_frame, stop,
+  websocket, with_selector,
+}
 
 /// A WebSocket connection.
 ///
@@ -124,17 +140,13 @@ pub type Message(custom) {
 
 /// Errors that can occur when sending WebSocket messages.
 pub type SendError {
-  /// The socket is closed or unavailable
-  SocketClosed
-  /// The send operation timed out
-  Timeout
-  /// An unknown error occurred
-  UnknownError
+  /// The transport rejected a frame. Inspect the original socket reason.
+  SendFailed(reason: SocketReason)
 }
 
 /// The next action to take in the WebSocket loop.
 pub opaque type Action(state, custom) {
-  Action(internal: mist.Next(state, custom))
+  Action(internal: Next(state, custom))
 }
 
 /// Upgrade an HTTP request to a WebSocket connection.
@@ -152,11 +164,11 @@ pub opaque type Action(state, custom) {
 ///
 /// ## Example
 ///
-/// ### Upgrade to a WebSocket <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_websocket_upgrade.gleam#L6-L38"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Upgrade to a WebSocket <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_websocket_upgrade.gleam#L9-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn connect(request, _context, services) {
-///   websocket.upgrade_websocket(
+///   start_websocket(
 ///     request,
 ///     dependencies: services,
 ///     on_init: init_handler,
@@ -165,23 +177,16 @@ pub opaque type Action(state, custom) {
 ///   )
 /// }
 ///
-/// fn init_handler(_connection, _services) {
+/// fn init_handler(_services, _connection) {
 ///   #(0, None)
 /// }
 ///
-/// fn message_handler(state, message, connection, _services) {
+/// fn message_handler(state, message, _services, connection) {
 ///   case message {
-///     websocket.TextMessage(text) -> {
-///       // Handle text message
-///       let _ = websocket.send_text(connection, text)
-///       websocket.continue_connection(state + 1)
-///     }
-///     websocket.CustomMessage(custom_message) -> {
-///       // Handle custom message from selector
-///       let _ = websocket.send_text(connection, custom_message)
-///       websocket.continue_connection(state)
-///     }
-///     _ -> websocket.continue_connection(state)
+///     TextMessage(text) -> handle_text(text, state, connection)
+///     CustomMessage(custom_message) ->
+///       handle_custom(custom_message, state, connection)
+///     _ -> create_continuation(state)
 ///   }
 /// }
 ///
@@ -191,59 +196,21 @@ pub opaque type Action(state, custom) {
 /// ```
 ///
 /// Guide: [Build a chat with WebSockets](https://hexdocs.pm/dream/3.0.0/guides/websockets.html).
-pub fn upgrade_websocket(
+pub fn start_websocket(
   request _request: Request,
   dependencies dependencies: deps,
-  on_init on_init: fn(Connection, deps) -> #(state, Option(Selector(custom))),
-  on_message on_message: fn(state, Message(custom), Connection, deps) ->
+  on_init on_init: fn(deps, Connection) -> #(state, Option(Selector(custom))),
+  on_message on_message: fn(state, Message(custom), deps, Connection) ->
     Action(state, custom),
   on_close on_close: fn(state, deps) -> Nil,
 ) -> Response {
-  // 1. Retrieve stashed Mist request
-  let request_key = atom.create(internal.request_key)
-  let raw_request = internal.get(request_key)
-
-  // 2. Cast to Mist Request
-  let mist_request: http_request.Request(mist.Connection) =
-    internal.unsafe_coerce(raw_request)
-
-  // 3. Wrap handlers to convert between Dream and Mist types
-  // Note: These closures are necessary to integrate with Mist's API.
-  // This is the ONLY place closures are allowed - see standards.md exception.
-  let wrapped_on_init = fn(mist_connection: WebsocketConnection) {
-    let dream_connection = Connection(internal: mist_connection)
-    on_init(dream_connection, dependencies)
-  }
-
-  let wrapped_handler = fn(
-    state: state,
-    mist_message: WebsocketMessage(custom),
-    mist_connection: WebsocketConnection,
-  ) {
-    let dream_connection = Connection(internal: mist_connection)
-    let dream_message = convert_mist_message_to_dream(mist_message)
-    let Action(mist_action) =
-      on_message(state, dream_message, dream_connection, dependencies)
-    mist_action
-  }
-
-  let wrapped_on_close = fn(state: state) { on_close(state, dependencies) }
-
-  // 4. Perform upgrade logic
-  let mist_response =
-    mist.websocket(
-      request: mist_request,
-      on_init: wrapped_on_init,
-      handler: wrapped_handler,
-      on_close: wrapped_on_close,
-    )
-
-  // 5. Stash the result
-  let response_key = atom.create(internal.response_key)
-  internal.put(response_key, internal.unsafe_coerce(Some(mist_response)))
-
-  // 6. Return dummy response to satisfy Dream controller signature
-  empty_response(200)
+  // Defer the switch until middleware has returned the final response.
+  Response(
+    ..create_empty_response(200),
+    body: Upgrade(fn(transport, _headers) {
+      start_socket(transport, dependencies, on_init, on_message, on_close)
+    }),
+  )
 }
 
 /// Continue the WebSocket loop with the current state.
@@ -253,11 +220,16 @@ pub fn upgrade_websocket(
 /// ### Keep the socket open <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_websocket_upgrade.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/servers/mist/websocket
+/// //// Doc comment example: dream/servers/mist/websocket.upgrade_websocket
+///
+/// import dream/servers/mist/websocket.{
+///   CustomMessage, TextMessage, create_continuation, handle_text_send,
+///   start_websocket,
+/// }
 /// import gleam/option.{None}
 ///
 /// pub fn connect(request, _context, services) {
-///   websocket.upgrade_websocket(
+///   start_websocket(
 ///     request,
 ///     dependencies: services,
 ///     on_init: init_handler,
@@ -266,32 +238,37 @@ pub fn upgrade_websocket(
 ///   )
 /// }
 ///
-/// fn init_handler(_connection, _services) {
+/// fn init_handler(_services, _connection) {
 ///   #(0, None)
 /// }
 ///
-/// fn message_handler(state, message, connection, _services) {
+/// fn message_handler(state, message, _services, connection) {
 ///   case message {
-///     websocket.TextMessage(text) -> {
-///       // Handle text message
-///       let _ = websocket.send_text(connection, text)
-///       websocket.continue_connection(state + 1)
-///     }
-///     websocket.CustomMessage(custom_message) -> {
-///       // Handle custom message from selector
-///       let _ = websocket.send_text(connection, custom_message)
-///       websocket.continue_connection(state)
-///     }
-///     _ -> websocket.continue_connection(state)
+///     TextMessage(text) -> handle_text(text, state, connection)
+///     CustomMessage(custom_message) ->
+///       handle_custom(custom_message, state, connection)
+///     _ -> create_continuation(state)
 ///   }
 /// }
 ///
 /// fn close_handler(_state, _services) {
 ///   Nil
 /// }
+///
+/// fn handle_text(text, state, connection) {
+///   // Handle text message
+///   let _ = handle_text_send(text, connection)
+///   create_continuation(state + 1)
+/// }
+///
+/// fn handle_custom(custom_message, state, connection) {
+///   // Handle custom message from selector
+///   let _ = handle_text_send(custom_message, connection)
+///   create_continuation(state)
+/// }
 /// ```
-pub fn continue_connection(state: state) -> Action(state, custom) {
-  Action(internal: mist.continue(state))
+pub fn create_continuation(state: state) -> Action(state, custom) {
+  Action(internal: continue(state))
 }
 
 /// Continue the WebSocket loop with a selector for receiving custom messages.
@@ -301,14 +278,25 @@ pub fn continue_connection(state: state) -> Action(state, custom) {
 /// ### Listen to a new subject <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_websocket_selector.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `websocket.continue_connection_with_selector`.
+///
+/// import dream/errors.{send_error_to_error}
 /// import dream/http/request.{type Request}
 /// import dream/http/response.{type Response}
-/// import dream/servers/mist/websocket
-/// import gleam/erlang/process.{type Selector}
+/// import dream/servers/mist/websocket.{
+///   type Action, type Connection, type Message, CustomMessage, TextMessage,
+///   create_continuation, create_continuation_with_selector, handle_text_send,
+///   start_websocket, stop_connection,
+/// }
+/// import dream_errors.{get_message}
+/// import gleam/erlang/process.{
+///   type Selector, new_selector, new_subject, select, send,
+/// }
+/// import gleam/io.{println_error}
 /// import gleam/option.{type Option, None}
 ///
 /// pub fn notifications(request: Request, _context, _services) -> Response {
-///   websocket.upgrade_websocket(
+///   start_websocket(
 ///     request,
 ///     dependencies: Nil,
 ///     on_init: start,
@@ -318,43 +306,46 @@ pub fn continue_connection(state: state) -> Action(state, custom) {
 /// }
 ///
 /// fn start(
-///   _connection: websocket.Connection,
 ///   _dependencies: Nil,
+///   _connection: Connection,
 /// ) -> #(Nil, Option(Selector(String))) {
 ///   #(Nil, None)
 /// }
 ///
 /// fn handle_message(
 ///   state: Nil,
-///   message: websocket.Message(String),
-///   connection: websocket.Connection,
+///   message: Message(String),
 ///   _dependencies: Nil,
-/// ) -> websocket.Action(Nil, String) {
+///   connection: Connection,
+/// ) -> Action(Nil, String) {
 ///   case message {
-///     websocket.TextMessage("subscribe") -> subscribe(state)
-///     websocket.CustomMessage(text) -> forward(state, connection, text)
-///     _ -> websocket.continue_connection(state)
+///     TextMessage("subscribe") -> subscribe(state)
+///     CustomMessage(text) -> forward(state, text, connection)
+///     _ -> create_continuation(state)
 ///   }
 /// }
 ///
-/// fn subscribe(state: Nil) -> websocket.Action(Nil, String) {
-///   let notifications = process.new_subject()
-///   process.send(notifications, "You are subscribed")
+/// fn subscribe(state: Nil) -> Action(Nil, String) {
+///   let notifications = new_subject()
+///   send(notifications, "You are subscribed")
 ///   // From now on the loop also receives the messages sent to notifications
 ///   let selector =
-///     process.new_selector()
-///     |> process.select(notifications)
-///   websocket.continue_connection_with_selector(state, selector)
+///     new_selector()
+///     |> select(notifications)
+///   create_continuation_with_selector(state, selector)
 /// }
 ///
 /// fn forward(
 ///   state: Nil,
-///   connection: websocket.Connection,
 ///   text: String,
-/// ) -> websocket.Action(Nil, String) {
-///   case websocket.send_text(connection, text) {
-///     Ok(Nil) -> websocket.continue_connection(state)
-///     Error(_send_error) -> websocket.stop_connection()
+///   connection: Connection,
+/// ) -> Action(Nil, String) {
+///   case handle_text_send(text, connection) {
+///     Ok(Nil) -> create_continuation(state)
+///     Error(reason) -> {
+///       println_error(get_message(send_error_to_error(reason)))
+///       stop_connection()
+///     }
 ///   }
 /// }
 ///
@@ -362,11 +353,11 @@ pub fn continue_connection(state: state) -> Action(state, custom) {
 ///   Nil
 /// }
 /// ```
-pub fn continue_connection_with_selector(
+pub fn create_continuation_with_selector(
   state: state,
   selector: Selector(custom),
 ) -> Action(state, custom) {
-  Action(internal: mist.continue(state) |> mist.with_selector(selector))
+  Action(internal: continue(state) |> with_selector(selector))
 }
 
 /// Stop the WebSocket loop normally.
@@ -376,14 +367,19 @@ pub fn continue_connection_with_selector(
 /// ### Close the socket <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_websocket_stop.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `websocket.stop_connection`.
+///
 /// import dream/http/request.{type Request}
 /// import dream/http/response.{type Response}
-/// import dream/servers/mist/websocket
+/// import dream/servers/mist/websocket.{
+///   type Action, type Connection, type Message, TextMessage, create_continuation,
+///   start_websocket, stop_connection,
+/// }
 /// import gleam/erlang/process.{type Selector}
 /// import gleam/option.{type Option, None}
 ///
 /// pub fn conversation(request: Request, _context, _services) -> Response {
-///   websocket.upgrade_websocket(
+///   start_websocket(
 ///     request,
 ///     dependencies: Nil,
 ///     on_init: start,
@@ -393,22 +389,22 @@ pub fn continue_connection_with_selector(
 /// }
 ///
 /// fn start(
-///   _connection: websocket.Connection,
 ///   _dependencies: Nil,
+///   _connection: Connection,
 /// ) -> #(Nil, Option(Selector(Nil))) {
 ///   #(Nil, None)
 /// }
 ///
 /// fn handle_message(
 ///   state: Nil,
-///   message: websocket.Message(Nil),
-///   _connection: websocket.Connection,
+///   message: Message(Nil),
 ///   _dependencies: Nil,
-/// ) -> websocket.Action(Nil, Nil) {
+///   _connection: Connection,
+/// ) -> Action(Nil, Nil) {
 ///   case message {
 ///     // The client sent "bye": stop the loop, and the server closes the socket
-///     websocket.TextMessage("bye") -> websocket.stop_connection()
-///     _ -> websocket.continue_connection(state)
+///     TextMessage("bye") -> stop_connection()
+///     _ -> create_continuation(state)
 ///   }
 /// }
 ///
@@ -417,60 +413,105 @@ pub fn continue_connection_with_selector(
 /// }
 /// ```
 pub fn stop_connection() -> Action(state, custom) {
-  Action(internal: mist.stop())
+  Action(internal: stop())
 }
 
 /// Send a text frame to the client.
 ///
 /// ## Example
 ///
-/// ### Send text <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_websocket_send.gleam#L9-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Send text <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_websocket_send.gleam#L15-L23"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// pub fn send_greeting(
-///   state: Nil,
-///   connection: websocket.Connection,
-/// ) -> websocket.Action(Nil, Nil) {
-///   case websocket.send_text(connection, "Hello!") {
-///     Ok(Nil) -> websocket.continue_connection(state)
-///     Error(_reason) -> websocket.stop_connection()
+/// pub fn send_greeting(state: Nil, connection: Connection) -> Action(Nil, Nil) {
+///   case handle_text_send("Hello!", connection) {
+///     Ok(Nil) -> create_continuation(state)
+///     Error(reason) -> {
+///       println_error(get_message(send_error_to_error(reason)))
+///       stop_connection()
+///     }
 ///   }
 /// }
 /// ```
-pub fn send_text(
-  connection: Connection,
+pub fn handle_text_send(
   message: String,
+  connection: Connection,
 ) -> Result(Nil, SendError) {
   let Connection(internal: mist_connection) = connection
-  mist.send_text_frame(mist_connection, message)
-  |> convert_socket_error
+  send_text_frame(mist_connection, message)
+  |> map_error(SendFailed)
 }
 
 /// Send a binary frame to the client.
 ///
 /// ## Example
 ///
-/// ### Send binary data <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_websocket_send.gleam#L19-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Send binary data <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_websocket_send.gleam#L25-L37"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn send_data(
 ///   state: Nil,
-///   connection: websocket.Connection,
 ///   data: BitArray,
-/// ) -> websocket.Action(Nil, Nil) {
-///   case websocket.send_binary(connection, data) {
-///     Ok(Nil) -> websocket.continue_connection(state)
-///     Error(_reason) -> websocket.stop_connection()
+///   connection: Connection,
+/// ) -> Action(Nil, Nil) {
+///   case handle_binary_send(data, connection) {
+///     Ok(Nil) -> create_continuation(state)
+///     Error(reason) -> {
+///       println_error(get_message(send_error_to_error(reason)))
+///       stop_connection()
+///     }
 ///   }
 /// }
 /// ```
-pub fn send_binary(
-  connection: Connection,
+pub fn handle_binary_send(
   message: BitArray,
+  connection: Connection,
 ) -> Result(Nil, SendError) {
   let Connection(internal: mist_connection) = connection
-  mist.send_binary_frame(mist_connection, message)
-  |> convert_socket_error
+  send_binary_frame(mist_connection, message)
+  |> map_error(SendFailed)
+}
+
+fn start_socket(
+  transport: http_request.Request(mist.Connection),
+  dependencies: deps,
+  on_init: fn(deps, Connection) -> #(state, Option(Selector(custom))),
+  on_message: fn(state, Message(custom), deps, Connection) ->
+    Action(state, custom),
+  on_close: fn(state, deps) -> Nil,
+) -> http_response.Response(ResponseData) {
+  websocket(
+    request: transport,
+    on_init: fn(connection) { on_init(dependencies, Connection(connection)) },
+    handler: fn(state, message, connection) {
+      handle_socket_message(
+        state,
+        message,
+        connection,
+        dependencies,
+        on_message,
+      )
+    },
+    on_close: fn(state) { on_close(state, dependencies) },
+  )
+}
+
+fn handle_socket_message(
+  state: state,
+  message: WebsocketMessage(custom),
+  connection: WebsocketConnection,
+  dependencies: deps,
+  on_message: fn(state, Message(custom), deps, Connection) ->
+    Action(state, custom),
+) -> Next(state, custom) {
+  let Action(next) =
+    on_message(
+      state,
+      convert_mist_message_to_dream(message),
+      dependencies,
+      Connection(connection),
+    )
+  next
 }
 
 // ============================================================================
@@ -481,15 +522,8 @@ fn convert_mist_message_to_dream(
   mist_message: WebsocketMessage(custom),
 ) -> Message(custom) {
   case mist_message {
-    mist.Text(text) -> TextMessage(text)
-    mist.Binary(data) -> BinaryMessage(data)
-    mist.Custom(custom) -> CustomMessage(custom)
-  }
-}
-
-fn convert_socket_error(result: Result(Nil, a)) -> Result(Nil, SendError) {
-  case result {
-    Ok(nil) -> Ok(nil)
-    Error(_) -> Error(SocketClosed)
+    Text(text) -> TextMessage(text)
+    Binary(data) -> BinaryMessage(data)
+    Custom(custom) -> CustomMessage(custom)
   }
 }

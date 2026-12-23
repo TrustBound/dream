@@ -1,7 +1,7 @@
-import dream/http/header.{Header}
+import dream/http/header.{Header, get_header_value}
 
 pub fn content_type_value() -> String {
   let content_type = Header("Content-Type", "application/json")
-  header.get_header_value(content_type)
+  get_header_value(content_type)
   // "application/json"
 }

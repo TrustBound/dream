@@ -4,10 +4,10 @@
 //// database in a closure. The second one gets it from Services.
 
 import dream/context.{type EmptyContext}
-import dream/http.{type Request, type Response, ok, text_response}
+import dream/http/api.{type Request, type Response, create_text_response, ok}
 import dream/router.{type EmptyServices}
-import gleam/int
-import gleam/list
+import gleam/int.{to_string}
+import gleam/list.{length}
 
 pub type Database {
   Database(user_names: List(String))
@@ -35,6 +35,6 @@ pub fn handle_request(
 }
 
 fn count_users(database: Database) -> Response {
-  let count = list.length(database.user_names)
-  text_response(ok, int.to_string(count))
+  let count = length(database.user_names)
+  create_text_response(ok, to_string(count))
 }

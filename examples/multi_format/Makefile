@@ -95,7 +95,7 @@ db-reset:
 
 # Generate the model modules from the .sql files with Dream Model
 models:
-	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m dream_model
+	@export DATABASE_URL="$(DATABASE_URL)" && python3 ../../scripts/generate_models.py
 
 # Migration commands of Dream Migrate (src/migrate.gleam)
 migrate:
@@ -110,4 +110,4 @@ migrate-new:
 
 # Compile the Matcha templates and format the generated modules
 matcha:
-	@matcha && gleam format src
+	@python3 ../../scripts/format_templates.py src && gleam format src

@@ -5,24 +5,29 @@
 //// right order builds and serves, and that the settings that do not depend on
 //// the order (`bind`, `max_body_size`, `tls`) work before and after `router.router()`.
 
-import dream/dream
+import dream/dream.{
+  type Dream, NoRouter, Tls, get_bind_interface, get_max_body_size, get_router,
+  get_services, get_tls,
+}
 import dream/http/request.{Get}
-import dream/http/response.{text_response}
-import dream/http/status
+import dream/http/response.{create_text_response}
+import dream/http/status.{ok}
 import dream/router.{type Router, route}
 import dream/servers/mist/server.{
-  bind, context, listen_with_handle, max_body_size, router, server, services,
+  bind, context, router, server, services, set_max_body_size, start_with_handle,
   stop, tls,
 }
-import dream_http_client/client
+import dream_http_client/client.{
+  type HttpResponse, body_text, host, method, new, path, scheme, send,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
-import gleam/http
+import gleam/http.{Http}
 import gleam/option.{Some}
 import gleam/result
-import gleam/string
-import mist.{type Connection, type ResponseData}
+import gleam/string.{inspect}
+import mist.{type Builder, type Connection, type ResponseData}
 
 pub type OrderContext {
   OrderContext(name: String)
@@ -90,7 +95,7 @@ fn right_order_tests() -> UnitNode {
         |> router(the_router)
 
       // Assert
-      dream.get_router(app)
+      get_router(app)
       |> should()
       |> be_equal(the_router)
       |> or_fail_with("The app should hold the router it was given")
@@ -103,7 +108,7 @@ fn right_order_tests() -> UnitNode {
         |> router(generic_router())
 
       // Act
-      let services = dream.get_services(app)
+      let services = get_services(app)
 
       // Assert
       services
@@ -116,12 +121,12 @@ fn right_order_tests() -> UnitNode {
       let app = server()
 
       // Act
-      let router_state = dream.get_router(app)
+      let router_state = get_router(app)
 
       // Assert
       router_state
       |> should()
-      |> be_equal(dream.NoRouter)
+      |> be_equal(NoRouter)
       |> or_fail_with("A new app should have no router")
     }),
   ])
@@ -139,22 +144,22 @@ fn settings_before_router_tests() -> UnitNode {
       let configured = router(app, generic_router())
 
       // Assert
-      dream.get_bind_interface(configured)
+      get_bind_interface(configured)
       |> should()
       |> be_equal(Some("127.0.0.1"))
       |> or_fail_with("router.router() should keep the bind interface")
     }),
-    it("max_body_size before router.router() keeps the size", fn() {
+    it("set_max_body_size before router.router() keeps the size", fn() {
       // Arrange
       let app =
         server()
-        |> max_body_size(2048)
+        |> set_max_body_size(2048)
 
       // Act
       let configured = router(app, generic_router())
 
       // Assert
-      dream.get_max_body_size(configured)
+      get_max_body_size(configured)
       |> should()
       |> be_equal(2048)
       |> or_fail_with("router.router() should keep the max body size")
@@ -169,9 +174,9 @@ fn settings_before_router_tests() -> UnitNode {
       let configured = router(app, generic_router())
 
       // Assert
-      dream.get_tls(configured)
+      get_tls(configured)
       |> should()
-      |> be_equal(Some(dream.Tls(certfile: "cert.pem", keyfile: "key.pem")))
+      |> be_equal(Some(Tls(certfile: "cert.pem", keyfile: "key.pem")))
       |> or_fail_with("router.router() should keep the TLS files")
     }),
   ])
@@ -189,7 +194,7 @@ fn settings_after_router_tests() -> UnitNode {
       let configured = bind(app, "127.0.0.1")
 
       // Assert
-      dream.get_bind_interface(configured)
+      get_bind_interface(configured)
       |> should()
       |> be_equal(Some("127.0.0.1"))
       |> or_fail_with("bind() should set the interface after router.router()")
@@ -205,22 +210,22 @@ fn settings_after_router_tests() -> UnitNode {
       let configured = bind(app, "127.0.0.1")
 
       // Assert
-      dream.get_router(configured)
+      get_router(configured)
       |> should()
       |> be_equal(the_router)
       |> or_fail_with("bind() should keep the router")
     }),
-    it("max_body_size after router.router() sets the size", fn() {
+    it("set_max_body_size after router.router() sets the size", fn() {
       // Arrange
       let app =
         server()
         |> router(generic_router())
 
       // Act
-      let configured = max_body_size(app, 2048)
+      let configured = set_max_body_size(app, 2048)
 
       // Assert
-      dream.get_max_body_size(configured)
+      get_max_body_size(configured)
       |> should()
       |> be_equal(2048)
       |> or_fail_with(
@@ -237,9 +242,9 @@ fn settings_after_router_tests() -> UnitNode {
       let configured = tls(app, certfile: "cert.pem", keyfile: "key.pem")
 
       // Assert
-      dream.get_tls(configured)
+      get_tls(configured)
       |> should()
-      |> be_equal(Some(dream.Tls(certfile: "cert.pem", keyfile: "key.pem")))
+      |> be_equal(Some(Tls(certfile: "cert.pem", keyfile: "key.pem")))
       |> or_fail_with("tls() should set the TLS files after router.router()")
     }),
     it(
@@ -252,7 +257,7 @@ fn settings_after_router_tests() -> UnitNode {
           |> context(OrderContext(name: "order"))
           |> router(generic_router())
           |> bind("127.0.0.1")
-          |> max_body_size(2048)
+          |> set_max_body_size(2048)
 
         // Act
         let result = serve_one_request(app, port)
@@ -281,7 +286,7 @@ fn settings_through_context_tests() -> UnitNode {
       let configured = context(app, OrderContext(name: "order"))
 
       // Assert
-      dream.get_bind_interface(configured)
+      get_bind_interface(configured)
       |> should()
       |> be_equal(Some("127.0.0.1"))
       |> or_fail_with("context() should keep the bind interface")
@@ -290,13 +295,13 @@ fn settings_through_context_tests() -> UnitNode {
       // Arrange
       let app =
         server()
-        |> max_body_size(2048)
+        |> set_max_body_size(2048)
 
       // Act
       let configured = services(app, OrderServices(greeting: "hello"))
 
       // Assert
-      dream.get_max_body_size(configured)
+      get_max_body_size(configured)
       |> should()
       |> be_equal(2048)
       |> or_fail_with("services() should keep the max body size")
@@ -311,9 +316,9 @@ fn settings_through_context_tests() -> UnitNode {
       let configured = context(app, OrderContext(name: "order"))
 
       // Assert
-      dream.get_tls(configured)
+      get_tls(configured)
       |> should()
-      |> be_equal(Some(dream.Tls(certfile: "cert.pem", keyfile: "key.pem")))
+      |> be_equal(Some(Tls(certfile: "cert.pem", keyfile: "key.pem")))
       |> or_fail_with("context() should keep the TLS files")
     }),
   ])
@@ -324,11 +329,11 @@ fn settings_through_context_tests() -> UnitNode {
 // ============================================================================
 
 fn order_controller(_request, _context, _services) {
-  text_response(status.ok, "Served in order")
+  create_text_response(ok, "Served in order")
 }
 
 fn typed_controller(_request, context: OrderContext, services: OrderServices) {
-  text_response(status.ok, context.name <> ": " <> services.greeting)
+  create_text_response(ok, context.name <> ": " <> services.greeting)
 }
 
 /// A router whose controller ignores the context and services types, so its
@@ -346,8 +351,8 @@ fn typed_router() -> Router(OrderContext, OrderServices) {
 /// Starts the app on `port`, sends `GET /`, stops the app, and returns the
 /// status and body of the response.
 fn serve_one_request(
-  app: dream.Dream(
-    mist.Builder(Connection, ResponseData),
+  app: Dream(
+    Builder(Connection, ResponseData),
     context,
     services,
     Router(context, services),
@@ -355,9 +360,9 @@ fn serve_one_request(
   port: Int,
 ) -> Result(#(Int, String), String) {
   use handle <- result.try(
-    listen_with_handle(app, port)
+    start_with_handle(app, port)
     |> result.map_error(fn(start_error) {
-      "Server failed to start: " <> string.inspect(start_error)
+      "Server failed to start: " <> inspect(start_error)
     }),
   )
   let response = get_root(port)
@@ -366,24 +371,22 @@ fn serve_one_request(
 }
 
 fn get_root(port: Int) -> Result(#(Int, String), String) {
-  client.new()
-  |> client.method(http.Get)
-  |> client.scheme(http.Http)
-  |> client.host("localhost")
+  new()
+  |> method(http.Get)
+  |> scheme(Http)
+  |> host("localhost")
   |> client.port(port)
-  |> client.path("/")
-  |> client.send()
+  |> path("/")
+  |> send()
   |> result.map_error(fn(send_error) {
-    "Request failed: " <> string.inspect(send_error)
+    "Request failed: " <> inspect(send_error)
   })
   |> result.try(status_and_text)
 }
 
 // The response body is bytes. These tests compare it as text.
-fn status_and_text(
-  response: client.HttpResponse,
-) -> Result(#(Int, String), String) {
-  client.body_text(response)
+fn status_and_text(response: HttpResponse) -> Result(#(Int, String), String) {
+  body_text(response)
   |> result.map(fn(text) { #(response.status, text) })
   |> result.replace_error("The response body is not text")
 }

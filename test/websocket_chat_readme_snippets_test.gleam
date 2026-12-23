@@ -4,18 +4,18 @@
 import dream/context.{type EmptyContext}
 import dream/http/request.{Get}
 import dream/router.{type Router, route, router}
-import dream/servers/mist/server
-import dream/services/broadcaster
+import dream/servers/mist/server.{bind, start_with_handle, stop}
+import dream/services/broadcaster.{type Broadcaster, start_broadcaster}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
-import fixtures/request as test_request
-import gleam/result
+import fixtures/request.{create_request, create_request_with_query} as _
+import gleam/result.{map}
 import matchers/extract_body_text.{extract_body_text}
-import snippets/websocket_chat_readme_authentication
+import snippets/websocket_chat_readme_authentication.{authenticate}
 import snippets/websocket_chat_readme_closure.{Services}
 import snippets/websocket_chat_readme_message_routing.{
-  TextMessage, UserJoined, UserLeft,
+  TextMessage, UserJoined, UserLeft, parse_chat_event, route_chat_event,
 }
 
 pub fn tests() -> TestSuite {
@@ -30,10 +30,10 @@ fn closure_tests() -> UnitNode {
   group("closure example", [
     it("broadcasts a text message back to the sender", fn() {
       // Arrange
-      let started = broadcaster.start_broadcaster()
+      let started = start_broadcaster()
 
       // Act
-      let reply = result.map(started, closure_round_trip)
+      let reply = map(started, closure_round_trip)
 
       // Assert
       reply
@@ -45,7 +45,7 @@ fn closure_tests() -> UnitNode {
 }
 
 fn closure_round_trip(
-  pubsub: broadcaster.Broadcaster(String),
+  pubsub: Broadcaster(String),
 ) -> Result(#(Int, BitArray), String) {
   let app_router =
     router()
@@ -71,8 +71,7 @@ fn message_routing_tests() -> UnitNode {
         "{\"type\":\"message\",\"user\":\"Alice\",\"text\":\"hi\"}"
 
       // Act
-      let event =
-        websocket_chat_readme_message_routing.parse_chat_event(json_text)
+      let event = parse_chat_event(json_text)
 
       // Assert
       event
@@ -85,8 +84,7 @@ fn message_routing_tests() -> UnitNode {
       let json_text = "{\"type\":\"joined\",\"user\":\"Alice\"}"
 
       // Act
-      let event =
-        websocket_chat_readme_message_routing.parse_chat_event(json_text)
+      let event = parse_chat_event(json_text)
 
       // Assert
       event
@@ -99,8 +97,7 @@ fn message_routing_tests() -> UnitNode {
       let json_text = "{\"type\":\"left\",\"user\":\"Alice\"}"
 
       // Act
-      let event =
-        websocket_chat_readme_message_routing.parse_chat_event(json_text)
+      let event = parse_chat_event(json_text)
 
       // Assert
       event
@@ -113,8 +110,7 @@ fn message_routing_tests() -> UnitNode {
       let json_text = "{\"type\":\"typing\",\"user\":\"Alice\"}"
 
       // Act
-      let event =
-        websocket_chat_readme_message_routing.parse_chat_event(json_text)
+      let event = parse_chat_event(json_text)
 
       // Assert
       event
@@ -127,8 +123,7 @@ fn message_routing_tests() -> UnitNode {
       let json_text = "{\"type\":\"message\",\"user\":\"Alice\"}"
 
       // Act
-      let event =
-        websocket_chat_readme_message_routing.parse_chat_event(json_text)
+      let event = parse_chat_event(json_text)
 
       // Assert
       event
@@ -141,8 +136,7 @@ fn message_routing_tests() -> UnitNode {
       let json_text = "hello"
 
       // Act
-      let event =
-        websocket_chat_readme_message_routing.parse_chat_event(json_text)
+      let event = parse_chat_event(json_text)
 
       // Assert
       event
@@ -156,8 +150,7 @@ fn message_routing_tests() -> UnitNode {
         "{\"type\":\"message\",\"user\":\"Alice\",\"text\":\"hi\"}"
 
       // Act
-      let reply =
-        websocket_chat_readme_message_routing.route_chat_event(json_text)
+      let reply = route_chat_event(json_text)
 
       // Assert
       reply
@@ -170,8 +163,7 @@ fn message_routing_tests() -> UnitNode {
       let json_text = "{\"type\":\"joined\",\"user\":\"Alice\"}"
 
       // Act
-      let reply =
-        websocket_chat_readme_message_routing.route_chat_event(json_text)
+      let reply = route_chat_event(json_text)
 
       // Assert
       reply
@@ -184,8 +176,7 @@ fn message_routing_tests() -> UnitNode {
       let json_text = "{\"type\":\"left\",\"user\":\"Alice\"}"
 
       // Act
-      let reply =
-        websocket_chat_readme_message_routing.route_chat_event(json_text)
+      let reply = route_chat_event(json_text)
 
       // Assert
       reply
@@ -198,8 +189,7 @@ fn message_routing_tests() -> UnitNode {
       let json_text = "hello"
 
       // Act
-      let reply =
-        websocket_chat_readme_message_routing.route_chat_event(json_text)
+      let reply = route_chat_event(json_text)
 
       // Assert
       reply
@@ -215,14 +205,10 @@ fn authentication_tests() -> UnitNode {
     it("finds the user for a known token", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_query(
-          Get,
-          "/chat",
-          "token=token-for-ada",
-        )
+        create_request_with_query(Get, "/chat", "token=token-for-ada")
 
       // Act
-      let user = websocket_chat_readme_authentication.authenticate(request)
+      let user = authenticate(request)
 
       // Assert
       user
@@ -232,11 +218,10 @@ fn authentication_tests() -> UnitNode {
     }),
     it("rejects an unknown token", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_query(Get, "/chat", "token=wrong")
+      let request = create_request_with_query(Get, "/chat", "token=wrong")
 
       // Act
-      let user = websocket_chat_readme_authentication.authenticate(request)
+      let user = authenticate(request)
 
       // Assert
       user
@@ -246,7 +231,7 @@ fn authentication_tests() -> UnitNode {
     }),
     it("returns 401 when the token is missing", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/chat")
+      let request = create_request(Get, "/chat")
 
       // Act
       let response =
@@ -260,8 +245,7 @@ fn authentication_tests() -> UnitNode {
     }),
     it("returns 401 for an unknown token", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_query(Get, "/chat", "token=wrong")
+      let request = create_request_with_query(Get, "/chat", "token=wrong")
 
       // Act
       let response =
@@ -275,7 +259,7 @@ fn authentication_tests() -> UnitNode {
     }),
     it("says why the request is rejected", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/chat")
+      let request = create_request(Get, "/chat")
 
       // Act
       let response =
@@ -326,12 +310,12 @@ fn websocket_round_trip(
     server.server()
     |> server.services(services)
     |> server.router(app_router)
-    |> server.bind("127.0.0.1")
-    |> server.listen_with_handle(port)
+    |> bind("127.0.0.1")
+    |> start_with_handle(port)
   case started {
     Ok(handle) -> {
       let reply = websocket_exchange(port, path, text, 2000)
-      server.stop(handle)
+      stop(handle)
       reply
     }
     Error(_start_error) -> Error("server did not start")

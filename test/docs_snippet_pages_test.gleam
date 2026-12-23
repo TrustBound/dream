@@ -3,6 +3,7 @@
 
 import docs_snippet_pages.{
   MissingSnippet, RewrittenPage, SnippetLink, SnippetReference,
+  find_missing_snippet, find_snippet_link, render_snippet_page, rewrite_page,
 }
 import dream_test/matchers.{
   be_equal, be_none, contain_string, or_fail_with, should,
@@ -14,10 +15,6 @@ import gleam/option.{Some}
 const snippet_href =
   "https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/sse_action_builders.gleam"
 
-fn badge(href: String) -> String {
-  "<p><a href=\"" <> href <> "\"><img src=\"badge.svg\"/></a></p>"
-}
-
 pub fn tests() -> TestSuite {
   describe("docs_snippet_pages", [
     group("rewrite_page", [
@@ -26,7 +23,7 @@ pub fn tests() -> TestSuite {
         let html = badge(snippet_href)
 
         // Act
-        let result = docs_snippet_pages.rewrite_page(html, "index.html")
+        let result = rewrite_page(html, "index.html")
 
         // Assert
         result
@@ -44,11 +41,7 @@ pub fn tests() -> TestSuite {
         let html = badge(snippet_href)
 
         // Act
-        let result =
-          docs_snippet_pages.rewrite_page(
-            html,
-            "dream/servers/mist/server.html",
-          )
+        let result = rewrite_page(html, "dream/servers/mist/server.html")
 
         // Assert
         result.html
@@ -61,7 +54,7 @@ pub fn tests() -> TestSuite {
         let html = badge(snippet_href <> "#L8-L10")
 
         // Act
-        let result = docs_snippet_pages.rewrite_page(html, "index.html")
+        let result = rewrite_page(html, "index.html")
 
         // Assert
         result.html
@@ -74,7 +67,7 @@ pub fn tests() -> TestSuite {
         let html = badge(snippet_href <> "#L8")
 
         // Act
-        let result = docs_snippet_pages.rewrite_page(html, "index.html")
+        let result = rewrite_page(html, "index.html")
 
         // Assert
         result.html
@@ -90,7 +83,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let result = docs_snippet_pages.rewrite_page(html, "index.html")
+        let result = rewrite_page(html, "index.html")
 
         // Assert
         result
@@ -106,7 +99,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let result = docs_snippet_pages.rewrite_page(html, "dream/http.html")
+        let result = rewrite_page(html, "dream/http.html")
 
         // Assert
         result.html
@@ -121,7 +114,7 @@ pub fn tests() -> TestSuite {
         let href = snippet_href <> "#readme"
 
         // Act
-        let result = docs_snippet_pages.find_snippet_link(href)
+        let result = find_snippet_link(href)
 
         // Assert
         result
@@ -134,7 +127,7 @@ pub fn tests() -> TestSuite {
         let href = snippet_href <> "#L3-L5"
 
         // Act
-        let result = docs_snippet_pages.find_snippet_link(href)
+        let result = find_snippet_link(href)
 
         // Assert
         result
@@ -155,7 +148,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          docs_snippet_pages.find_missing_snippet(references, [
+          find_missing_snippet(references, [
             "sse_action_builders",
           ])
 
@@ -178,7 +171,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          docs_snippet_pages.find_missing_snippet(references, [
+          find_missing_snippet(references, [
             "sse_action_builders",
           ])
 
@@ -195,7 +188,7 @@ pub fn tests() -> TestSuite {
         let source = "let html = \"<b>&</b>\"\n"
 
         // Act
-        let result = docs_snippet_pages.render_snippet_page("example", source)
+        let result = render_snippet_page("example", source)
 
         // Assert
         result
@@ -210,7 +203,7 @@ pub fn tests() -> TestSuite {
         let source = "first\nsecond\n"
 
         // Act
-        let result = docs_snippet_pages.render_snippet_page("example", source)
+        let result = render_snippet_page("example", source)
 
         // Assert
         result
@@ -225,7 +218,7 @@ pub fn tests() -> TestSuite {
         let source = "first\n"
 
         // Act
-        let result = docs_snippet_pages.render_snippet_page("example", source)
+        let result = render_snippet_page("example", source)
 
         // Assert
         result
@@ -238,7 +231,7 @@ pub fn tests() -> TestSuite {
         let source = "first\n"
 
         // Act
-        let result = docs_snippet_pages.render_snippet_page("example", source)
+        let result = render_snippet_page("example", source)
 
         // Assert
         result
@@ -253,7 +246,7 @@ pub fn tests() -> TestSuite {
         let source = "first\n"
 
         // Act
-        let result = docs_snippet_pages.render_snippet_page("example", source)
+        let result = render_snippet_page("example", source)
 
         // Assert
         result
@@ -266,7 +259,7 @@ pub fn tests() -> TestSuite {
         let source = "first\n"
 
         // Act
-        let result = docs_snippet_pages.render_snippet_page("example", source)
+        let result = render_snippet_page("example", source)
 
         // Assert
         result
@@ -278,4 +271,8 @@ pub fn tests() -> TestSuite {
       }),
     ]),
   ])
+}
+
+fn badge(href: String) -> String {
+  "<p><a href=\"" <> href <> "\"><img src=\"badge.svg\"/></a></p>"
 }

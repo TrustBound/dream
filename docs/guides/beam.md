@@ -41,15 +41,17 @@ A BEAM process is not an operating system process or a thread. It is a small uni
 
 This app has three controllers. `whoami` answers with the process that runs the request. `wait_for_go` tells a test process that a request arrived, and waits for a message before it answers. `crash` fails on each request:
 
-#### Answer with the process of the request <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_processes.gleam#L3-L44"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Answer with the process of the request <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_processes.gleam#L3-L46"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/http/request.{type Request, Get}
-import dream/http/response.{type Response, text_response}
-import dream/http/status
+import dream/http/response.{type Response, create_text_response}
+import dream/http/status.{ok, service_unavailable}
 import dream/router.{type Router, route, router}
-import gleam/erlang/process.{type Pid, type Subject}
-import gleam/string
+import gleam/erlang/process.{
+  type Pid, type Subject, new_subject, receive, self, send,
+}
+import gleam/string.{inspect}
 
 pub type Services {
   Services(arrivals: Subject(#(Pid, Subject(Nil))))
@@ -57,7 +59,7 @@ pub type Services {
 
 /// Answers with the process that runs the request
 pub fn whoami(_request: Request, _context, _services: Services) -> Response {
-  text_response(status.ok, string.inspect(process.self()))
+  create_text_response(ok, inspect(self()))
 }
 
 /// Tells `arrivals` which process runs the request, then waits for a go
@@ -67,11 +69,11 @@ pub fn wait_for_go(
   _context,
   services: Services,
 ) -> Response {
-  let go = process.new_subject()
-  process.send(services.arrivals, #(process.self(), go))
-  case process.receive(go, within: 5000) {
-    Ok(Nil) -> text_response(status.ok, string.inspect(process.self()))
-    Error(Nil) -> text_response(status.service_unavailable, "No go")
+  let go = new_subject()
+  send(services.arrivals, #(self(), go))
+  case receive(go, within: 5000) {
+    Ok(Nil) -> create_text_response(ok, inspect(self()))
+    Error(Nil) -> create_text_response(service_unavailable, "No go")
   }
 }
 
@@ -111,13 +113,13 @@ The processes do not share memory. A controller cannot change a value that anoth
 
 A supervisor is a process that starts other processes and watches them. When one of them fails, the supervisor starts a new one. Dream's server uses supervisors for its connections. You use them for your own long-lived processes, such as a cache, a mailer or a counter. This app runs a counter under a supervisor from [`gleam_otp`](https://hexdocs.pm/gleam_otp/1.2.0/gleam/otp/static_supervisor.html):
 
-#### Run a counter under a supervisor <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_supervisor.gleam#L3-L42"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Run a counter under a supervisor <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_supervisor.gleam#L3-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import gleam/erlang/process.{type Name, type Subject}
-import gleam/otp/actor
-import gleam/otp/static_supervisor as supervisor
-import gleam/otp/supervision
+import gleam/erlang/process.{type Name, type Subject, call, named_subject, send}
+import gleam/otp/actor.{type StartResult, continue, named, on_message}
+import gleam/otp/static_supervisor.{type Supervisor, OneForOne, add} as supervisor
+import gleam/otp/supervision.{worker}
 
 pub type CounterMessage {
   Increment(reply: Subject(Int))
@@ -126,14 +128,14 @@ pub type CounterMessage {
 /// A counter process, registered under `name`
 pub fn start_counter(
   name: Name(CounterMessage),
-) -> actor.StartResult(Subject(CounterMessage)) {
+) -> StartResult(Subject(CounterMessage)) {
   actor.new(0)
-  |> actor.named(name)
-  |> actor.on_message(fn(count, message) {
+  |> named(name)
+  |> on_message(fn(count, message) {
     case message {
       Increment(reply) -> {
-        process.send(reply, count + 1)
-        actor.continue(count + 1)
+        send(reply, count + 1)
+        continue(count + 1)
       }
     }
   })
@@ -142,17 +144,15 @@ pub fn start_counter(
 
 /// Starts the counter under a supervisor. When the counter fails, the
 /// supervisor starts a new one under the same name.
-pub fn start_app(
-  name: Name(CounterMessage),
-) -> actor.StartResult(supervisor.Supervisor) {
-  supervisor.new(supervisor.OneForOne)
-  |> supervisor.add(supervision.worker(fn() { start_counter(name) }))
+pub fn start_app(name: Name(CounterMessage)) -> StartResult(Supervisor) {
+  supervisor.new(OneForOne)
+  |> add(worker(fn() { start_counter(name) }))
   |> supervisor.start
 }
 
 /// Asks the counter that has the name `name` to count one more
 pub fn increment(name: Name(CounterMessage)) -> Int {
-  process.call(process.named_subject(name), waiting: 1000, sending: Increment)
+  call(named_subject(name), waiting: 1000, sending: Increment)
 }
 ```
 
@@ -194,9 +194,9 @@ pub fn signup_and_wait(
   _context,
   services: Services,
 ) -> Response {
-  let address = get_query_param(request.query, "email") |> option.unwrap("")
+  let address = get_query_param(request.query, "email") |> unwrap("")
   services.send_email(address)
-  text_response(status.ok, "Welcome!")
+  create_text_response(ok, "Welcome!")
 }
 ```
 
@@ -207,21 +207,21 @@ Give the work to a process that runs next to the requests, and answer at once. `
 ```gleam
 /// Fix: give the email to the mailer process and answer at once
 pub fn signup(request: Request, _context, services: Services) -> Response {
-  let address = get_query_param(request.query, "email") |> option.unwrap("")
-  process.send(services.mailer, address)
-  text_response(status.accepted, "Welcome! Look for our email.")
+  let address = get_query_param(request.query, "email") |> unwrap("")
+  send(services.mailer, address)
+  create_text_response(accepted, "Welcome! Look for our email.")
 }
 
 /// The mailer process: it sends one email for each address it gets
 pub fn start_mailer(
   send_email: fn(String) -> Nil,
-) -> actor.StartResult(Subject(String)) {
-  actor.new(Nil)
-  |> actor.on_message(fn(state, address) {
+) -> StartResult(Subject(String)) {
+  new(Nil)
+  |> on_message(fn(state, address) {
     send_email(address)
-    actor.continue(state)
+    continue(state)
   })
-  |> actor.start
+  |> start
 }
 ```
 
@@ -250,22 +250,22 @@ pub type PriceMessage {
 /// Wrong: one process looks up the price for every request
 pub fn start_price_server(
   lookup_price: fn(String) -> Result(Int, Nil),
-) -> actor.StartResult(Subject(PriceMessage)) {
-  actor.new(Nil)
-  |> actor.on_message(fn(state, message) {
+) -> StartResult(Subject(PriceMessage)) {
+  new(Nil)
+  |> on_message(fn(state, message) {
     case message {
       GetPrice(sku, reply) -> {
-        process.send(reply, lookup_price(sku))
-        actor.continue(state)
+        send(reply, lookup_price(sku))
+        continue(state)
       }
     }
   })
-  |> actor.start
+  |> start
 }
 
 /// Each request calls the price server, and waits its turn
 pub fn price(prices: Subject(PriceMessage), sku: String) -> Result(Int, Nil) {
-  process.call(prices, waiting: 1000, sending: GetPrice(sku, _))
+  call(prices, waiting: 1000, sending: GetPrice(sku, _))
 }
 ```
 
@@ -347,7 +347,7 @@ pub fn exists(table: Table) -> Bool
 /// Fix: each request reads the table itself, so no request waits for
 /// another one
 pub fn price_from_table(table: Table, sku: String) -> Result(Int, Nil) {
-  beam_guide_cache.lookup(table, sku)
+  lookup(table, sku)
 }
 ```
 
@@ -357,48 +357,48 @@ The third line of the output shows three processes that read the table, with no 
 
 `process.spawn` starts a process that is linked to the process that starts it. A link joins the fates of two processes: when one of them crashes, the other one also stops. This controller starts a linked helper, and the helper crashes:
 
-#### Wrong: a linked helper <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_links.gleam#L7-L16"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Wrong: a linked helper <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_links.gleam#L10-L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Wrong: `process.spawn` links the helper to the request process, so a
 /// crash of the helper also ends the request
 pub fn render_with_linked_helper(render: fn() -> String) -> Response {
-  let reply = process.new_subject()
-  process.spawn(fn() { process.send(reply, render()) })
-  case process.receive(reply, within: 1000) {
-    Ok(text) -> text_response(status.ok, text)
-    Error(Nil) -> text_response(status.service_unavailable, "Too slow")
+  let reply = new_subject()
+  spawn(fn() { send(reply, render()) })
+  case receive(reply, within: 1000) {
+    Ok(text) -> create_text_response(ok, text)
+    Error(Nil) -> create_text_response(service_unavailable, "Too slow")
   }
 }
 ```
 
 A monitor watches a process without a link. When the watched process ends, the watcher gets a message. `run_in_helper` starts the helper with `process.spawn_unlinked`, monitors it, and waits for the answer or for the end of the helper:
 
-#### Fix: an unlinked helper with a monitor <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_links.gleam#L18-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Fix: an unlinked helper with a monitor <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_links.gleam#L21-L44"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Fix: start the helper unlinked and monitor it. A crash of the helper
 /// is then a message.
 pub fn render_with_monitored_helper(render: fn() -> String) -> Response {
   case run_in_helper(render) {
-    Ok(text) -> text_response(status.ok, text)
+    Ok(text) -> create_text_response(ok, text)
     Error(Nil) ->
-      text_response(status.internal_server_error, "The page did not render")
+      create_text_response(internal_server_error, "The page did not render")
   }
 }
 
 /// Runs `work` in a new process. Returns `Error(Nil)` when that process
 /// ends without an answer, for example when it crashes.
 pub fn run_in_helper(work: fn() -> a) -> Result(a, Nil) {
-  let reply = process.new_subject()
-  let helper = process.spawn_unlinked(fn() { process.send(reply, work()) })
+  let reply = new_subject()
+  let helper = spawn_unlinked(fn() { send(reply, work()) })
   let monitor = process.monitor(helper)
   let result =
-    process.new_selector()
-    |> process.select_map(reply, Ok)
-    |> process.select_specific_monitor(monitor, fn(_down) { Error(Nil) })
-    |> process.selector_receive_forever
-  process.demonitor_process(monitor)
+    new_selector()
+    |> select_map(reply, Ok)
+    |> select_specific_monitor(monitor, fn(_down) { Error(Nil) })
+    |> selector_receive_forever
+  demonitor_process(monitor)
   result
 }
 ```
@@ -428,16 +428,16 @@ pub fn price_or_wait_forever(
   prices: Subject(PriceMessage),
   sku: String,
 ) -> Response {
-  case process.call_forever(prices, GetPrice(sku, _)) {
-    Ok(price) -> text_response(status.ok, int.to_string(price))
-    Error(Nil) -> text_response(status.not_found, "No such product")
+  case call_forever(prices, GetPrice(sku, _)) {
+    Ok(price) -> create_text_response(ok, to_string(price))
+    Error(Nil) -> create_text_response(not_found, "No such product")
   }
 }
 ```
 
 `process.call` takes a timeout, and it panics when the time ends. `price_with_timeout` runs the call in the helper of the last section, so a timeout becomes a `503` with a clear message:
 
-#### Fix: wait at most a set time <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_timeouts.gleam#L21-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Fix: wait at most a set time <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_timeouts.gleam#L21-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Fix: wait at most `timeout` milliseconds, and answer 503 after that
@@ -448,17 +448,9 @@ pub fn price_with_timeout(
 ) -> Response {
   let answer =
     run_in_helper(fn() {
-      process.call(prices, waiting: timeout, sending: GetPrice(sku, _))
+      call(prices, waiting: timeout, sending: GetPrice(sku, _))
     })
-  case answer {
-    Ok(Ok(price)) -> text_response(status.ok, int.to_string(price))
-    Ok(Error(Nil)) -> text_response(status.not_found, "No such product")
-    Error(Nil) ->
-      text_response(
-        status.service_unavailable,
-        "The price service did not answer in time",
-      )
-  }
+  get_price(answer)
 }
 ```
 
@@ -485,41 +477,38 @@ Choose a timeout that is shorter than the time the client waits. Erlang's own [`
 /// Wrong: a page number that is not a number crashes the request
 pub fn page_or_crash(request: Request, _context, _services) -> Response {
   let assert Ok(page) = case get_query_param(request.query, "page") {
-    Some(text) -> int.parse(text)
+    Some(text) -> parse(text)
     None -> Ok(1)
   }
-  text_response(status.ok, "Page " <> int.to_string(page))
+  create_text_response(ok, "Page " <> to_string(page))
 }
 ```
 
 Bad input is an expected case, not a bug. Answer it with a `400`:
 
-#### Fix: answer 400 for a bad page number <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_let_assert.gleam#L18-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Fix: answer 400 for a bad page number <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_let_assert.gleam#L18-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Fix: bad input from a client is an expected case, so answer 400
 pub fn page(request: Request, _context, _services) -> Response {
-  let parsed = case get_query_param(request.query, "page") {
-    Some(text) -> int.parse(text)
-    None -> Ok(1)
-  }
+  let parsed = get_page_number(request)
   case parsed {
-    Ok(page) -> text_response(status.ok, "Page " <> int.to_string(page))
+    Ok(page) -> create_text_response(ok, "Page " <> to_string(page))
     Error(Nil) ->
-      text_response(status.bad_request, "page must be a whole number")
+      create_text_response(bad_request, "page must be a whole number")
   }
 }
 ```
 
 `let assert` is right where a failure is a bug, and where stopping is the safe action. At startup, a setting that is wrong must stop the program with a message that says why:
 
-#### Right: stop at startup on a bad setting <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_let_assert.gleam#L31-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Right: stop at startup on a bad setting <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_let_assert.gleam#L28-L33"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Right: at startup, a bad setting is a bug in the deployment. The
 /// program stops at once, with a message that says why.
 pub fn port_setting(text: String) -> Int {
-  let assert Ok(port) = int.parse(text) as "PORT must be a whole number"
+  let assert Ok(port) = parse(text) as "PORT must be a whole number"
   port
 }
 ```
@@ -540,24 +529,30 @@ The client of `page_or_crash` gets a `500`, and the log gets a crash report for 
 
 An atom is a constant whose value is its name, such as `ok` or `error`. The BEAM keeps each atom in one table for the life of the runtime, and it never frees one. When the table is full, the whole runtime stops. This code makes an atom from a value that a client sends:
 
-#### Wrong: make an atom from user input <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_atoms.gleam#L5-L9"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Wrong: make an atom from user input <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_atoms.gleam#L10-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Wrong: makes a new atom for each new value that a client sends. The
 /// runtime never frees an atom.
 pub fn sort_key_from_input(text: String) -> Atom {
-  atom.create(text)
+  create(text)
 }
 ```
 
 Accept only the values that you know, and use a custom type for them:
 
-#### Fix: a custom type for the known values <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_atoms.gleam#L11-L23"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Fix: a custom type for the known values <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_atoms.gleam#L5-L23"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type SortKey {
   ByName
   ByDate
+}
+
+/// Wrong: makes a new atom for each new value that a client sends. The
+/// runtime never frees an atom.
+pub fn sort_key_from_input(text: String) -> Atom {
+  create(text)
 }
 
 /// Fix: accept only the values that you know, as a custom type
@@ -592,18 +587,18 @@ Processes share no memory, so `process.send` copies the message into the heap of
 ```gleam
 /// Wrong: sends all the rows. The worker gets its own copy of each one.
 pub fn export_rows(worker: Subject(List(Int)), rows: List(Int)) -> Nil {
-  process.send(worker, rows)
+  send(worker, rows)
 }
 
 /// Fix: send the ID of the export, and let the worker read the rows
 pub fn export_by_id(worker: Subject(Int), export_id: Int) -> Nil {
-  process.send(worker, export_id)
+  send(worker, export_id)
 }
 
 /// A binary of more than 64 bytes is not copied: the receiver gets a
 /// reference to the same bytes
 pub fn export_csv(worker: Subject(BitArray), csv: BitArray) -> Nil {
-  process.send(worker, csv)
+  send(worker, csv)
 }
 ```
 
@@ -629,7 +624,7 @@ A slice of a binary of more than 64 bytes does not copy its bytes. It points int
 /// Wrong: a slice of more than 64 bytes points into the upload, so the
 /// whole upload stays in memory while you keep the slice
 pub fn preview_slice(upload: BitArray, size: Int) -> Result(BitArray, Nil) {
-  bit_array.slice(upload, at: 0, take: size)
+  slice(upload, at: 0, take: size)
 }
 ```
 
@@ -640,7 +635,7 @@ Copy the slice when you keep it longer than the large binary:
 ```gleam
 /// Fix: copy the slice, so the runtime can free the upload
 pub fn preview_copy(upload: BitArray, size: Int) -> Result(BitArray, Nil) {
-  case bit_array.slice(upload, at: 0, take: size) {
+  case slice(upload, at: 0, take: size) {
     Ok(preview) -> Ok(copy(preview))
     Error(Nil) -> Error(Nil)
   }
@@ -675,25 +670,25 @@ pub type LogMessage {
 /// A logger process that writes each line with `write`
 pub fn start_logger(
   write: fn(String) -> Nil,
-) -> actor.StartResult(Subject(LogMessage)) {
-  actor.new(Nil)
-  |> actor.on_message(fn(state, message) {
+) -> StartResult(Subject(LogMessage)) {
+  new(Nil)
+  |> on_message(fn(state, message) {
     case message {
       Log(line) -> write(line)
       LogAndReply(line, reply) -> {
         write(line)
-        process.send(reply, Nil)
+        send(reply, Nil)
       }
     }
-    actor.continue(state)
+    continue(state)
   })
-  |> actor.start
+  |> start
 }
 
 /// Wrong: returns at once. When requests log faster than the logger
 /// writes, the lines wait in the logger's mailbox, with no limit.
 pub fn log(logger: Subject(LogMessage), line: String) -> Nil {
-  process.send(logger, Log(line))
+  send(logger, Log(line))
 }
 ```
 
@@ -706,7 +701,7 @@ Make the sender wait for the receiver. `process.call` waits for a reply, so no r
 /// ahead of the logger, so the mailbox holds at most one line for each
 /// request that logs at the same time.
 pub fn log_and_wait(logger: Subject(LogMessage), line: String) -> Nil {
-  process.call(logger, waiting: 1000, sending: LogAndReply(line, _))
+  call(logger, waiting: 1000, sending: LogAndReply(line, _))
 }
 ```
 
@@ -722,9 +717,9 @@ pub fn price_with_own_timeout(
   sku: String,
   timeout: Int,
 ) -> Result(Int, Nil) {
-  let reply = process.new_subject()
-  process.send(prices, GetPrice(sku, reply))
-  case process.receive(reply, within: timeout) {
+  let reply = new_subject()
+  send(prices, GetPrice(sku, reply))
+  case receive(reply, within: timeout) {
     Ok(price) -> price
     Error(Nil) -> Error(Nil)
   }
@@ -756,7 +751,7 @@ A Gleam `String` is a binary. `<>` makes a new binary, and it copies the bytes o
 /// Wrong: puts each line in front of the text so far. Each step copies
 /// all of the text so far.
 pub fn report_by_prepending(lines: List(String)) -> String {
-  list.fold(lines, "", fn(text, line) { line <> "\n" <> text })
+  fold(lines, "", fn(text, line) { line <> "\n" <> text })
 }
 ```
 
@@ -768,7 +763,7 @@ The runtime can make one case fast. When you add to the end of a binary, and not
 /// Adds each line to the end of the text so far. The runtime can grow
 /// the text in place when nothing else holds the old text.
 pub fn report_by_appending(lines: List(String)) -> String {
-  list.fold(lines, "", fn(text, line) { text <> line <> "\n" })
+  fold(lines, "", fn(text, line) { text <> line <> "\n" })
 }
 ```
 
@@ -780,12 +775,12 @@ A string tree adds a piece at the front or at the end with no copy, and joins th
 /// Fix: collect the pieces in a string tree, and join them one time at
 /// the end
 pub fn report(lines: List(String)) -> String {
-  list.fold(lines, string_tree.new(), fn(tree, line) {
+  fold(lines, new(), fn(tree, line) {
     tree
-    |> string_tree.append(line)
-    |> string_tree.append("\n")
+    |> append(line)
+    |> append("\n")
   })
-  |> string_tree.to_string
+  |> to_string
 }
 ```
 
@@ -808,7 +803,7 @@ The work of `report_by_prepending` grows with the square of the lines: 4 times t
 
 Each process has a process dictionary, a store of keys and values that only that process can see. Gleam has no API for it, but Erlang's `get` and `put` are one `@external` away:
 
-#### Wrong: count visits in the process dictionary <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_process_dictionary.gleam#L13-L37"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Wrong: count visits in the process dictionary <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_process_dictionary.gleam#L13-L63"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Services {
@@ -819,12 +814,6 @@ type Key {
   VisitCount
 }
 
-@external(erlang, "erlang", "get")
-fn get(key: Key) -> Dynamic
-
-@external(erlang, "erlang", "put")
-fn put(key: Key, value: Int) -> Dynamic
-
 /// Wrong: counts visits in the process dictionary of the process that
 /// runs the request
 pub fn count_in_process_dictionary(
@@ -832,15 +821,47 @@ pub fn count_in_process_dictionary(
   _context,
   _services: Services,
 ) -> Response {
-  let count = decode.run(get(VisitCount), decode.int) |> result.unwrap(0)
+  let count = run(get(VisitCount), decode.int) |> unwrap(0)
   let _old = put(VisitCount, count + 1)
-  text_response(status.ok, int.to_string(count + 1))
+  create_text_response(ok, to_string(count + 1))
 }
+
+/// Fix: counts visits in an ETS table that every request shares
+pub fn count_in_table(
+  _request: Request,
+  _context,
+  services: Services,
+) -> Response {
+  let count = increment(services.visits, "visits")
+  create_text_response(ok, to_string(count))
+}
+
+pub fn app_router() -> Router(context, Services) {
+  router()
+  |> route(
+    method: Get,
+    path: "/dictionary",
+    controller: count_in_process_dictionary,
+    middleware: [],
+  )
+  |> route(
+    method: Get,
+    path: "/table",
+    controller: count_in_table,
+    middleware: [],
+  )
+}
+
+@external(erlang, "erlang", "get")
+fn get(key: Key) -> Dynamic
+
+@external(erlang, "erlang", "put")
+fn put(key: Key, value: Int) -> Dynamic
 ```
 
 The process dictionary belongs to the process, and the process belongs to the connection. Keep a count that every request shares in an ETS table, with the module of [One process that every request calls](#one-process-that-every-request-calls):
 
-#### Fix: count visits in an ETS table <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_process_dictionary.gleam#L39-L63"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Fix: count visits in an ETS table <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_process_dictionary.gleam#L33-L57"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Fix: counts visits in an ETS table that every request shares
@@ -849,8 +870,8 @@ pub fn count_in_table(
   _context,
   services: Services,
 ) -> Response {
-  let count = beam_guide_cache.increment(services.visits, "visits")
-  text_response(status.ok, int.to_string(count))
+  let count = increment(services.visits, "visits")
+  create_text_response(ok, to_string(count))
 }
 
 pub fn app_router() -> Router(context, Services) {
@@ -888,34 +909,34 @@ Gleam has no global variables. A module constant is fixed when you compile, so i
 
 The process that makes an ETS table owns it, and the table goes away when that process ends. A table that a request makes goes away with the request:
 
-#### Wrong: make the table in a request <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_ets.gleam#L6-L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Wrong: make the table in a request <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_ets.gleam#L8-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Wrong: called from a request, the request process owns the table, and
 /// the table goes away when the request ends
 pub fn cache_for_request() -> Table {
-  let table = beam_guide_cache.new_table()
-  beam_guide_cache.insert(table, "sku-1", 100)
+  let table = new_table()
+  insert(table, "sku-1", 100)
   table
 }
 ```
 
 Make the table in a process that starts with the app and keeps running. Put the table in your services, so each request can read it:
 
-#### Fix: a process that owns the table <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_ets.gleam#L14-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Fix: a process that owns the table <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_ets.gleam#L16-L27"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Fix: start a process at startup that owns the table, and keep it
 /// running. Give the table to the requests in your services.
-pub fn start_table_owner() -> actor.StartResult(Table) {
-  actor.new_with_initialiser(1000, fn(_subject) {
-    let table = beam_guide_cache.new_table()
-    beam_guide_cache.insert(table, "sku-1", 100)
-    actor.initialised(Nil)
-    |> actor.returning(table)
+pub fn start_table_owner() -> StartResult(Table) {
+  new_with_initialiser(1000, fn(_subject) {
+    let table = new_table()
+    insert(table, "sku-1", 100)
+    initialised(Nil)
+    |> returning(table)
     |> Ok
   })
-  |> actor.start
+  |> start
 }
 ```
 
@@ -934,26 +955,24 @@ A read of a table that went away crashes the request with `badarg`. Start the ow
 
 A Gleam list is a linked list. Adding to the front is one step. `list.append` copies the whole first list, so a loop that appends copies the list again on each step:
 
-#### Wrong: append to the list in a loop <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_lists.gleam#L5-L10"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Wrong: append to the list in a loop <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_lists.gleam#L5-L8"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Wrong: `list.append` copies the whole list on each step
 pub fn squares_by_appending(numbers: List(Int)) -> List(Int) {
-  list.fold(numbers, [], fn(squares, number) {
-    list.append(squares, [number * number])
-  })
+  fold(numbers, [], fn(squares, number) { append(squares, [number * number]) })
 }
 ```
 
 Add each item to the front, then reverse the list one time:
 
-#### Fix: add to the front, then reverse <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_lists.gleam#L12-L16"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Fix: add to the front, then reverse <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_lists.gleam#L10-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Fix: add each item to the front, then reverse the list one time
 pub fn squares(numbers: List(Int)) -> List(Int) {
-  list.fold(numbers, [], fn(squares, number) { [number * number, ..squares] })
-  |> list.reverse
+  fold(numbers, [], fn(squares, number) { [number * number, ..squares] })
+  |> reverse
 }
 ```
 
@@ -1018,31 +1037,38 @@ A recursion that is not a tail call is fine when the depth is small, such as the
 
 System time is the time of day. The BEAM moves it when the clock of the machine changes, for example when NTP corrects the clock:
 
-#### Wrong: measure a duration with the time of day <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_time.gleam#L6-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Wrong: measure a duration with the time of day <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_time.gleam#L10-L18"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Wrong: system time is the time of day, and the runtime moves it when
 /// the clock of the machine changes, also backwards. A duration from it
 /// can be too long, too short or below zero.
 pub fn milliseconds_by_clock(work: fn() -> a) -> Int {
-  let start = timestamp.system_time()
+  let start = system_time()
   let _ = work()
-  timestamp.difference(start, timestamp.system_time())
-  |> duration.to_milliseconds
+  difference(start, system_time())
+  |> to_milliseconds
 }
 ```
 
 Monotonic time only goes forward. Use it for durations and timeouts:
 
-#### Fix: measure a duration with monotonic time <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_time.gleam#L16-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Fix: measure a duration with monotonic time <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/beam_guide_time.gleam#L6-L33"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 type TimeUnit {
   Millisecond
 }
 
-@external(erlang, "erlang", "monotonic_time")
-fn monotonic_time(unit: TimeUnit) -> Int
+/// Wrong: system time is the time of day, and the runtime moves it when
+/// the clock of the machine changes, also backwards. A duration from it
+/// can be too long, too short or below zero.
+pub fn milliseconds_by_clock(work: fn() -> a) -> Int {
+  let start = system_time()
+  let _ = work()
+  difference(start, system_time())
+  |> to_milliseconds
+}
 
 /// Fix: monotonic time never goes back, so use it for durations
 pub fn milliseconds(work: fn() -> a) -> Int {
@@ -1050,6 +1076,14 @@ pub fn milliseconds(work: fn() -> a) -> Int {
   let _ = work()
   monotonic_time(Millisecond) - start
 }
+
+/// The current monotonic time in milliseconds
+pub fn now() -> Int {
+  monotonic_time(Millisecond)
+}
+
+@external(erlang, "erlang", "monotonic_time")
+fn monotonic_time(unit: TimeUnit) -> Int
 ```
 
 `TimeUnit` is a custom type with one variant. Gleam sends `Millisecond` to Erlang as the atom `millisecond`, so `monotonic_time(Millisecond)` is `erlang:monotonic_time(millisecond)`.
@@ -1077,15 +1111,15 @@ pub fn start_thumbnail(
   make_thumbnail: fn(String) -> String,
   done: Subject(String),
 ) -> Nil {
-  process.spawn(fn() { process.send(done, make_thumbnail(image)) })
+  spawn(fn() { send(done, make_thumbnail(image)) })
   Nil
 }
 
 /// Wrong: guesses that 100 milliseconds is enough. On a busy machine it
 /// is not, and the test fails at random. On a fast one, it wastes time.
 pub fn thumbnail_after_sleep(done: Subject(String)) -> Result(String, Nil) {
-  process.sleep(100)
-  process.receive(done, within: 0)
+  sleep(100)
+  receive(done, within: 0)
 }
 ```
 
@@ -1097,7 +1131,7 @@ Let the work send a message when it is done, and wait for that message:
 /// Fix: wait for the message. The test goes on when the job is done, and
 /// fails only when the job takes longer than 5 seconds.
 pub fn thumbnail_when_done(done: Subject(String)) -> Result(String, Nil) {
-  process.receive(done, within: 5000)
+  receive(done, within: 5000)
 }
 ```
 

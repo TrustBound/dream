@@ -1,7 +1,7 @@
 import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{after_each, before_each, describe, it}
-import gleam/string
+import gleam/string.{is_empty}
 
 pub fn tests() -> TestSuite {
   describe("keeping records", [
@@ -14,13 +14,21 @@ pub fn tests() -> TestSuite {
       Ok(Nil)
     }),
     it("keeps a new record", fn() {
-      create_record("Alice")
+      // Act
+      let actual_value = create_record("Alice")
+
+      // Assert
+      actual_value
       |> should()
       |> be_ok()
       |> or_fail_with("Should create record")
     }),
     it("keeps a change to a record", fn() {
-      update_record("Alice", "Alicia")
+      // Act
+      let actual_value = update_record("Alice", "Alicia")
+
+      // Assert
+      actual_value
       |> should()
       |> be_equal(Ok("Alicia"))
       |> or_fail_with("Should update record")
@@ -29,7 +37,7 @@ pub fn tests() -> TestSuite {
 }
 
 pub fn create_record(name: String) -> Result(String, String) {
-  case string.is_empty(name) {
+  case is_empty(name) {
     True -> Error("Name is required")
     False -> Ok(name)
   }

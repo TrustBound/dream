@@ -1,4 +1,4 @@
-import dream/http.{ok, text_response}
+import dream/http/api.{create_text_response, ok}
 import dream/http/request.{Delete, Get, Post, Put}
 import dream/router.{route, router}
 
@@ -26,17 +26,17 @@ pub fn user_router() {
 }
 
 fn list_users(_request, _context, _services) {
-  text_response(ok, "List users")
+  create_text_response(ok, "List users")
 }
 
 fn create_user(_request, _context, _services) {
-  text_response(ok, "Create user")
+  create_text_response(ok, "Create user")
 }
 
 fn update_user(_request, _context, _services) {
-  text_response(ok, "Update user")
+  create_text_response(ok, "Update user")
 }
 
 fn delete_user(_request, _context, _services) {
-  text_response(ok, "Delete user")
+  create_text_response(ok, "Delete user")
 }

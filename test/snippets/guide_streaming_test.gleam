@@ -12,28 +12,9 @@ import dream/http/response.{Text}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/option
-import gleam/yielder
-import snippets/streaming_guide_ingress
-
-fn upload(chunks: List(Result(BitArray, BodyReadError))) -> Request {
-  Request(
-    method: Post,
-    protocol: Http,
-    version: Http1,
-    path: "/upload_stream",
-    query: "",
-    params: [],
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
-    body: Stream(yielder.from_list(chunks)),
-    headers: [],
-    cookies: [],
-    content_type: option.None,
-    content_length: option.None,
-  )
-}
+import gleam/option.{None}
+import gleam/yielder.{from_list}
+import snippets/streaming_guide_ingress.{upload_stream}
 
 pub fn tests() -> TestSuite {
   describe("upload_stream", [
@@ -42,7 +23,7 @@ pub fn tests() -> TestSuite {
       let request = upload([Ok(<<"hello ":utf8>>), Ok(<<"world":utf8>>)])
 
       // Act
-      let response = streaming_guide_ingress.upload_stream(request, Nil, Nil)
+      let response = upload_stream(request, Nil, Nil)
 
       // Assert
       response.body
@@ -55,7 +36,7 @@ pub fn tests() -> TestSuite {
       let request = upload([Ok(<<"hello ":utf8>>), Error(MalformedBody)])
 
       // Act
-      let response = streaming_guide_ingress.upload_stream(request, Nil, Nil)
+      let response = upload_stream(request, Nil, Nil)
 
       // Assert
       response.status
@@ -64,4 +45,23 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("a broken stream should answer 400")
     }),
   ])
+}
+
+fn upload(chunks: List(Result(BitArray, BodyReadError))) -> Request {
+  Request(
+    method: Post,
+    protocol: Http,
+    version: Http1,
+    path: "/upload_stream",
+    query: "",
+    params: [],
+    host: None,
+    port: None,
+    remote_address: None,
+    body: Stream(from_list(chunks)),
+    headers: [],
+    cookies: [],
+    content_type: None,
+    content_length: None,
+  )
 }

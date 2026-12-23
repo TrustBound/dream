@@ -44,14 +44,14 @@ You need a Dream app with Dream Test, as in [Test your controllers and your app]
 
 ```toml
 envoy = ">= 1.0.2 and < 2.0.0"
-dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "b7154bd73cfce3bdc3f489192c0be296bc2275b5" }
-dream_errors = { git = "https://github.com/TrustBound/dream_errors.git", ref = "266ccad6bd91d1bf12e14d8d2bf86d569c70db75" }
+dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "1ef5bf28a14b24e9a42a2734c16011d3c5dbcdf6" }
+dream_errors = ">= 2.0.0 and < 3.0.0"
 ```
 
 ### The dev dependency <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/gleam.toml#L19"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "29e20450d9dd4cb86337b32395f2867adda99345" }
+dream_test = ">= 3.1.0 and < 4.0.0"
 ```
 
 ## Which mode to use
@@ -71,24 +71,33 @@ The full API of the recorder is in [Test database code with recorded queries](ht
 
 A Dream controller gets three values: the request, the context and the services. The app makes its services one time at start, and gives them to each controller. The lists app keeps its database connection there:
 
-### The services of the lists app <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/src/lists/services.gleam#L9-L26"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The services of the lists app <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/src/lists/services.gleam#L10-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Services {
+  /// Provide the list database to the controllers.
   Services(database: Connection)
 }
 
 /// The services of the running app: a pool of connections to the
 /// database at `DATABASE_URL`.
+///
+/// ```gleam
+/// import lists/services.{initialize_services}
+///
+/// pub fn configure_application() {
+///   initialize_services()
+/// }
+/// ```
 pub fn initialize_services() -> Result(Services, String) {
-  use url <- result.try(
-    envoy.get("DATABASE_URL")
-    |> result.replace_error("Set DATABASE_URL to the URL of the database"),
+  use url <- try(
+    get("DATABASE_URL")
+    |> replace_error("Set DATABASE_URL to the URL of the database"),
   )
-  use database <- result.try(
+  use database <- try(
     parse_database_url(url)
-    |> result.try(start_pool)
-    |> result.map_error(describe_error),
+    |> try(start_pool)
+    |> map_error(format_error),
   )
   Ok(Services(database:))
 }
@@ -96,61 +105,64 @@ pub fn initialize_services() -> Result(Services, String) {
 
 A test makes its own `Services`, with a connection from a recorder. Each function of the model takes the connection as its first parameter, so the model does not know which connection it gets. `create` adds a list and its items in one transaction:
 
-### Create a list in one transaction <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/src/lists/list_model.gleam#L28-L56"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Create a list in one transaction <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/src/lists/list_model.gleam#L36-L66"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Creates a list and its items in one transaction: when one item cannot
 /// be saved, the database keeps nothing.
+///
+/// ```gleam
+/// import lists/list_model.{create}
+///
+/// pub fn preview(database) {
+///   create("Alex", ["notebook", "pen"], database)
+/// }
+/// ```
 pub fn create(
-  db: Connection,
   name: String,
   items: List(String),
+  database: Connection,
 ) -> Result(ShoppingList, ListError) {
   let created =
     transaction(
-      db,
-      database: function.identity,
-      rollback_also_failed: keep_both_errors,
+      database,
+      database: identity,
+      rollback_also_failed: create_rollback_failure,
     )
     |> run_transaction(fn(connection) {
-      use id <- result.try(insert_list(connection, name))
-      use Nil <- result.try(
-        list.try_each(items, insert_item(connection, id, _)),
-      )
+      use id <- try(add_list(name, connection))
+      use Nil <- try(try_each(items, add_item(id, _, connection)))
       Ok(ShoppingList(id:, name:, items:))
     })
   case created {
     Ok(shopping_list) -> Ok(shopping_list)
-    Error(error) ->
-      case get_constraint_name(error) {
-        Some("item_title_length") -> Error(ItemTooLong)
-        _ -> Error(QueryFailed(error))
-      }
+    Error(error) -> handle_constraint_error(error)
   }
 }
 ```
 
 The constraint `item_title_length` of the schema allows 1 to 40 characters for an item. When an insert breaks it, the callback returns the error, the transaction rolls back, and `create` gives `ItemTooLong`. Each controller takes `services.database`, calls the model, and turns a `ListError` into a response:
 
-### Turn a model error into a response <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/src/lists/lists_controller.gleam#L109-L126"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Turn a model error into a response <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/src/lists/lists_controller.gleam#L128-L146"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-// The cause of a failed query stays in the server: the client gets a 500
-// with no SQL in it
 fn error_response(list_error: ListError) -> Response {
   case list_error {
     NoSuchList(id:) ->
-      json_response(
-        status.not_found,
-        error_json("No list " <> int.to_string(id)),
+      create_json_response(
+        not_found,
+        format_error_json("No list " <> int.to_string(id)),
       )
     ItemTooLong ->
-      json_response(
-        status.unprocessable_content,
-        error_json("Each item needs 1 to 40 characters"),
+      create_json_response(
+        unprocessable_content,
+        format_error_json("Each item needs 1 to 40 characters"),
       )
     QueryFailed(_) ->
-      json_response(status.internal_server_error, error_json("Database error"))
+      create_json_response(
+        internal_server_error,
+        format_error_json("Database error"),
+      )
   }
 }
 ```
@@ -235,7 +247,7 @@ const database_url =
 /// `RECORDER_MODE=record gleam test` records. With no `RECORDER_MODE`,
 /// the tests play back, so CI needs no database.
 pub fn recorder_mode() -> Result(Mode, String) {
-  case envoy.get("RECORDER_MODE") {
+  case get("RECORDER_MODE") {
     Ok("record") -> Ok(Record)
     Ok("playback") | Error(Nil) -> Ok(Playback)
     Ok(other) ->
@@ -247,26 +259,26 @@ pub fn recorder_mode() -> Result(Mode, String) {
 /// `test/recordings/queries/<name>.json`, and connects through it.
 pub fn start_app(recorder_mode: Mode, name: String) -> Result(App, String) {
   {
-    use test_recorder <- result.try(
+    use test_recorder <- try(
       recorder(file: "test/recordings/queries/" <> name <> ".json")
       |> mode(recorder_mode)
       // Each request must be the next recorded one, with the same SQL and
       // the same parameters
-      |> match_on(sql_and_parameters)
+      |> match_on(create_sql_and_parameters_key)
       |> start_recorder,
     )
-    use config <- result.try(parse_database_url(database_url))
+    use config <- try(parse_database_url(database_url))
     // In playback mode, nothing connects to the database
-    use database <- result.try(
+    use database <- try(
       config
       // The file never holds a share token
-      |> secret_column("share_token", text, with: "[hidden]")
+      |> add_secret_column("share_token", text, with: "[hidden]")
       |> record(test_recorder)
       |> start_pool,
     )
     Ok(App(services: Services(database:)))
   }
-  |> result.map_error(describe_error)
+  |> map_error(format_error)
 }
 
 /// Stops the connection, and with it the recorder, which writes the
@@ -288,12 +300,13 @@ How it works:
 
 Each test sends a request through the router of the app with `dream.route_request`, with the services of the test. The tests share one database, so they run one at a time, in the order of the suite. Two tests make their list with the model first, then read it through a route:
 
-### The lists suite <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_queries/lists_tests.gleam#L21-L84"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The lists suite <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_queries/lists_tests.gleam#L21-L113"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn tests() -> TestSuite {
-  describe("Lists", context.setup(start_lists_app, teardown: stop_app), [
+  describe("Lists", setup(start_lists_app, teardown: stop_app), [
     it("creates a list with its items", fn(app: App) {
+      // Arrange
       let response =
         request(
           app,
@@ -301,7 +314,12 @@ pub fn tests() -> TestSuite {
           "/lists",
           "{\"name\":\"Groceries\",\"items\":[\"Milk\",\"Eggs\"]}",
         )
-      #(response.status, body_text(response))
+
+      // Act
+      let actual_value = #(response.status, body_text(response))
+
+      // Assert
+      actual_value
       |> should
       |> be_equal(#(
         201,
@@ -310,9 +328,14 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("POST /lists should create Groceries")
     }),
     it("shows a list with its items", fn(app: App) {
-      use hardware <- result.try(add_list(app, "Hardware", ["Nails", "Glue"]))
+      // Arrange
+      use hardware <- try(add_list(app, "Hardware", ["Nails", "Glue"]))
       let response = request(app, Get, "/lists/" <> hardware, "")
-      body_text(response)
+      // Act
+      let actual_value = body_text(response)
+
+      // Assert
+      actual_value
       |> should
       |> be_equal(
         "{\"id\":"
@@ -322,33 +345,51 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("GET /lists/:id should show Hardware")
     }),
     it("keeps no list when an item is too long", fn(app: App) {
+      // Arrange
       let response =
         request(
           app,
           Post,
           "/lists",
           "{\"name\":\"Party\",\"items\":[\"Cake\",\""
-            <> string.repeat("Balloons ", 5)
+            <> repeat("Balloons ", 5)
             <> "\"]}",
         )
       let lists = body_text(request(app, Get, "/lists", ""))
-      #(response.status, string.contains(lists, "Party"))
+
+      // Act
+      let actual_value = #(response.status, contains(lists, "Party"))
+
+      // Assert
+      actual_value
       |> should
       |> be_equal(#(422, False))
       |> or_fail_with("the transaction should roll back, and keep no Party")
     }),
     it("shares a list with a link", fn(app: App) {
-      use camping <- result.try(add_list(app, "Camping", ["Tent"]))
+      // Arrange
+      use camping <- try(add_list(app, "Camping", ["Tent"]))
       // Playback gives "[hidden]": the recorder never wrote the token
-      body_text(request(app, Get, "/lists/" <> camping <> "/share", ""))
-      |> string.starts_with("{\"url\":\"/shared/")
+      // Act
+      let actual_value =
+        body_text(request(app, Get, "/lists/" <> camping <> "/share", ""))
+        |> starts_with("{\"url\":\"/shared/")
+
+      // Assert
+      actual_value
       |> should
       |> be_equal(True)
       |> or_fail_with("GET /lists/:id/share should give a link")
     }),
     it("answers 404 for a list that does not exist", fn(app: App) {
+      // Arrange
       let response = request(app, Get, "/lists/999", "")
-      #(response.status, body_text(response))
+
+      // Act
+      let actual_value = #(response.status, body_text(response))
+
+      // Assert
+      actual_value
       |> should
       |> be_equal(#(404, "{\"error\":\"No list 999\"}"))
       |> or_fail_with("GET /lists/999 should answer 404")
@@ -413,10 +454,10 @@ The `share_token` column of a list is a secret: anyone with the link can read th
 ### Hide the share tokens <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_queries/database_setup.gleam#L52-L58"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-    use database <- result.try(
+    use database <- try(
       config
       // The file never holds a share token
-      |> secret_column("share_token", text, with: "[hidden]")
+      |> add_secret_column("share_token", text, with: "[hidden]")
       |> record(test_recorder)
       |> start_pool,
     )
@@ -442,31 +483,26 @@ In playback mode, a query that is not the next request of the recording never re
 /// The text of a query error: for a query that the recording has no
 /// answer to, the text names the SQL.
 pub fn describe_query_error(error: Error(PostgresError)) -> String {
-  describe_error(error)
+  format_error(error)
 }
 ```
 
 This test asks for list 7, which the record run did not read:
 
-### A test with no recording <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_queries/miss_tests.gleam#L15-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A test with no recording <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/recorded_tests/test/recorded_queries/miss_tests.gleam#L15-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn tests() -> TestSuite {
   describe(
     "Lists",
-    context.setup(
-      fn() { start_app(recorder.Playback, "lists") },
-      teardown: stop_app,
-    ),
+    setup(fn() { start_app(Playback, "lists") }, teardown: stop_app),
     [
       it("finds list 7", fn(app: App) {
-        case list_model.get(app.services.database, 7) {
-          Ok(_list) -> Ok(succeed())
-          // The failure message is the text of the miss
-          Error(QueryFailed(error:)) ->
-            Ok(fail_with(describe_query_error(error)))
-          Error(error) -> Ok(fail_with(string.inspect(error)))
-        }
+        // Act
+        let actual_value = get(7, app.services.database)
+
+        // Assert
+        check_lookup(actual_value)
       }),
     ],
   )

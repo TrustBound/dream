@@ -77,11 +77,11 @@ create-tag-in-db:
 
 # Generate the model modules from the .sql files with Dream Model
 models:
-	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m dream_model
+	@export DATABASE_URL="$(DATABASE_URL)" && python3 ../../scripts/generate_models.py
 
 # Compile Matcha templates
 matcha:
-	@matcha && gleam format src
+	@python3 ../../scripts/format_templates.py src && gleam format src
 
 # Migration commands of Dream Migrate (src/migrate.gleam)
 migrate:
@@ -130,7 +130,7 @@ e2e-test:
 	@output=$$(make build 2>&1) || { echo "$$output"; exit 1; }
 	@echo "Starting server in background..."
 	@export DATABASE_URL="$(DATABASE_URL)"; \
-	../../integration/example-server.sh start build/server.pid /tmp/tasks_e2e.log 3000 \
+	../../integration/example-server.sh start build/server.pid build/tasks_e2e.log 3000 \
 		gleam run -m main \
 		|| { if [ -z "$$CI" ]; then make db-down > /dev/null 2>&1 || true; fi; exit 1; }; \
 	echo "Waiting for server to be ready..."; \

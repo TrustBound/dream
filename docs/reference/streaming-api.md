@@ -46,7 +46,7 @@ pub fn create_upload_request(
   `Ok(chunk)`, or one `Error(MalformedBody)` when a read from the connection
   fails. The stream ends after the `Error` item.
 
-### RequestBody <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_types.gleam#L61-L70"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### RequestBody <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_types.gleam#L63-L72"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn describe_request_body(body: RequestBody) -> String {
@@ -63,10 +63,10 @@ pub fn describe_request_body(body: RequestBody) -> String {
 
 `RequestBody` and `ResponseBody` use the same constructor names, so a
 module that imports both qualifies one of them, as in `request.Text`.
-`get_body_as_string` gives the text of any request body, and `Error(Nil)`
-when the bytes are not valid UTF-8.
+`get_body_as_string` returns `Error(InvalidUtf8)` for invalid text and
+`Error(ReadFailed(reason))` if the body stream fails.
 
-### ResponseBody <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_types.gleam#L40-L49"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### ResponseBody <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_types.gleam#L40-L51"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn describe_body(body: ResponseBody) -> String {
@@ -76,6 +76,8 @@ pub fn describe_body(body: ResponseBody) -> String {
     // Buffered binary: images, PDFs
     Bytes(_bytes) -> "buffered bytes"
     // Streaming: large files, real-time data, CSV exports
+    File(_) -> "File on disk"
+    Upgrade(_) -> "Protocol upgrade"
     Stream(_chunks) -> "stream"
   }
 }
@@ -83,10 +85,11 @@ pub fn describe_body(body: ResponseBody) -> String {
 
 **Usage:**
 - `Text(...)`: Most responses (JSON, HTML, plain text)
-- `Bytes(...)`: Binary files (images, PDFs)
+- `Bytes(...)`: Binary data already in memory
+- `File(path)` sends a whole file from a trusted local path.
 - `Stream(...)`: Large files, real-time data, CSV exports
 
-### Response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_types.gleam#L51-L59"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_types.gleam#L53-L61"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_csv_export_response(rows: Yielder(BitArray)) -> Response {
@@ -102,11 +105,11 @@ pub fn create_csv_export_response(rows: Yielder(BitArray)) -> Response {
 
 ## Response Builders
 
-### stream_response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_signatures.gleam#L17-L18"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### create_stream_response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_signatures.gleam#L23-L24"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub const stream_response: fn(Int, Yielder(BitArray), String) -> Response =
-  response.stream_response
+  create_stream_response
 ```
 
 Create a streaming response. The arguments are the status, the stream and
@@ -119,15 +122,36 @@ the content type.
 
 **Returns:** Response with Stream body and Transfer-Encoding: chunked
 
-#### Stream a download <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_responses.gleam#L15-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Stream a download <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_responses.gleam#L22-L53"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn download(_request: Request, _context, _services) -> Response {
   let stream =
-    yielder.range(1, 1000)
+    range(1, 1000)
     |> yielder.map(int_to_byte)
 
-  stream_response(status.ok, stream, "application/octet-stream")
+  create_stream_response(ok, stream, "application/octet-stream")
+}
+
+pub fn create_buffered_report(line_count: Int) -> Response {
+  // Builds the whole report in memory before the response is sent
+  let report = string.repeat("report line\n", line_count)
+  create_text_response(ok, report)
+}
+
+pub fn create_streamed_report(line_count: Int) -> Response {
+  // Builds each line only when the client is ready for it
+  let stream =
+    yielder.repeat(<<"report line\n":utf8>>)
+    |> take(line_count)
+  create_stream_response(ok, stream, "text/plain")
+}
+
+pub fn upload(request: Request, _context, _services) -> Response {
+  case request.body {
+    Stream(stream) -> respond_to_upload(stream)
+    _ -> create_text_response(bad_request, "Expected streaming upload")
+  }
 }
 
 fn int_to_byte(number: Int) -> BitArray {
@@ -135,24 +159,24 @@ fn int_to_byte(number: Int) -> BitArray {
 }
 ```
 
-### sse_response (deprecated)
+### create_sse_response (deprecated)
 
 > **Deprecated.** This function uses chunked transfer encoding which stalls
 > after a few events. Use `upgrade_to_sse` from `dream/servers/mist/sse`
 > instead. See the [SSE guide](../guides/sse.md).
 
-#### sse_response signature <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_signatures.gleam#L20-L21"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### create_sse_response signature <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_signatures.gleam#L26-L27"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub const sse_response: fn(Int, Yielder(BitArray), String) -> Response =
-  response.sse_response
+  create_sse_response
 ```
 
 ### Server-Sent Events (SSE)
 
 For full SSE documentation, see the [SSE guide](../guides/sse.md).
 
-#### upgrade_to_sse <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_signatures.gleam#L23-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### upgrade_to_sse <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_signatures.gleam#L29-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub const upgrade_to_sse: fn(
@@ -176,7 +200,7 @@ dedicated OTP actor. Import it from `dream/servers/mist/sse`.
   selector selects.
 - `on_message`: Called for each message. Returns the next action.
 
-#### Send tick events <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_sse.gleam#L13-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Send tick events <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_sse.gleam#L17-L49"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Message {
@@ -184,12 +208,12 @@ pub type Message {
 }
 
 pub fn handle_events(request: Request, _context, _services) -> Response {
-  sse.upgrade_to_sse(
+  upgrade_to_sse(
     request,
     dependencies: Nil,
     on_init: fn(subject, _dependencies) {
-      process.send(subject, Tick)
-      process.send(subject, Tick)
+      send(subject, Tick)
+      send(subject, Tick)
       #(0, None)
     },
     on_message: fn(count, _message, connection, _dependencies) {
@@ -198,13 +222,18 @@ pub fn handle_events(request: Request, _context, _services) -> Response {
   )
 }
 
-fn send_tick(
-  connection: sse.SSEConnection,
-  count: Int,
-) -> sse.Action(Int, Message) {
-  case sse.send_event(connection, create_tick_event(count)) {
-    Ok(Nil) -> sse.continue_connection(count + 1)
-    Error(Nil) -> sse.stop_connection()
+pub fn create_tick_event(count: Int) -> Event {
+  let count_text = to_string(count)
+  event("{\"count\": " <> count_text <> "}")
+  |> set_event_name("tick")
+  |> set_event_id(count_text)
+  |> set_event_retry(5000)
+}
+
+fn send_tick(connection: SSEConnection, count: Int) -> Action(Int, Message) {
+  case handle_event(connection, create_tick_event(count)) {
+    Ok(Nil) -> create_continuation(count + 1)
+    Error(EventWriteFailed) -> stop_connection()
   }
 }
 ```
@@ -213,59 +242,59 @@ fn send_tick(
 one event and keeps the connection open. If an event cannot be sent because
 the client has gone, the actor stops.
 
-#### send_event <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_signatures.gleam#L30-L31"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### handle_event <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_signatures.gleam#L36-L37"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-pub const send_event: fn(SSEConnection, Event) -> Result(Nil, Nil) =
-  sse.send_event
+pub const send_event: fn(SSEConnection, Event) -> Result(Nil, EventError) =
+  handle_event
 ```
 
 Send an SSE event to the client.
 
-#### event / event_name / event_id / event_retry <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_signatures.gleam#L33-L39"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### event / set_event_name / set_event_id / set_event_retry <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_signatures.gleam#L39-L45"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub const event: fn(String) -> Event = sse.event
 
-pub const event_name: fn(Event, String) -> Event = sse.event_name
+pub const event_name: fn(Event, String) -> Event = set_event_name
 
-pub const event_id: fn(Event, String) -> Event = sse.event_id
+pub const event_id: fn(Event, String) -> Event = set_event_id
 
-pub const event_retry: fn(Event, Int) -> Event = sse.event_retry
+pub const event_retry: fn(Event, Int) -> Event = set_event_retry
 ```
 
 Build structured SSE events. Only `event(data)` is required.
 
-#### Build a tick event <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_sse.gleam#L42-L48"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Build a tick event <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_sse.gleam#L36-L42"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-pub fn create_tick_event(count: Int) -> sse.Event {
-  let count_text = int.to_string(count)
-  sse.event("{\"count\": " <> count_text <> "}")
-  |> sse.event_name("tick")
-  |> sse.event_id(count_text)
-  |> sse.event_retry(5000)
+pub fn create_tick_event(count: Int) -> Event {
+  let count_text = to_string(count)
+  event("{\"count\": " <> count_text <> "}")
+  |> set_event_name("tick")
+  |> set_event_id(count_text)
+  |> set_event_retry(5000)
 }
 ```
 
-#### continue_connection / stop_connection <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_signatures.gleam#L41-L47"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### create_continuation / stop_connection <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_signatures.gleam#L47-L53"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub const continue_connection: fn(state) -> Action(state, message) =
-  sse.continue_connection
+  create_continuation
 
 pub const continue_connection_with_selector: fn(state, Selector(message)) ->
-  Action(state, message) = sse.continue_connection_with_selector
+  Action(state, message) = create_continuation_with_selector
 
 pub const stop_connection: fn() -> Action(state, message) = sse.stop_connection
 ```
 
-Control the SSE actor loop. `continue_connection` keeps the actor alive,
+Control the SSE actor loop. `create_continuation` keeps the actor alive,
 `stop_connection` shuts it down.
 
 ## Router Functions
 
-### stream_route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_signatures.gleam#L49-L59"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### route_stream <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_signatures.gleam#L55-L64"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub const stream_route: fn(
@@ -277,8 +306,7 @@ pub const stream_route: fn(
     fn(Request, context, services, fn(Request, context, services) -> Response) ->
       Response,
   ),
-) -> Router(context, services) = router.stream_route
-
+) -> Router(context, services) = route_stream
 ```
 
 Add a streaming route to the router for any HTTP method. The arguments are
@@ -301,18 +329,18 @@ external APIs, or any case where you want to process the request body in chunks.
 - Body is not buffered - processed as chunks arrive
 - Memory usage stays constant regardless of upload size
 
-#### Add streaming routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_routing.gleam#L20-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Add streaming routes <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_routing.gleam#L22-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_router() -> Router(context, services) {
   router()
-  |> stream_route(
+  |> route_stream(
     method: Post,
     path: "/upload",
     controller: upload,
     middleware: [],
   )
-  |> stream_route(
+  |> route_stream(
     method: Put,
     path: "/files/:id",
     controller: replace_file,
@@ -324,7 +352,7 @@ pub fn create_router() -> Router(context, services) {
 `upload` and `replace_file` are controllers, and `require_api_key` is a
 middleware function in the same module.
 
-### route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_signatures.gleam#L61-L71"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_signatures.gleam#L67-L77"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   Router(context, services),
@@ -341,20 +369,44 @@ pub const max_body_size: fn(
 ```
 
 Add a regular buffered route to the router. It takes the same arguments as
-`stream_route`.
+`route_stream`.
 
-For streaming routes, use `stream_route()` instead.
+For streaming routes, use `route_stream()` instead.
 
 ## Yielder Operations
 
 Common operations on streaming data:
 
-### Transform Chunks <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_yielder.gleam#L8-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Transform Chunks <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_yielder.gleam#L10-L58"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn uppercase_stream(stream: Yielder(BitArray)) -> Yielder(BitArray) {
   stream
-  |> yielder.map(uppercase_chunk)
+  |> map(uppercase_chunk)
+}
+
+pub fn remove_empty_chunks(stream: Yielder(BitArray)) -> Yielder(BitArray) {
+  stream
+  |> filter(is_non_empty_chunk)
+}
+
+pub fn count_total_bytes(stream: Yielder(BitArray)) -> Int {
+  stream
+  |> fold(0, add_chunk_size)
+}
+
+pub fn take_first_chunks(stream: Yielder(BitArray)) -> Yielder(BitArray) {
+  stream
+  |> take(100)
+}
+
+pub fn create_csv_stream(names: List(String)) -> Yielder(BitArray) {
+  let header = single(<<"name\n":utf8>>)
+  let rows =
+    from_list(names)
+    |> map(to_csv_row)
+
+  append(header, rows)
 }
 
 fn uppercase_chunk(chunk: BitArray) -> BitArray {
@@ -372,75 +424,183 @@ fn uppercase_bytes(remaining: BitArray, uppercased: BitArray) -> BitArray {
 // Only the ASCII letters a to z change. Every byte of a multi-byte UTF-8
 // character is 128 or more, so a character split across two chunks is kept.
 fn uppercase_byte(byte: Int) -> Int {
-  case byte >= 97 && byte <= 122 {
+  case is_lowercase_ascii(byte) {
     True -> byte - 32
     False -> byte
   }
 }
 ```
 
-### Filter Chunks <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_yielder.gleam#L34-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Filter Chunks <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_yielder.gleam#L15-L62"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn remove_empty_chunks(stream: Yielder(BitArray)) -> Yielder(BitArray) {
   stream
-  |> yielder.filter(is_non_empty_chunk)
+  |> filter(is_non_empty_chunk)
+}
+
+pub fn count_total_bytes(stream: Yielder(BitArray)) -> Int {
+  stream
+  |> fold(0, add_chunk_size)
+}
+
+pub fn take_first_chunks(stream: Yielder(BitArray)) -> Yielder(BitArray) {
+  stream
+  |> take(100)
+}
+
+pub fn create_csv_stream(names: List(String)) -> Yielder(BitArray) {
+  let header = single(<<"name\n":utf8>>)
+  let rows =
+    from_list(names)
+    |> map(to_csv_row)
+
+  append(header, rows)
+}
+
+fn uppercase_chunk(chunk: BitArray) -> BitArray {
+  uppercase_bytes(chunk, <<>>)
+}
+
+fn uppercase_bytes(remaining: BitArray, uppercased: BitArray) -> BitArray {
+  case remaining {
+    <<byte, rest:bytes>> ->
+      uppercase_bytes(rest, <<uppercased:bits, uppercase_byte(byte)>>)
+    _ -> uppercased
+  }
+}
+
+// Only the ASCII letters a to z change. Every byte of a multi-byte UTF-8
+// character is 128 or more, so a character split across two chunks is kept.
+fn uppercase_byte(byte: Int) -> Int {
+  case is_lowercase_ascii(byte) {
+    True -> byte - 32
+    False -> byte
+  }
 }
 
 fn is_non_empty_chunk(chunk: BitArray) -> Bool {
-  bit_array.byte_size(chunk) > 0
+  byte_size(chunk) > 0
 }
 ```
 
-### Fold/Reduce <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_yielder.gleam#L43-L50"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Fold/Reduce <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_yielder.gleam#L20-L66"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn count_total_bytes(stream: Yielder(BitArray)) -> Int {
   stream
-  |> yielder.fold(0, add_chunk_size)
+  |> fold(0, add_chunk_size)
+}
+
+pub fn take_first_chunks(stream: Yielder(BitArray)) -> Yielder(BitArray) {
+  stream
+  |> take(100)
+}
+
+pub fn create_csv_stream(names: List(String)) -> Yielder(BitArray) {
+  let header = single(<<"name\n":utf8>>)
+  let rows =
+    from_list(names)
+    |> map(to_csv_row)
+
+  append(header, rows)
+}
+
+fn uppercase_chunk(chunk: BitArray) -> BitArray {
+  uppercase_bytes(chunk, <<>>)
+}
+
+fn uppercase_bytes(remaining: BitArray, uppercased: BitArray) -> BitArray {
+  case remaining {
+    <<byte, rest:bytes>> ->
+      uppercase_bytes(rest, <<uppercased:bits, uppercase_byte(byte)>>)
+    _ -> uppercased
+  }
+}
+
+// Only the ASCII letters a to z change. Every byte of a multi-byte UTF-8
+// character is 128 or more, so a character split across two chunks is kept.
+fn uppercase_byte(byte: Int) -> Int {
+  case is_lowercase_ascii(byte) {
+    True -> byte - 32
+    False -> byte
+  }
+}
+
+fn is_non_empty_chunk(chunk: BitArray) -> Bool {
+  byte_size(chunk) > 0
 }
 
 fn add_chunk_size(total: Int, chunk: BitArray) -> Int {
-  total + bit_array.byte_size(chunk)
+  total + byte_size(chunk)
 }
 ```
 
-### Take Limited <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_yielder.gleam#L52-L55"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Take Limited <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_yielder.gleam#L25-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn take_first_chunks(stream: Yielder(BitArray)) -> Yielder(BitArray) {
   stream
-  |> yielder.take(100)
+  |> take(100)
 }
 ```
 
-### Chain Streams <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_yielder.gleam#L57-L68"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Chain Streams <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_yielder.gleam#L30-L70"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_csv_stream(names: List(String)) -> Yielder(BitArray) {
-  let header = yielder.single(<<"name\n":utf8>>)
+  let header = single(<<"name\n":utf8>>)
   let rows =
-    yielder.from_list(names)
-    |> yielder.map(to_csv_row)
+    from_list(names)
+    |> map(to_csv_row)
 
-  yielder.append(header, rows)
+  append(header, rows)
+}
+
+fn uppercase_chunk(chunk: BitArray) -> BitArray {
+  uppercase_bytes(chunk, <<>>)
+}
+
+fn uppercase_bytes(remaining: BitArray, uppercased: BitArray) -> BitArray {
+  case remaining {
+    <<byte, rest:bytes>> ->
+      uppercase_bytes(rest, <<uppercased:bits, uppercase_byte(byte)>>)
+    _ -> uppercased
+  }
+}
+
+// Only the ASCII letters a to z change. Every byte of a multi-byte UTF-8
+// character is 128 or more, so a character split across two chunks is kept.
+fn uppercase_byte(byte: Int) -> Int {
+  case is_lowercase_ascii(byte) {
+    True -> byte - 32
+    False -> byte
+  }
+}
+
+fn is_non_empty_chunk(chunk: BitArray) -> Bool {
+  byte_size(chunk) > 0
+}
+
+fn add_chunk_size(total: Int, chunk: BitArray) -> Int {
+  total + byte_size(chunk)
 }
 
 fn to_csv_row(name: String) -> BitArray {
-  bit_array.from_string(name <> "\n")
+  from_string(name <> "\n")
 }
 ```
 
 ## Server Configuration
 
-### max_body_size <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_signatures.gleam#L71-L75"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### set_max_body_size <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_signatures.gleam#L77-L81"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub const max_body_size: fn(
   Dream(Builder(Connection, ResponseData), context, services, router_state),
   Int,
 ) -> Dream(Builder(Connection, ResponseData), context, services, router_state) =
-  server.max_body_size
+  set_max_body_size
 ```
 
 Set maximum buffered body size in bytes. Import it from
@@ -450,13 +610,13 @@ Set maximum buffered body size in bytes. Import it from
 
 **For streaming routes:** This limit doesn't apply (streams can be unlimited)
 
-#### Raise the body size limit <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_routing.gleam#L154-L157"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Raise the body size limit <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_routing.gleam#L99-L102"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_large_payload_server() {
   server()
   // 100MB for large JSON payloads
-  |> max_body_size(100_000_000)
+  |> set_max_body_size(100_000_000)
 ```
 
 Add a router to this server and call `server.listen` to start it.
@@ -466,7 +626,7 @@ Add a router to this server and call `server.listen` to start it.
 A middleware is a function that takes the request, the context, the services
 and the next handler. Give it to a route in the `middleware:` list.
 
-### Request Stream Transformation <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_routing.gleam#L88-L131"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Request Stream Transformation <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_routing.gleam#L65-L156"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn uppercase_incoming(
@@ -484,6 +644,54 @@ pub fn uppercase_incoming(
     }
     _ -> next(request, context, services)
   }
+}
+
+pub fn end_outgoing_chunks_with_newline(
+  request: Request,
+  context: context,
+  services: services,
+  next: fn(Request, context, services) -> Response,
+) -> Response {
+  let response = next(request, context, services)
+
+  case response.body {
+    Stream(stream) -> {
+      let newline_stream = yielder.map(stream, append_newline)
+      Response(..response, body: Stream(newline_stream))
+    }
+    _ -> response
+  }
+}
+
+pub fn create_large_payload_server() {
+  server()
+  // 100MB for large JSON payloads
+  |> set_max_body_size(100_000_000)
+}
+
+// try_fold stops at an Error item: the connection broke before the end
+fn add_chunk_size(
+  total: Int,
+  item: Result(BitArray, BodyReadError),
+) -> Result(Int, BodyReadError) {
+  use chunk <- result.map(item)
+  total + byte_size(chunk)
+}
+
+fn respond_with_total(counted: Result(Int, BodyReadError)) -> Response {
+  case counted {
+    Ok(total_bytes) ->
+      create_text_response(
+        ok,
+        "Received " <> to_string(total_bytes) <> " bytes",
+      )
+    Error(MalformedBody) ->
+      create_text_response(bad_request, "The upload stopped before its end")
+  }
+}
+
+fn is_api_key_header(header: Header) -> Bool {
+  header.name == "X-Api-Key"
 }
 
 // An Error item stays as it is, so the controller still sees the failure
@@ -508,14 +716,14 @@ fn uppercase_bytes(remaining: BitArray, uppercased: BitArray) -> BitArray {
 // Only the ASCII letters a to z change. Every byte of a multi-byte UTF-8
 // character is 128 or more, so a character split across two chunks is kept.
 fn uppercase_byte(byte: Int) -> Int {
-  case byte >= 97 && byte <= 122 {
+  case is_lowercase_ascii(byte) {
     True -> byte - 32
     False -> byte
   }
 }
 ```
 
-### Response Stream Transformation <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_routing.gleam#L133-L152"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Response Stream Transformation <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_routing.gleam#L82-L160"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn end_outgoing_chunks_with_newline(
@@ -535,8 +743,67 @@ pub fn end_outgoing_chunks_with_newline(
   }
 }
 
+pub fn create_large_payload_server() {
+  server()
+  // 100MB for large JSON payloads
+  |> set_max_body_size(100_000_000)
+}
+
+// try_fold stops at an Error item: the connection broke before the end
+fn add_chunk_size(
+  total: Int,
+  item: Result(BitArray, BodyReadError),
+) -> Result(Int, BodyReadError) {
+  use chunk <- result.map(item)
+  total + byte_size(chunk)
+}
+
+fn respond_with_total(counted: Result(Int, BodyReadError)) -> Response {
+  case counted {
+    Ok(total_bytes) ->
+      create_text_response(
+        ok,
+        "Received " <> to_string(total_bytes) <> " bytes",
+      )
+    Error(MalformedBody) ->
+      create_text_response(bad_request, "The upload stopped before its end")
+  }
+}
+
+fn is_api_key_header(header: Header) -> Bool {
+  header.name == "X-Api-Key"
+}
+
+// An Error item stays as it is, so the controller still sees the failure
+fn uppercase_item(
+  item: Result(BitArray, BodyReadError),
+) -> Result(BitArray, BodyReadError) {
+  result.map(item, uppercase_chunk)
+}
+
+fn uppercase_chunk(chunk: BitArray) -> BitArray {
+  uppercase_bytes(chunk, <<>>)
+}
+
+fn uppercase_bytes(remaining: BitArray, uppercased: BitArray) -> BitArray {
+  case remaining {
+    <<byte, rest:bytes>> ->
+      uppercase_bytes(rest, <<uppercased:bits, uppercase_byte(byte)>>)
+    _ -> uppercased
+  }
+}
+
+// Only the ASCII letters a to z change. Every byte of a multi-byte UTF-8
+// character is 128 or more, so a character split across two chunks is kept.
+fn uppercase_byte(byte: Int) -> Int {
+  case is_lowercase_ascii(byte) {
+    True -> byte - 32
+    False -> byte
+  }
+}
+
 fn append_newline(chunk: BitArray) -> BitArray {
-  bit_array.append(chunk, <<"\n":utf8>>)
+  append(chunk, <<"\n":utf8>>)
 }
 ```
 
@@ -560,28 +827,28 @@ Yielders provide natural backpressure:
 
 ### Memory Usage
 
-#### Buffered response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_responses.gleam#L27-L31"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Buffered response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_responses.gleam#L30-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_buffered_report(line_count: Int) -> Response {
   // Builds the whole report in memory before the response is sent
   let report = string.repeat("report line\n", line_count)
-  text_response(status.ok, report)
+  create_text_response(ok, report)
 }
 ```
 
 Don't do this for a large report. The whole report is in memory before the
 response is sent, so peak memory grows with the size of the report.
 
-#### Streaming response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_responses.gleam#L33-L39"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Streaming response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_responses.gleam#L36-L42"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_streamed_report(line_count: Int) -> Response {
   // Builds each line only when the client is ready for it
   let stream =
     yielder.repeat(<<"report line\n":utf8>>)
-    |> yielder.take(line_count)
-  stream_response(status.ok, stream, "text/plain")
+    |> take(line_count)
+  create_stream_response(ok, stream, "text/plain")
 }
 ```
 
@@ -589,7 +856,7 @@ Peak memory stays near the size of one chunk, whatever the size of the report.
 
 ## Error Handling
 
-### Handle Stream Errors <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_responses.gleam#L41-L91"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Handle Stream Errors <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_api_responses.gleam#L17-L93"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type UploadError {
@@ -597,22 +864,48 @@ pub type UploadError {
   UploadBroke(BodyReadError)
 }
 
+pub fn download(_request: Request, _context, _services) -> Response {
+  let stream =
+    range(1, 1000)
+    |> yielder.map(int_to_byte)
+
+  create_stream_response(ok, stream, "application/octet-stream")
+}
+
+pub fn create_buffered_report(line_count: Int) -> Response {
+  // Builds the whole report in memory before the response is sent
+  let report = string.repeat("report line\n", line_count)
+  create_text_response(ok, report)
+}
+
+pub fn create_streamed_report(line_count: Int) -> Response {
+  // Builds each line only when the client is ready for it
+  let stream =
+    yielder.repeat(<<"report line\n":utf8>>)
+    |> take(line_count)
+  create_stream_response(ok, stream, "text/plain")
+}
+
 pub fn upload(request: Request, _context, _services) -> Response {
   case request.body {
     Stream(stream) -> respond_to_upload(stream)
-    _ -> text_response(status.bad_request, "Expected streaming upload")
+    _ -> create_text_response(bad_request, "Expected streaming upload")
   }
+}
+
+fn int_to_byte(number: Int) -> BitArray {
+  <<number:8>>
 }
 
 fn respond_to_upload(
   stream: Yielder(Result(BitArray, BodyReadError)),
 ) -> Response {
   case process_stream_safely(stream) {
-    Ok(message) -> text_response(status.ok, message)
+    Ok(message) -> create_text_response(ok, message)
     Error(InvalidChunk) ->
-      text_response(status.unprocessable_content, "Upload must be UTF-8 text")
+      create_text_response(unprocessable_content, "Upload must be UTF-8 text")
     Error(UploadBroke(_read_error)) ->
-      text_response(status.bad_request, "The upload stopped before its end")
+      create_text_response(bad_request, "The upload stopped before its end")
   }
 }
 
@@ -620,7 +913,7 @@ fn process_stream_safely(
   stream: Yielder(Result(BitArray, BodyReadError)),
 ) -> Result(String, UploadError) {
   stream
-  |> yielder.try_fold(0, validate_and_add_chunk_size)
+  |> try_fold(0, validate_and_add_chunk_size)
   |> result.map(format_total_bytes_message)
 }
 
@@ -629,15 +922,15 @@ fn validate_and_add_chunk_size(
   total: Int,
   item: Result(BitArray, BodyReadError),
 ) -> Result(Int, UploadError) {
-  use chunk <- result.try(result.map_error(item, UploadBroke))
+  use chunk <- try(map_error(item, UploadBroke))
   case is_valid_chunk(chunk) {
-    True -> Ok(total + bit_array.byte_size(chunk))
+    True -> Ok(total + byte_size(chunk))
     False -> Error(InvalidChunk)
   }
 }
 
 fn is_valid_chunk(chunk: BitArray) -> Bool {
-  result.is_ok(bit_array.to_string(chunk))
+  is_ok(bit_array.to_string(chunk))
 }
 
 fn format_total_bytes_message(total: Int) -> String {
@@ -653,18 +946,18 @@ Short patterns for common streaming tasks, ready to copy. [Stream responses and 
 
 ```gleam
 import dream/http/request.{type BodyReadError, type Request, Post, Stream}
-import dream/http/response.{type Response, text_response}
-import dream/http/status
-import dream/router.{type Router, router, stream_route}
-import gleam/bit_array
-import gleam/int
-import gleam/result
-import gleam/yielder
+import dream/http/response.{type Response, create_text_response}
+import dream/http/status.{bad_request, ok}
+import dream/router.{type Router, route_stream, router}
+import gleam/bit_array.{byte_size}
+import gleam/int.{to_string}
+import gleam/result.{map}
+import gleam/yielder.{try_fold}
 
 // Router
 pub fn create_router() -> Router(context, services) {
   router()
-  |> stream_route(
+  |> route_stream(
     method: Post,
     path: "/upload",
     controller: upload_file,
@@ -676,22 +969,22 @@ pub fn create_router() -> Router(context, services) {
 pub fn upload_file(request: Request, _context, _services) -> Response {
   case request.body {
     Stream(stream) ->
-      yielder.try_fold(stream, 0, add_chunk_size)
+      try_fold(stream, 0, add_chunk_size)
       |> respond_with_total
-    _ -> text_response(status.bad_request, "Expected streaming upload")
+    _ -> create_text_response(bad_request, "Expected streaming upload")
   }
 }
 
 fn respond_with_total(counted: Result(Int, BodyReadError)) -> Response {
   case counted {
     Ok(total_bytes) ->
-      text_response(
-        status.ok,
-        "Uploaded " <> int.to_string(total_bytes) <> " bytes",
+      create_text_response(
+        ok,
+        "Uploaded " <> to_string(total_bytes) <> " bytes",
       )
     // The connection broke before the client sent the whole body
     Error(_read_error) ->
-      text_response(status.bad_request, "The upload stopped before its end")
+      create_text_response(bad_request, "The upload stopped before its end")
   }
 }
 
@@ -699,21 +992,24 @@ fn add_chunk_size(
   total_bytes: Int,
   item: Result(BitArray, BodyReadError),
 ) -> Result(Int, BodyReadError) {
-  use chunk <- result.map(item)
-  total_bytes + bit_array.byte_size(chunk)
+  use chunk <- map(item)
+  total_bytes + byte_size(chunk)
 }
 ```
 
-### Download/Export CSV (Egress) <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_csv.gleam#L6-L49"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Download/Export CSV (Egress) <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_csv.gleam#L6-L53"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/http/request.{type Request}
-import dream/http/response.{type Response, stream_response, text_response}
-import dream/http/status
-import gleam/bit_array
+import dream/http/response.{
+  type Response, create_stream_response, create_text_response,
+}
+import dream/http/status.{internal_server_error, ok}
+import gleam/bit_array.{from_string}
 import gleam/float
 import gleam/int
-import gleam/yielder
+import gleam/io.{println_error}
+import gleam/yielder.{type Yielder, from_list, map, prepend}
 
 pub type Product {
   Product(id: Int, name: String, price: Float)
@@ -727,20 +1023,21 @@ pub fn export_csv(_request: Request, _context, services: Services) -> Response {
   case services.list_products() {
     Ok(products) -> {
       let csv_stream = products_to_csv_stream(products)
-      stream_response(status.ok, csv_stream, "text/csv")
+      create_stream_response(ok, csv_stream, "text/csv")
     }
-    Error(_reason) ->
-      text_response(status.internal_server_error, "Could not load products")
+    Error(reason) -> {
+      println_error("Service request failed. " <> reason)
+
+      create_text_response(internal_server_error, "Could not load products")
+    }
   }
 }
 
-fn products_to_csv_stream(
-  products: List(Product),
-) -> yielder.Yielder(BitArray) {
-  yielder.from_list(products)
-  |> yielder.map(product_to_csv_row)
-  |> yielder.prepend("id,name,price\n")
-  |> yielder.map(bit_array.from_string)
+fn products_to_csv_stream(products: List(Product)) -> Yielder(BitArray) {
+  from_list(products)
+  |> map(product_to_csv_row)
+  |> prepend("id,name,price\n")
+  |> map(from_string)
 }
 
 fn product_to_csv_row(product: Product) -> String {
@@ -753,15 +1050,18 @@ fn product_to_csv_row(product: Product) -> String {
 }
 ```
 
-### Server-Sent Events <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_sse.gleam#L6-L47"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Server-Sent Events <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_sse.gleam#L6-L63"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/http/request.{type Request}
 import dream/http/response.{type Response}
-import dream/servers/mist/sse
-import gleam/erlang/process.{type Selector, type Subject}
-import gleam/int
-import gleam/list
+import dream/servers/mist/sse.{
+  type Action, type Event, type SSEConnection, create_continuation, event,
+  handle_event, stop_connection, upgrade_to_sse,
+}
+import gleam/erlang/process.{type Selector, type Subject, send}
+import gleam/int.{to_string}
+import gleam/list.{each}
 import gleam/option.{type Option, None}
 
 pub type Services {
@@ -772,8 +1072,12 @@ pub type EventMessage {
   Publish(data: String)
 }
 
+pub type ProgressMessage {
+  ProgressUpdate(percent: Int)
+}
+
 pub fn events(request: Request, _context, services: Services) -> Response {
-  sse.upgrade_to_sse(
+  upgrade_to_sse(
     request,
     dependencies: services.events,
     on_init: publish_events,
@@ -781,29 +1085,38 @@ pub fn events(request: Request, _context, services: Services) -> Response {
   )
 }
 
+pub fn long_task(request: Request, _context, _services) -> Response {
+  upgrade_to_sse(
+    request,
+    dependencies: Nil,
+    on_init: start_progress,
+    on_message: send_progress,
+  )
+}
+
 fn publish_events(
   subject: Subject(EventMessage),
   events: List(String),
 ) -> #(Nil, Option(Selector(EventMessage))) {
-  list.each(events, fn(data) { process.send(subject, Publish(data)) })
+  each(events, fn(data) { send(subject, Publish(data)) })
   #(Nil, None)
 }
 
 fn send_event(
   state: Nil,
   message: EventMessage,
-  connection: sse.SSEConnection,
+  connection: SSEConnection,
   _events: List(String),
-) -> sse.Action(Nil, EventMessage) {
-  let _ = sse.send_event(connection, sse.event(message.data))
-  sse.continue_connection(state)
+) -> Action(Nil, EventMessage) {
+  let _ = handle_event(connection, event(message.data))
+  create_continuation(state)
 }
 ```
 
 Here `Services.events` stands in for a pub/sub feed. `on_init` sends each event
 to the SSE actor, and `on_message` writes it to the client.
 
-### Transform Incoming Stream <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_middleware.gleam#L6-L54"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Transform Incoming Stream <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_middleware.gleam#L6-L74"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/http/request.{type BodyReadError, type Request, Request}
@@ -828,6 +1141,26 @@ pub fn uppercase_middleware(
   }
 }
 
+pub fn line_endings_middleware(
+  request: Request,
+  context: context,
+  services: services,
+  next: fn(Request, context, services) -> Response,
+) -> Response {
+  let response = next(request, context, services)
+
+  case response.body {
+    Stream(stream) -> {
+      let converted_stream =
+        stream
+        |> yielder.map(convert_line_endings)
+
+      Response(..response, body: Stream(converted_stream))
+    }
+    _ -> response
+  }
+}
+
 // An Error item stays as it is, so the controller still sees the failure
 fn uppercase_item(
   item: Result(BitArray, BodyReadError),
@@ -850,14 +1183,14 @@ fn uppercase_bytes(remaining: BitArray, uppercased: BitArray) -> BitArray {
 // Only the ASCII letters a to z change. Every byte of a multi-byte UTF-8
 // character is 128 or more, so a character split across two chunks is kept.
 fn uppercase_byte(byte: Int) -> Int {
-  case byte >= 97 && byte <= 122 {
+  case is_lowercase_ascii(byte) {
     True -> byte - 32
     False -> byte
   }
 }
 ```
 
-### Transform Outgoing Stream <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_middleware.gleam#L56-L92"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Transform Outgoing Stream <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_middleware.gleam#L28-L92"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn line_endings_middleware(
@@ -880,6 +1213,34 @@ pub fn line_endings_middleware(
   }
 }
 
+// An Error item stays as it is, so the controller still sees the failure
+fn uppercase_item(
+  item: Result(BitArray, BodyReadError),
+) -> Result(BitArray, BodyReadError) {
+  result.map(item, uppercase_chunk)
+}
+
+fn uppercase_chunk(chunk: BitArray) -> BitArray {
+  uppercase_bytes(chunk, <<>>)
+}
+
+fn uppercase_bytes(remaining: BitArray, uppercased: BitArray) -> BitArray {
+  case remaining {
+    <<byte, rest:bytes>> ->
+      uppercase_bytes(rest, <<uppercased:bits, uppercase_byte(byte)>>)
+    _ -> uppercased
+  }
+}
+
+// Only the ASCII letters a to z change. Every byte of a multi-byte UTF-8
+// character is 128 or more, so a character split across two chunks is kept.
+fn uppercase_byte(byte: Int) -> Int {
+  case is_lowercase_ascii(byte) {
+    True -> byte - 32
+    False -> byte
+  }
+}
+
 // Works on bytes, so a UTF-8 character split across two chunks is kept
 fn convert_line_endings(chunk: BitArray) -> BitArray {
   convert_line_ending_bytes(chunk, <<>>)
@@ -899,28 +1260,32 @@ fn convert_line_ending_bytes(
 }
 ```
 
-### Proxy Stream <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_patterns.gleam#L18-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Proxy Stream <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_patterns.gleam#L28-L35"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn proxy(_request: Request, _context, _services) -> Response {
   // Simulate proxying from external API
   let stream =
-    yielder.from_list(["Chunk 1\n", "Chunk 2\n", "Chunk 3\n"])
-    |> yielder.map(bit_array.from_string)
+    from_list(["Chunk 1\n", "Chunk 2\n", "Chunk 3\n"])
+    |> yielder.map(from_string)
 
-  stream_response(status.ok, stream, "text/plain")
+  create_stream_response(ok, stream, "text/plain")
 }
 ```
 
-### Save Upload to File <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_files.gleam#L6-L74"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Save Upload to File <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_files.gleam#L6-L87"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/http/request.{type BodyReadError, type Request, Stream}
-import dream/http/response.{type Response, text_response}
-import dream/http/status
+import dream/http/response.{type Response, create_text_response}
+import dream/http/status.{
+  bad_request, created, internal_server_error, ok, unprocessable_content,
+}
+import gleam/io.{println_error}
 import gleam/result
-import gleam/yielder
-import simplifile
+import gleam/string.{inspect}
+import gleam/yielder.{type Yielder, Done, Next, prepend, step, try_fold}
+import simplifile.{type FileError, append_bits, delete, write_bits}
 
 pub type Services {
   Services(upload_path: String)
@@ -931,39 +1296,50 @@ pub type UploadError {
   InvalidFileType
   // The connection broke before the client sent the whole body
   UploadBroke(BodyReadError)
-  SaveFailed(simplifile.FileError)
+  SaveFailed(FileError)
 }
 
 pub fn save_upload(request: Request, _context, services: Services) -> Response {
   case request.body {
     Stream(stream) -> save_stream_to_disk(stream, services.upload_path)
-    _ -> text_response(status.bad_request, "Expected file upload")
+    _ -> create_text_response(bad_request, "Expected file upload")
+  }
+}
+
+pub fn upload_image(
+  request: Request,
+  _context,
+  services: Services,
+) -> Response {
+  case request.body {
+    Stream(stream) ->
+      validate_and_save(stream, services.upload_path)
+      |> create_image_response
+    _ -> create_text_response(bad_request, "Expected image upload")
   }
 }
 
 fn save_stream_to_disk(
-  stream: yielder.Yielder(Result(BitArray, BodyReadError)),
+  stream: Yielder(Result(BitArray, BodyReadError)),
   file_path: String,
 ) -> Response {
   case write_stream_to_file(stream, file_path) {
-    Ok(Nil) -> text_response(status.ok, "File saved: " <> file_path)
+    Ok(Nil) -> create_text_response(ok, "File saved: " <> file_path)
     Error(UploadBroke(_read_error)) ->
-      text_response(status.bad_request, "The upload stopped before its end")
-    Error(_reason) -> text_response(status.internal_server_error, "Save failed")
+      create_text_response(bad_request, "The upload stopped before its end")
+    Error(reason) -> handle_save_error(reason)
   }
 }
 
 // Writes each chunk. On an error, deletes the partial file.
 fn write_stream_to_file(
-  stream: yielder.Yielder(Result(BitArray, BodyReadError)),
+  stream: Yielder(Result(BitArray, BodyReadError)),
   file_path: String,
 ) -> Result(Nil, UploadError) {
   use _ <- result.try(
-    simplifile.write_bits(file_path, <<>>) |> result.map_error(SaveFailed),
+    write_bits(file_path, <<>>) |> result.map_error(SaveFailed),
   )
-  yielder.try_fold(stream, Nil, fn(_nothing, item) {
-    append_item(file_path, item)
-  })
+  try_fold(stream, Nil, fn(_nothing, item) { append_item(file_path, item) })
   |> result.try_recover(delete_partial_file(file_path, _))
 }
 
@@ -972,21 +1348,19 @@ fn append_item(
   item: Result(BitArray, BodyReadError),
 ) -> Result(Nil, UploadError) {
   use chunk <- result.try(result.map_error(item, UploadBroke))
-  simplifile.append_bits(file_path, chunk) |> result.map_error(SaveFailed)
+  append_bits(file_path, chunk) |> result.map_error(SaveFailed)
 }
 
 fn delete_partial_file(
   file_path: String,
   error: UploadError,
 ) -> Result(Nil, UploadError) {
-  use _ <- result.try(
-    simplifile.delete(file_path) |> result.map_error(SaveFailed),
-  )
+  use _ <- result.try(delete(file_path) |> result.map_error(SaveFailed))
   Error(error)
 }
 ```
 
-### Validate Upload (First Chunk) <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_files.gleam#L76-L137"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Validate Upload (First Chunk) <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_files.gleam#L36-L136"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn upload_image(
@@ -998,32 +1372,71 @@ pub fn upload_image(
     Stream(stream) ->
       validate_and_save(stream, services.upload_path)
       |> create_image_response
-    _ -> text_response(status.bad_request, "Expected image upload")
+    _ -> create_text_response(bad_request, "Expected image upload")
   }
 }
 
+fn save_stream_to_disk(
+  stream: Yielder(Result(BitArray, BodyReadError)),
+  file_path: String,
+) -> Response {
+  case write_stream_to_file(stream, file_path) {
+    Ok(Nil) -> create_text_response(ok, "File saved: " <> file_path)
+    Error(UploadBroke(_read_error)) ->
+      create_text_response(bad_request, "The upload stopped before its end")
+    Error(reason) -> handle_save_error(reason)
+  }
+}
+
+// Writes each chunk. On an error, deletes the partial file.
+fn write_stream_to_file(
+  stream: Yielder(Result(BitArray, BodyReadError)),
+  file_path: String,
+) -> Result(Nil, UploadError) {
+  use _ <- result.try(
+    write_bits(file_path, <<>>) |> result.map_error(SaveFailed),
+  )
+  try_fold(stream, Nil, fn(_nothing, item) { append_item(file_path, item) })
+  |> result.try_recover(delete_partial_file(file_path, _))
+}
+
+fn append_item(
+  file_path: String,
+  item: Result(BitArray, BodyReadError),
+) -> Result(Nil, UploadError) {
+  use chunk <- result.try(result.map_error(item, UploadBroke))
+  append_bits(file_path, chunk) |> result.map_error(SaveFailed)
+}
+
+fn delete_partial_file(
+  file_path: String,
+  error: UploadError,
+) -> Result(Nil, UploadError) {
+  use _ <- result.try(delete(file_path) |> result.map_error(SaveFailed))
+  Error(error)
+}
+
 fn validate_and_save(
-  stream: yielder.Yielder(Result(BitArray, BodyReadError)),
+  stream: Yielder(Result(BitArray, BodyReadError)),
   file_path: String,
 ) -> Result(Nil, UploadError) {
   // Check the first chunk for magic bytes
-  case yielder.step(stream) {
-    yielder.Next(Ok(first_chunk), rest) ->
-      save_if_image(first_chunk, rest, file_path)
-    yielder.Next(Error(read_error), _rest) -> Error(UploadBroke(read_error))
-    yielder.Done -> Error(EmptyUpload)
+  case step(stream) {
+    Next(Ok(first_chunk), rest) -> save_if_image(first_chunk, rest, file_path)
+    Next(Error(read_error), _rest) -> Error(UploadBroke(read_error))
+    Done -> Error(EmptyUpload)
   }
 }
 
 fn save_if_image(
   first_chunk: BitArray,
-  rest: yielder.Yielder(Result(BitArray, BodyReadError)),
+  rest: Yielder(Result(BitArray, BodyReadError)),
   file_path: String,
 ) -> Result(Nil, UploadError) {
   case is_valid_image_header(first_chunk) {
     // Put the first chunk back in front of the rest of the stream
     True ->
-      yielder.prepend(rest, Ok(first_chunk))
+      prepend(rest, Ok(first_chunk))
       |> write_stream_to_file(file_path)
     False -> Error(InvalidFileType)
   }
@@ -1041,27 +1454,29 @@ fn is_valid_image_header(chunk: BitArray) -> Bool {
 
 fn create_image_response(result: Result(Nil, UploadError)) -> Response {
   case result {
-    Ok(Nil) -> text_response(status.created, "Image saved")
+    Ok(Nil) -> create_text_response(created, "Image saved")
     Error(InvalidFileType) ->
-      text_response(status.unprocessable_content, "Not an image")
-    Error(EmptyUpload) -> text_response(status.bad_request, "Empty upload")
+      create_text_response(unprocessable_content, "Not an image")
+    Error(EmptyUpload) -> create_text_response(bad_request, "Empty upload")
     Error(UploadBroke(_read_error)) ->
-      text_response(status.bad_request, "The upload stopped before its end")
+      create_text_response(bad_request, "The upload stopped before its end")
     Error(SaveFailed(_reason)) ->
-      text_response(status.internal_server_error, "Upload failed")
+      create_text_response(internal_server_error, "Upload failed")
   }
 }
 ```
 
-### Server Configuration <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_server.gleam#L6-L38"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Server Configuration <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_server.gleam#L6-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream/context.{type EmptyContext}
 import dream/http/request.{type Request, Get}
-import dream/http/response.{type Response, text_response}
-import dream/http/status
+import dream/http/response.{type Response, create_text_response}
+import dream/http/status.{ok}
 import dream/router.{type EmptyServices, type Router, route}
-import dream/servers/mist/server.{bind, listen, max_body_size, router, server}
+import dream/servers/mist/server.{
+  bind, listen, router, server, set_max_body_size,
+}
 
 pub fn main() {
   let assert Ok(Nil) =
@@ -1073,7 +1488,7 @@ pub fn create_server() {
   server()
   |> router(create_router())
   // 100MB for buffered routes (default is 10MB)
-  |> max_body_size(100_000_000)
+  |> set_max_body_size(100_000_000)
   |> bind("localhost")
 }
 
@@ -1087,13 +1502,13 @@ fn index(
   _context: EmptyContext,
   _services: EmptyServices,
 ) -> Response {
-  text_response(status.ok, "Hello")
+  create_text_response(ok, "Hello")
 }
 ```
 
 ### Common Patterns
 
-#### Pattern: Large CSV Export <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_patterns.gleam#L27-L59"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Pattern: Large CSV Export <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_patterns.gleam#L20-L70"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type User {
@@ -1104,6 +1519,15 @@ pub type Services {
   Services(list_users: fn() -> Result(List(User), String))
 }
 
+pub fn proxy(_request: Request, _context, _services) -> Response {
+  // Simulate proxying from external API
+  let stream =
+    from_list(["Chunk 1\n", "Chunk 2\n", "Chunk 3\n"])
+    |> yielder.map(from_string)
+
+  create_stream_response(ok, stream, "text/plain")
+}
+
 pub fn export_users(
   _request: Request,
   _context,
@@ -1111,19 +1535,28 @@ pub fn export_users(
 ) -> Response {
   case services.list_users() {
     Ok(users) -> {
-      let header = yielder.single(<<"id,name,email\n":utf8>>)
+      let header = single(<<"id,name,email\n":utf8>>)
       let rows =
-        yielder.from_list(users)
+        from_list(users)
         |> yielder.map(user_to_csv_row)
-        |> yielder.map(bit_array.from_string)
+        |> yielder.map(from_string)
 
-      let csv_stream = yielder.append(header, rows)
+      let csv_stream = append(header, rows)
 
-      stream_response(status.ok, csv_stream, "text/csv")
+      create_stream_response(ok, csv_stream, "text/csv")
     }
-    Error(_reason) ->
-      text_response(status.internal_server_error, "Could not load users")
+    Error(reason) -> {
+      println_error("Service request failed. " <> reason)
+
+      create_text_response(internal_server_error, "Could not load users")
+    }
   }
+}
+
+pub fn get_users(request: Request, context, services: Services) -> Response {
+  let format = get_query_param(request.query, "format")
+
+  get_users_by_format(format, request, context, services)
 }
 
 fn user_to_csv_row(user: User) -> String {
@@ -1131,15 +1564,24 @@ fn user_to_csv_row(user: User) -> String {
 }
 ```
 
-#### Pattern: Progress Updates <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_sse.gleam#L49-L88"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Pattern: Progress Updates <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_sse.gleam#L25-L91"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type ProgressMessage {
   ProgressUpdate(percent: Int)
 }
 
+pub fn events(request: Request, _context, services: Services) -> Response {
+  upgrade_to_sse(
+    request,
+    dependencies: services.events,
+    on_init: publish_events,
+    on_message: send_event,
+  )
+}
+
 pub fn long_task(request: Request, _context, _services) -> Response {
-  sse.upgrade_to_sse(
+  upgrade_to_sse(
     request,
     dependencies: Nil,
     on_init: start_progress,
@@ -1147,67 +1589,85 @@ pub fn long_task(request: Request, _context, _services) -> Response {
   )
 }
 
+fn publish_events(
+  subject: Subject(EventMessage),
+  events: List(String),
+) -> #(Nil, Option(Selector(EventMessage))) {
+  each(events, fn(data) { send(subject, Publish(data)) })
+  #(Nil, None)
+}
+
+fn send_event(
+  state: Nil,
+  message: EventMessage,
+  connection: SSEConnection,
+  _events: List(String),
+) -> Action(Nil, EventMessage) {
+  let _ = handle_event(connection, event(message.data))
+  create_continuation(state)
+}
+
 fn start_progress(
   subject: Subject(ProgressMessage),
   _dependencies: Nil,
 ) -> #(Subject(ProgressMessage), Option(Selector(ProgressMessage))) {
-  process.send(subject, ProgressUpdate(0))
+  send(subject, ProgressUpdate(0))
   #(subject, None)
 }
 
 fn send_progress(
   subject: Subject(ProgressMessage),
   message: ProgressMessage,
-  connection: sse.SSEConnection,
+  connection: SSEConnection,
   _dependencies: Nil,
-) -> sse.Action(Subject(ProgressMessage), ProgressMessage) {
-  let _ = sse.send_event(connection, percent_to_event(message.percent))
+) -> Action(Subject(ProgressMessage), ProgressMessage) {
+  let _ = handle_event(connection, percent_to_event(message.percent))
   case message.percent >= 100 {
-    True -> sse.stop_connection()
+    True -> stop_connection()
     False -> {
-      process.send(subject, ProgressUpdate(message.percent + 25))
-      sse.continue_connection(subject)
+      send(subject, ProgressUpdate(message.percent + 25))
+      create_continuation(subject)
     }
   }
 }
 
-fn percent_to_event(percent: Int) -> sse.Event {
-  sse.event("{\"progress\": " <> int.to_string(percent) <> "}")
+fn percent_to_event(percent: Int) -> Event {
+  event("{\"progress\": " <> to_string(percent) <> "}")
 }
 ```
 
-#### Pattern: Conditional Streaming <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_patterns.gleam#L61-L91"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Pattern: Conditional Streaming <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_patterns.gleam#L62-L92"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn get_users(request: Request, context, services: Services) -> Response {
   let format = get_query_param(request.query, "format")
 
-  case format {
-    Some("csv") -> export_users(request, context, services)
-    Some("json") -> export_users_json(services)
-    _ -> text_response(status.bad_request, "Use ?format=csv or ?format=json")
-  }
+  get_users_by_format(format, request, context, services)
+}
+
+fn user_to_csv_row(user: User) -> String {
+  int.to_string(user.id) <> "," <> user.name <> "," <> user.email <> "\n"
 }
 
 fn export_users_json(services: Services) -> Response {
   services.list_users()
   |> result.map(users_to_json)
-  |> result.map(json_response(status.ok, _))
-  |> result.lazy_unwrap(fn() {
-    text_response(status.internal_server_error, "Could not load users")
+  |> result.map(create_json_response(ok, _))
+  |> lazy_unwrap(fn() {
+    create_text_response(internal_server_error, "Could not load users")
   })
 }
 
 fn users_to_json(users: List(User)) -> String {
-  json.array(users, user_to_json)
+  array(users, user_to_json)
   |> json.to_string()
 }
 
-fn user_to_json(user: User) -> json.Json {
-  json.object([
+fn user_to_json(user: User) -> Json {
+  object([
     #("id", json.int(user.id)),
-    #("name", json.string(user.name)),
-    #("email", json.string(user.email)),
+    #("name", string(user.name)),
+    #("email", string(user.email)),
   ])
 }
 ```
@@ -1215,31 +1675,31 @@ fn user_to_json(user: User) -> json.Json {
 ### Testing Streaming <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/streaming_quick_unit_test.gleam#L6-L42"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream/http/response.{Stream, stream_response}
-import dream/http/status
+import dream/http/response.{Stream, create_stream_response}
+import dream/http/status.{ok}
 import dream_test/matchers.{be_equal, fail_with, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/list
-import gleam/yielder
+import gleam/list.{length}
+import gleam/yielder.{map, range, to_list}
 
 pub fn tests() -> TestSuite {
   describe("streaming", [
     it("yields expected chunks", fn() {
       // Arrange
       let stream =
-        yielder.range(1, 3)
-        |> yielder.map(int_to_byte)
+        range(1, 3)
+        |> map(int_to_byte)
 
       // Act
       let response =
-        stream_response(status.ok, stream, "application/octet-stream")
+        create_stream_response(ok, stream, "application/octet-stream")
 
       // Assert
       case response.body {
         Stream(chunks) ->
-          yielder.to_list(chunks)
-          |> list.length()
+          to_list(chunks)
+          |> length()
           |> should()
           |> be_equal(3)
           |> or_fail_with("Should have 3 chunks")

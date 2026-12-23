@@ -4,5 +4,5 @@
 # the example folder, after the migrations.
 set -eu
 export DATABASE_URL="postgres://postgres:postgres@localhost:5435/dream_example_database_db?sslmode=disable"
-gleam run -m dream_model -- --check
+python3 ../../scripts/generate_models.py --check
 make models

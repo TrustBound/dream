@@ -10,27 +10,8 @@ import dream/router.{EmptyServices}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/option
-import snippets/doc_http_data_validation_module as users_controller
-
-fn post_json(body: String) -> Request {
-  Request(
-    method: Post,
-    protocol: Http,
-    version: Http1,
-    path: "/users",
-    query: "",
-    params: [],
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
-    body: request.Text(body),
-    headers: [],
-    cookies: [],
-    content_type: option.Some("application/json"),
-    content_length: option.None,
-  )
-}
+import gleam/option.{None, Some}
+import snippets/doc_http_data_validation_module.{create}
 
 pub fn tests() -> TestSuite {
   describe("users_controller.create", [
@@ -40,8 +21,7 @@ pub fn tests() -> TestSuite {
         post_json("{\"name\":\"Ada\",\"email\":\"ada@example.com\",\"age\":36}")
 
       // Act
-      let response =
-        users_controller.create(request, EmptyContext, EmptyServices)
+      let response = create(request, EmptyContext, EmptyServices)
 
       // Assert
       response.status
@@ -54,8 +34,7 @@ pub fn tests() -> TestSuite {
       let request = post_json("{\"name\":7,\"age\":\"old\"}")
 
       // Act
-      let response =
-        users_controller.create(request, EmptyContext, EmptyServices)
+      let response = create(request, EmptyContext, EmptyServices)
 
       // Assert
       response.body
@@ -70,8 +49,7 @@ pub fn tests() -> TestSuite {
       let request = post_json("{\"name\":")
 
       // Act
-      let response =
-        users_controller.create(request, EmptyContext, EmptyServices)
+      let response = create(request, EmptyContext, EmptyServices)
 
       // Assert
       response.status
@@ -80,4 +58,23 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("broken JSON should answer 400")
     }),
   ])
+}
+
+fn post_json(body: String) -> Request {
+  Request(
+    method: Post,
+    protocol: Http,
+    version: Http1,
+    path: "/users",
+    query: "",
+    params: [],
+    host: None,
+    port: None,
+    remote_address: None,
+    body: request.Text(body),
+    headers: [],
+    cookies: [],
+    content_type: Some("application/json"),
+    content_length: None,
+  )
 }

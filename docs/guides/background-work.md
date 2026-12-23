@@ -65,25 +65,41 @@ We use the table. Status reads never wait in the worker's mailbox ([One process 
 
 `dream_ets` makes public tables, because the owner does not write to them. Only the worker writes. Each request only reads. One table holds the jobs, and a counter table holds the last id:
 
-### Make the tables and the next id <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_table.gleam#L38-L54"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Make the tables and the next id <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_table.gleam#L47-L79"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Makes the two tables, named after `name`. The process that calls this
 /// owns them.
+///
+/// ```gleam
+/// import job_table.{new}
+///
+/// pub fn preview() {
+///   new("Alex")
+/// }
+/// ```
 pub fn new(name: String) -> Result(JobTable, EtsError) {
   use jobs <- result.try(
     config.new(name <> "_jobs")
-    |> config.key(encoders.int_encoder, encoders.int_decoder())
-    |> config.value(encode_job, job_decoder())
+    |> key(int_encoder, int_decoder())
+    |> value(encode_job, job_decoder())
     |> config.create,
   )
-  use ids <- result.map(helpers.new_counter(name <> "_ids"))
+  use ids <- result.map(new_counter(name <> "_ids"))
   JobTable(jobs:, ids:)
 }
 
 /// The next free id. The ids go up by one and never come back.
-pub fn next_id(table: JobTable) -> Result(Int, EtsError) {
-  helpers.increment(table.ids, "last_id")
+///
+/// ```gleam
+/// import job_table.{get_next_id}
+///
+/// pub fn load_example(table) {
+///   get_next_id(table)
+/// }
+/// ```
+pub fn get_next_id(table: JobTable) -> Result(Int, EtsError) {
+  increment(table.ids, "last_id")
 }
 ```
 
@@ -93,10 +109,11 @@ A job has one of the states `Queued`, `Running`, `Done`, `Failed`, `TimedOut`, `
 
 The worker gets everything that can change from its `Settings`. The work of a job is a function, so a test can give a job that it controls. The limits and the intervals are numbers, so a test can make them short:
 
-### The settings and the messages of the worker <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L26-L60"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The settings and the messages of the worker <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L33-L76"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Settings {
+  /// Build the settings for this service.
   Settings(
     /// The work of one job: it gets the input and gives the result
     run_job: fn(String) -> String,
@@ -112,15 +129,23 @@ pub type Settings {
   )
 }
 
+/// A command or lifecycle event handled by the job worker.
 pub type Message {
+  /// Queue the input and reply to the waiting caller.
   Submit(input: String, reply: Subject(Result(Int, SubmitError)))
+  /// Stop accepting work and notify the caller when shutdown completes.
   Stop(reply: Subject(Nil))
+  /// Record the result delivered by the worker.
   JobFinished(id: Int, result: String)
+  /// Handle a monitored process leaving the worker pool.
   JobExited(exit: ExitMessage)
+  /// Enforce the deadline of a running job.
   JobTimedOut(id: Int)
+  /// Remove results past their retention period.
   CleanUp
 }
 
+/// Why the worker could not accept a new job.
 pub type SubmitError {
   /// `max_queued` jobs wait already
   QueueFull
@@ -139,32 +164,46 @@ Requests send `Submit` and `Stop`. The worker's own jobs and timers send `JobFin
 
 A supervisor starts the worker, and starts it again after a crash ([A supervisor starts a failed process again](https://hexdocs.pm/dream/3.0.0/guides/beam.html#a-supervisor-starts-a-failed-process-again)). The worker registers under a name. A new worker takes the same name, so the subject in the services stays correct after a restart:
 
-### Start the worker under a name <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L84-L108"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start the worker under a name <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L100-L138"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The child specification of the worker for a supervisor. `Transient`:
 /// the supervisor starts the worker again after a crash, and not after
 /// `stop`.
+///
+/// ```gleam
+/// import job_worker.{supervised}
+///
+/// pub fn preview(name, table, settings) {
+///   supervised(name, table, settings)
+/// }
+/// ```
 pub fn supervised(
   name: Name(Message),
   table: JobTable,
   settings: Settings,
 ) -> ChildSpecification(Subject(Message)) {
   supervision.worker(fn() { start(name, table, settings) })
-  |> supervision.restart(supervision.Transient)
+  |> restart(Transient)
 }
 
 /// Starts the worker, registered under `name`
+///
+/// ```gleam
+/// import job_worker.{start}
+///
+/// pub fn preview(name, table, settings) {
+///   start(name, table, settings)
+/// }
+/// ```
 pub fn start(
   name: Name(Message),
   table: JobTable,
   settings: Settings,
-) -> actor.StartResult(Subject(Message)) {
-  actor.new_with_initialiser(1000, fn(named) {
-    initialise(named, table, settings)
-  })
+) -> StartResult(Subject(Message)) {
+  new_with_initialiser(1000, fn(named) { initialise(named, table, settings) })
   |> actor.named(name)
-  |> actor.on_message(handle_message)
+  |> on_message(handle_message)
   |> actor.start
 }
 ```
@@ -173,79 +212,90 @@ pub fn start(
 
 One owner process makes the table and starts the supervisor. Then it waits, and keeps both alive:
 
-### The owner of the table and the supervisor <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/app.gleam#L16-L65"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The owner of the table and the supervisor <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/app.gleam#L21-L81"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Starts the owner process of the app and waits for its services. The
 /// owner makes the job table, named after `name`, and starts the
 /// supervisor, so the table and the supervisor live as long as the owner.
-pub fn start(
-  name: String,
-  settings: job_worker.Settings,
-) -> Result(App, String) {
-  let reply = process.new_subject()
-  process.spawn(fn() { run_owner(name, settings, reply) })
-  process.receive(reply, within: 5000)
-  |> result.replace_error("The app did not start in 5 seconds")
-  |> result.flatten
+///
+/// ```gleam
+/// import app.{start}
+///
+/// pub fn preview(settings) {
+///   start("Alex", settings)
+/// }
+/// ```
+pub fn start(name: String, settings: Settings) -> Result(App, String) {
+  let reply = new_subject()
+  spawn(fn() { run_owner(name, settings, reply) })
+  receive(reply, within: 5000)
+  |> replace_error("The app did not start in 5 seconds")
+  |> flatten
 }
 
 /// Ends the owner process. Its supervisor and the job table end with it.
+///
+/// ```gleam
+/// import app.{stop}
+///
+/// pub fn preview(app) {
+///   stop(app)
+/// }
+/// ```
 pub fn stop(app: App) -> Nil {
-  process.send(app.stop, Nil)
+  send(app.stop, Nil)
 }
 
 fn run_owner(
   name: String,
-  settings: job_worker.Settings,
+  settings: Settings,
   reply: Subject(Result(App, String)),
 ) -> Nil {
   case start_services(name, settings) {
     Ok(services) -> {
-      let stop = process.new_subject()
-      process.send(reply, Ok(App(services:, stop:)))
-      process.receive_forever(stop)
+      let stop = new_subject()
+      send(reply, Ok(App(services:, stop:)))
+      receive_forever(stop)
     }
-    Error(message) -> process.send(reply, Error(message))
+    Error(message) -> send(reply, Error(message))
   }
 }
 
 fn start_services(
   name: String,
-  settings: job_worker.Settings,
+  settings: Settings,
 ) -> Result(Services, String) {
-  use table <- result.try(
-    job_table.new(name) |> result.map_error(string.inspect),
-  )
-  let worker_name = process.new_name("job_worker")
-  use _supervisor <- result.map(
-    supervisor.new(supervisor.OneForOne)
-    |> supervisor.add(job_worker.supervised(worker_name, table, settings))
+  use table <- try(job_table.new(name) |> map_error(inspect))
+  let worker_name = new_name("job_worker")
+  use _supervisor <- map(
+    supervisor.new(OneForOne)
+    |> add(supervised(worker_name, table, settings))
     |> supervisor.start
-    |> result.map_error(string.inspect),
+    |> map_error(inspect),
   )
-  Services(worker: process.named_subject(worker_name), table:)
+  Services(worker: named_subject(worker_name), table:)
 }
 ```
 
 `main` starts the app first. When the server takes its first request, the worker is ready:
 
-### Start the worker, then the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/main.gleam#L16-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start the worker, then the server <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/main.gleam#L25-L49"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn main() -> Nil {
   let settings =
     Settings(
-      run_job: report.summarise,
+      run_job: summarise,
       max_queued: 100,
       job_timeout: 30_000,
       cleanup_interval: 60_000,
-      log: io.println,
+      log: println,
     )
   // The job worker starts before the server, so the first request finds it
-  case app.start("jobs", settings) {
+  case start("jobs", settings) {
     Ok(started) -> start_server(started.services)
-    Error(message) -> io.println_error("The app did not start: " <> message)
+    Error(message) -> println_error("The app did not start: " <> message)
   }
 }
 
@@ -254,8 +304,8 @@ fn start_server(services: Services) -> Nil {
     server.server()
     |> server.services(services)
     |> server.router(create_router())
-    |> server.bind("localhost")
-    |> server.listen(3000)
+    |> bind("localhost")
+    |> listen(3000)
   Nil
 }
 ```
@@ -266,14 +316,38 @@ The services hold the subject of the worker and the job table, and nothing else.
 
 The controller gives the job to the worker and answers. It does not wait for the job:
 
-### The controller of POST /jobs <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/jobs_controller.gleam#L29-L49"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The controller of POST /jobs <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/jobs_controller.gleam#L49-L94"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 }
 
+/// `GET /jobs/:id`
+///
+/// ```gleam
+/// import jobs_controller.{show}
+///
+/// pub fn handle_request(request, context, services) {
+///   show(request, context, services)
+/// }
+/// ```
+pub fn show(
+  request: Request,
+  _context: EmptyContext,
+  services: Services,
+) -> Response {
+  case require_int(request, "id") {
+    Error(reason) ->
+      create_json_response(
+        error_to_status_code(reason),
+        format_error_json("The id must be a number"),
+      )
+    Ok(id) -> handle_show_job(services, id)
+  }
+}
+
 fn submit(services: Services, input: String) -> Response {
   case job_worker.submit(services.worker, input, within: 1000) {
-    Ok(id) -> json_response(status.accepted, accepted_json(id))
+    Ok(id) -> create_json_response(accepted, format_accepted_json(id))
     Error(QueueFull) ->
       busy("The job queue is full. Try again in a few seconds.")
     Error(Stopping) -> busy("The job worker is stopping.")
@@ -284,7 +358,8 @@ fn submit(services: Services, input: String) -> Response {
 
 /// 503 with `retry-after`: the server is too busy now, for each client
 fn busy(message: String) -> Response {
-  let response = json_response(status.service_unavailable, error_json(message))
+  let response =
+    create_json_response(service_unavailable, format_error_json(message))
   Response(
     ..response,
     headers: add_header(response.headers, "retry-after", "5"),
@@ -294,17 +369,25 @@ fn busy(message: String) -> Response {
 
 `job_worker.submit` waits at most one second for the id ([A call with no timeout](https://hexdocs.pm/dream/3.0.0/guides/beam.html#a-call-with-no-timeout)). `process.call` panics at the end of its time, so the call runs in a monitored helper, as in [Links and monitors](https://hexdocs.pm/dream/3.0.0/guides/beam.html#links-and-monitors). A worker that does not answer becomes `NoAnswer`, and the controller answers `503`:
 
-### Call the worker with a limit <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L456-L486"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Call the worker with a limit <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L140-L493"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Gives `input` to the worker. Waits at most `within` milliseconds for
 /// the id of the new job.
+///
+/// ```gleam
+/// import job_worker.{submit}
+///
+/// pub fn preview(worker) {
+///   submit(worker, "one two three", within: 2000)
+/// }
+/// ```
 pub fn submit(
   worker: Subject(Message),
   input: String,
   within timeout: Int,
 ) -> Result(Int, SubmitError) {
-  case call_worker(worker, timeout, Submit(input, _)) {
+  case run_worker(worker, timeout, Submit(input, _)) {
     Ok(result) -> result
     Error(Nil) -> Error(NoAnswer)
   }
@@ -312,21 +395,336 @@ pub fn submit(
 
 /// Stops the worker after the job that runs now. The jobs that wait are
 /// cancelled. Waits at most `within` milliseconds for the running job.
+///
+/// ```gleam
+/// import job_worker.{stop}
+///
+/// pub fn preview(worker) {
+///   stop(worker, within: 2000)
+/// }
+/// ```
 pub fn stop(worker: Subject(Message), within timeout: Int) -> Result(Nil, Nil) {
-  call_worker(worker, timeout, Stop)
+  run_worker(worker, timeout, Stop)
+}
+
+fn initialise(
+  named: Subject(Message),
+  table: JobTable,
+  settings: Settings,
+) -> Result(Initialised(State, Message, Subject(Message)), String) {
+  // The exit of a linked job becomes a message, and does not stop the worker
+  trap_exits(True)
+  let lost = set_unfinished_jobs_lost(table, settings)
+  settings.log("the job worker started (lost jobs: " <> to_string(lost) <> ")")
+  let own = new_subject()
+  send_after(own, settings.cleanup_interval, CleanUp)
+  let selector =
+    new_selector()
+    |> select(named)
+    |> select(own)
+    |> select_trapped_exits(JobExited)
+  State(
+    settings:,
+    table:,
+    own:,
+    queue: [],
+    queued: 0,
+    running: None,
+    stop_replies: [],
+    ended_jobs: new(),
+  )
+  |> initialised
+  |> selecting(selector)
+  |> returning(named)
+  |> Ok
+}
+
+/// A new worker after a crash of the old one: the jobs that waited or ran
+/// in the old worker are gone, so their state becomes `Lost`.
+fn set_unfinished_jobs_lost(table: JobTable, settings: Settings) -> Int {
+  let now = now_milliseconds()
+  let unfinished =
+    load_jobs(table, settings)
+    |> filter(fn(job) { job.finished_at == None })
+  each(unfinished, fn(job) {
+    save(table, settings, Job(id: job.id, state: Lost, finished_at: Some(now)))
+  })
+  length(unfinished)
+}
+
+fn handle_message(state: State, message: Message) -> Next(State, Message) {
+  case message {
+    Submit(input:, reply:) -> submit_job(state, input, reply)
+    Stop(reply:) -> stop_worker(state, reply)
+    JobFinished(id:, result:) -> finish_job(state, id, result)
+    JobExited(exit:) -> handle_exit(state, exit)
+    JobTimedOut(id:) -> time_out_job(state, id)
+    CleanUp -> clean_up(state)
+  }
+}
+
+fn submit_job(
+  state: State,
+  input: String,
+  reply: Subject(Result(Int, SubmitError)),
+) -> Next(State, Message) {
+  let accepted = create_submission(state)
+  case accepted {
+    Ok(id) -> {
+      save(
+        state.table,
+        state.settings,
+        Job(id:, state: Queued, finished_at: None),
+      )
+      // The queue has at most `max_queued` jobs, so this append is short
+      let state =
+        State(
+          ..state,
+          queue: append(state.queue, [#(id, input)]),
+          queued: state.queued + 1,
+        )
+        |> start_next_job
+      send(reply, Ok(id))
+      continue(state)
+    }
+    Error(error) -> {
+      send(reply, Error(error))
+      continue(state)
+    }
+  }
+}
+
+fn create_job_id(state: State) -> Result(Int, SubmitError) {
+  get_next_id(state.table)
+  |> result.map_error(fn(error) { NotSaved(inspect(error)) })
+}
+
+/// Starts the oldest job in the queue when no job runs
+fn start_next_job(state: State) -> State {
+  case state.running, state.stop_replies, state.queue {
+    None, [], [#(id, input), ..rest] -> {
+      let own = state.own
+      let run_job = state.settings.run_job
+      // Linked: the job ends when the worker ends. The worker traps
+      // exits, so a crash of the job is a message.
+      let pid = spawn(fn() { send(own, JobFinished(id, run_job(input))) })
+      let timer = send_after(own, state.settings.job_timeout, JobTimedOut(id))
+      save(
+        state.table,
+        state.settings,
+        Job(id:, state: Running, finished_at: None),
+      )
+      state.settings.log("job " <> to_string(id) <> " started")
+      State(
+        ..state,
+        queue: rest,
+        queued: state.queued - 1,
+        running: Some(RunningJob(id:, pid:, timer:)),
+      )
+    }
+    _, _, _ -> state
+  }
+}
+
+fn finish_job(state: State, id: Int, result: String) -> Next(State, Message) {
+  case state.running {
+    Some(running) if running.id == id -> {
+      cancel_timer(running.timer)
+      // Its normal exit message comes next
+      let ended_jobs = insert(state.ended_jobs, running.pid)
+      end_job(State(..state, ended_jobs:), id, Done(result))
+    }
+    // A late result of a job that timed out
+    _ -> continue(state)
+  }
+}
+
+fn time_out_job(state: State, id: Int) -> Next(State, Message) {
+  case state.running {
+    Some(running) if running.id == id -> {
+      kill(running.pid)
+      // Its exit message with the reason `Killed` comes next
+      let ended_jobs = insert(state.ended_jobs, running.pid)
+      end_job(State(..state, ended_jobs:), id, TimedOut)
+    }
+    // The job finished just before its timer
+    _ -> continue(state)
+  }
+}
+
+/// An exit message: from the running job, from a job that ended, or from
+/// the supervisor that stops the worker
+fn handle_exit(state: State, exit: ExitMessage) -> Next(State, Message) {
+  let ExitMessage(pid:, reason:) = exit
+  handle_worker_exit(state, pid, reason)
+}
+
+fn handle_worker_exit(state: State, pid, reason: ExitReason) {
+  case state.running, contains(state.ended_jobs, pid) {
+    Some(running), _ if running.pid == pid ->
+      handle_running_exit(state, running, reason)
+    _, True ->
+      continue(State(..state, ended_jobs: set.delete(state.ended_jobs, pid)))
+    // Not a job: the supervisor stops the worker. The running job ends too,
+    // because it is linked.
+    _, False -> exit_with(reason)
+  }
+}
+
+fn exit_with(reason: ExitReason) -> Next(State, Message) {
+  case reason {
+    Normal -> actor.stop()
+    Killed -> stop_abnormal("killed")
+    Abnormal(reason:) -> exit_process(reason)
+  }
+}
+
+/// Ends this process with `reason`, so the supervisor sees the reason that
+/// it sent, for example `shutdown`
+@external(erlang, "erlang", "exit")
+fn exit_process(reason: Dynamic) -> Next(State, Message)
+
+fn end_job(state: State, id: Int, job_state: JobState) -> Next(State, Message) {
+  let now = now_milliseconds()
+  save(
+    state.table,
+    state.settings,
+    Job(id:, state: job_state, finished_at: Some(now)),
+  )
+  state.settings.log(
+    "job " <> to_string(id) <> " " <> get_state_name(job_state),
+  )
+  let state = State(..state, running: None)
+  case state.stop_replies {
+    [] -> continue(start_next_job(state))
+    replies -> stop_now(state, replies)
+  }
+}
+
+/// The reason of a crash, as the status route shows it. A panic gives its
+/// message.
+fn format_exit(reason: ExitReason) -> String {
+  case reason {
+    Normal -> "the job ended with no result"
+    Killed -> "the job was killed"
+    Abnormal(reason:) -> format_abnormal(reason)
+  }
+}
+
+fn format_abnormal(reason: Dynamic) -> String {
+  let panic_message = {
+    use message <- field(0, field(create("message"), decode.string, success))
+    success(message)
+  }
+  case run(reason, panic_message) {
+    Ok(message) -> message
+    Error(problems) ->
+      inspect(reason)
+      <> " (cannot decode worker exit "
+      <> inspect(problems)
+      <> ")"
+  }
+}
+
+fn stop_worker(state: State, reply: Subject(Nil)) -> Next(State, Message) {
+  let replies = [reply, ..state.stop_replies]
+  case state.running {
+    Some(running) -> {
+      state.settings.log(
+        "stopping after job " <> to_string(running.id) <> " ends",
+      )
+      continue(State(..state, stop_replies: replies))
+    }
+    None -> stop_now(state, replies)
+  }
+}
+
+/// Cancels the jobs that wait, answers each caller of `stop`, and ends the
+/// worker with a normal exit
+fn stop_now(state: State, replies: List(Subject(Nil))) -> Next(State, Message) {
+  let now = now_milliseconds()
+  each(state.queue, fn(queued) {
+    let #(id, _input) = queued
+    save(
+      state.table,
+      state.settings,
+      Job(id:, state: Cancelled, finished_at: Some(now)),
+    )
+  })
+  state.settings.log(
+    "the job worker stopped (cancelled jobs: " <> to_string(state.queued) <> ")",
+  )
+  each(replies, send(_, Nil))
+  actor.stop()
+}
+
+/// Removes the jobs that finished one `cleanup_interval` ago or before,
+/// and sets the timer for the next cleanup
+fn clean_up(state: State) -> Next(State, Message) {
+  let limit = now_milliseconds() - state.settings.cleanup_interval
+  let old_jobs =
+    load_jobs(state.table, state.settings)
+    |> filter(is_finished_before(_, limit))
+  each(old_jobs, fn(job) { remove(state.table, state.settings, job.id) })
+  case old_jobs {
+    [] -> Nil
+    _ ->
+      state.settings.log(
+        "removed finished jobs: " <> to_string(length(old_jobs)),
+      )
+  }
+  send_after(state.own, state.settings.cleanup_interval, CleanUp)
+  continue(state)
+}
+
+fn is_finished_before(job: Job, limit: Int) -> Bool {
+  case job.finished_at {
+    Some(time) -> time <= limit
+    None -> False
+  }
+}
+
+/// Writes `job` to the table. A failed write goes to the log.
+fn save(table: JobTable, settings: Settings, job: Job) -> Nil {
+  case job_table.save(table, job) {
+    Ok(Nil) -> Nil
+    Error(error) ->
+      settings.log(
+        "job " <> to_string(job.id) <> " was not saved: " <> inspect(error),
+      )
+  }
+}
+
+fn remove(table: JobTable, settings: Settings, id: Int) -> Nil {
+  case job_table.delete(table, id) {
+    Ok(Nil) -> Nil
+    Error(error) ->
+      settings.log(
+        "job " <> to_string(id) <> " was not removed: " <> inspect(error),
+      )
+  }
+}
+
+/// Every job in the table. A failed read goes to the log, and gives no jobs.
+fn load_jobs(table: JobTable, settings: Settings) -> List(Job) {
+  case job_table.list(table) {
+    Ok(jobs) -> jobs
+    Error(error) -> {
+      settings.log("the job table was not read: " <> inspect(error))
+      []
+    }
+  }
 }
 
 /// Calls the worker, and waits at most `timeout` milliseconds. Gives
 /// `Error(Nil)` at once when no worker is registered under the name.
-fn call_worker(
+fn run_worker(
   worker: Subject(Message),
   timeout: Int,
   make_message: fn(Subject(reply)) -> Message,
 ) -> Result(reply, Nil) {
-  use _worker_pid <- result.try(process.subject_owner(worker))
-  run_in_helper(fn() {
-    process.call(worker, waiting: timeout, sending: make_message)
-  })
+  use _worker_pid <- result.try(subject_owner(worker))
+  run_in_helper(fn() { call(worker, waiting: timeout, sending: make_message) })
 }
 ```
 
@@ -352,22 +750,15 @@ GET /jobs/1
 
 `process.send` never waits. When jobs come faster than the worker finishes them, a worker that takes each job as a message gets a mailbox with no limit ([A mailbox that grows without limit](https://hexdocs.pm/dream/3.0.0/guides/beam.html#a-mailbox-that-grows-without-limit)). Our worker takes jobs with a call, and answers each call at once, because the job itself runs in another process. Thus the mailbox holds at most one message for each request that waits. The jobs wait in a list with a limit, `max_queued`:
 
-### Accept a job, or say that the queue is full <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L171-L212"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Accept a job, or say that the queue is full <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L231-L265"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn submit_job(
   state: State,
   input: String,
   reply: Subject(Result(Int, SubmitError)),
-) -> actor.Next(State, Message) {
-  let accepted = case
-    state.stop_replies,
-    state.queued >= state.settings.max_queued
-  {
-    [_, ..], _ -> Error(Stopping)
-    [], True -> Error(QueueFull)
-    [], False -> new_job_id(state)
-  }
+) -> Next(State, Message) {
+  let accepted = create_submission(state)
   case accepted {
     Ok(id) -> {
       save(
@@ -379,23 +770,23 @@ fn submit_job(
       let state =
         State(
           ..state,
-          queue: list.append(state.queue, [#(id, input)]),
+          queue: append(state.queue, [#(id, input)]),
           queued: state.queued + 1,
         )
         |> start_next_job
-      process.send(reply, Ok(id))
-      actor.continue(state)
+      send(reply, Ok(id))
+      continue(state)
     }
     Error(error) -> {
-      process.send(reply, Error(error))
-      actor.continue(state)
+      send(reply, Error(error))
+      continue(state)
     }
   }
 }
 
-fn new_job_id(state: State) -> Result(Int, SubmitError) {
-  job_table.next_id(state.table)
-  |> result.map_error(fn(error) { NotSaved(string.inspect(error)) })
+fn create_job_id(state: State) -> Result(Int, SubmitError) {
+  get_next_id(state.table)
+  |> result.map_error(fn(error) { NotSaved(inspect(error)) })
 }
 ```
 
@@ -422,7 +813,7 @@ GET /jobs/3
 
 A process cannot stop itself in the middle of a function. Thus each job runs in its own process, and the worker stays free to receive messages. The worker links the job process to itself, and starts a timer with `process.send_after`:
 
-### Start the next job and its timer <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L214-L243"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start the next job and its timer <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L267-L292"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Starts the oldest job in the queue when no job runs
@@ -433,18 +824,14 @@ fn start_next_job(state: State) -> State {
       let run_job = state.settings.run_job
       // Linked: the job ends when the worker ends. The worker traps
       // exits, so a crash of the job is a message.
-      let pid =
-        process.spawn(fn() {
-          process.send(own, JobFinished(id, run_job(input)))
-        })
-      let timer =
-        process.send_after(own, state.settings.job_timeout, JobTimedOut(id))
+      let pid = spawn(fn() { send(own, JobFinished(id, run_job(input))) })
+      let timer = send_after(own, state.settings.job_timeout, JobTimedOut(id))
       save(
         state.table,
         state.settings,
         Job(id:, state: Running, finished_at: None),
       )
-      state.settings.log("job " <> int.to_string(id) <> " started")
+      state.settings.log("job " <> to_string(id) <> " started")
       State(
         ..state,
         queue: rest,
@@ -461,36 +848,32 @@ The job and the timer send to `own`, a subject that only this worker process rec
 
 When the timer comes first, the worker kills the job process, and starts the next job. A result that comes after the timeout, or a timer that comes after the result, names a job that does not run now, and the worker ignores it:
 
-### Finish a job, or stop it at its timeout <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L245-L273"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Finish a job, or stop it at its timeout <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L294-L318"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-fn finish_job(
-  state: State,
-  id: Int,
-  result: String,
-) -> actor.Next(State, Message) {
+fn finish_job(state: State, id: Int, result: String) -> Next(State, Message) {
   case state.running {
     Some(running) if running.id == id -> {
-      process.cancel_timer(running.timer)
+      cancel_timer(running.timer)
       // Its normal exit message comes next
-      let ended_jobs = set.insert(state.ended_jobs, running.pid)
+      let ended_jobs = insert(state.ended_jobs, running.pid)
       end_job(State(..state, ended_jobs:), id, Done(result))
     }
     // A late result of a job that timed out
-    _ -> actor.continue(state)
+    _ -> continue(state)
   }
 }
 
-fn time_out_job(state: State, id: Int) -> actor.Next(State, Message) {
+fn time_out_job(state: State, id: Int) -> Next(State, Message) {
   case state.running {
     Some(running) if running.id == id -> {
-      process.kill(running.pid)
+      kill(running.pid)
       // Its exit message with the reason `Killed` comes next
-      let ended_jobs = set.insert(state.ended_jobs, running.pid)
+      let ended_jobs = insert(state.ended_jobs, running.pid)
       end_job(State(..state, ended_jobs:), id, TimedOut)
     }
     // The job finished just before its timer
-    _ -> actor.continue(state)
+    _ -> continue(state)
   }
 }
 ```
@@ -527,52 +910,50 @@ Job 1 ended with `Killed`, and job 2 with `Normal`. The worker received both exi
 
 A crash in a job is a bug in that job, not in the worker. The worker must see it, and the job must not outlive the worker. A plain link stops the worker with the job. A monitor alone lets the job run on after the worker crashed. [Links and monitors](https://hexdocs.pm/dream/3.0.0/guides/beam.html#links-and-monitors) shows both. A process that owns other processes does both things with one tool: it links them and traps exits. This is how an OTP supervisor watches its children. The initialiser turns it on:
 
-### Trap exits in the worker <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L115-L127"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Trap exits in the worker <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L180-L190"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   // The exit of a linked job becomes a message, and does not stop the worker
-  process.trap_exits(True)
-  let lost = mark_unfinished_jobs_lost(table, settings)
-  settings.log(
-    "the job worker started (lost jobs: " <> int.to_string(lost) <> ")",
-  )
-  let own = process.new_subject()
-  process.send_after(own, settings.cleanup_interval, CleanUp)
+  trap_exits(True)
+  let lost = set_unfinished_jobs_lost(table, settings)
+  settings.log("the job worker started (lost jobs: " <> to_string(lost) <> ")")
+  let own = new_subject()
+  send_after(own, settings.cleanup_interval, CleanUp)
   let selector =
-    process.new_selector()
-    |> process.select(named)
-    |> process.select(own)
-    |> process.select_trapped_exits(JobExited)
+    new_selector()
+    |> select(named)
+    |> select(own)
+    |> select_trapped_exits(JobExited)
 ```
 
 With `trap_exits`, the end of a linked process is a message, not a crash. Each exit message comes from one of three places:
 
-### Handle an exit message <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L275-L305"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Handle an exit message <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L320-L350"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// An exit message: from the running job, from a job that ended, or from
 /// the supervisor that stops the worker
-fn handle_exit(state: State, exit: ExitMessage) -> actor.Next(State, Message) {
+fn handle_exit(state: State, exit: ExitMessage) -> Next(State, Message) {
   let ExitMessage(pid:, reason:) = exit
-  case state.running, set.contains(state.ended_jobs, pid) {
-    Some(running), _ if running.pid == pid -> {
-      process.cancel_timer(running.timer)
-      end_job(state, running.id, Failed(describe_exit(reason)))
-    }
+  handle_worker_exit(state, pid, reason)
+}
+
+fn handle_worker_exit(state: State, pid, reason: ExitReason) {
+  case state.running, contains(state.ended_jobs, pid) {
+    Some(running), _ if running.pid == pid ->
+      handle_running_exit(state, running, reason)
     _, True ->
-      actor.continue(
-        State(..state, ended_jobs: set.delete(state.ended_jobs, pid)),
-      )
+      continue(State(..state, ended_jobs: set.delete(state.ended_jobs, pid)))
     // Not a job: the supervisor stops the worker. The running job ends too,
     // because it is linked.
     _, False -> exit_with(reason)
   }
 }
 
-fn exit_with(reason: ExitReason) -> actor.Next(State, Message) {
+fn exit_with(reason: ExitReason) -> Next(State, Message) {
   case reason {
     Normal -> actor.stop()
-    Killed -> actor.stop_abnormal("killed")
+    Killed -> stop_abnormal("killed")
     Abnormal(reason:) -> exit_process(reason)
   }
 }
@@ -580,7 +961,7 @@ fn exit_with(reason: ExitReason) -> actor.Next(State, Message) {
 /// Ends this process with `reason`, so the supervisor sees the reason that
 /// it sent, for example `shutdown`
 @external(erlang, "erlang", "exit")
-fn exit_process(reason: Dynamic) -> actor.Next(State, Message)
+fn exit_process(reason: Dynamic) -> Next(State, Message)
 ```
 
 - From the running job: the job crashed. The worker marks it `failed` with the reason, and starts the next job.
@@ -612,20 +993,20 @@ The queue goes on, and only the job with the bug fails. The VM also logs the cra
 
 The worker itself can crash too: a bug in its own code, or a kill. Then the supervisor starts a new worker under the same name. The queue was in the state of the old worker, so it is gone. The job table is not: its owner is another process. The new worker finds the jobs that did not finish, and marks them as lost:
 
-### Mark the jobs of the old worker as lost <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L144-L155"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Mark the jobs of the old worker as lost <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L207-L218"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// A new worker after a crash of the old one: the jobs that waited or ran
 /// in the old worker are gone, so their state becomes `Lost`.
-fn mark_unfinished_jobs_lost(table: JobTable, settings: Settings) -> Int {
-  let now = job_table.now_milliseconds()
+fn set_unfinished_jobs_lost(table: JobTable, settings: Settings) -> Int {
+  let now = now_milliseconds()
   let unfinished =
-    read_jobs(table, settings)
-    |> list.filter(fn(job) { job.finished_at == None })
-  list.each(unfinished, fn(job) {
+    load_jobs(table, settings)
+    |> filter(fn(job) { job.finished_at == None })
+  each(unfinished, fn(job) {
     save(table, settings, Job(id: job.id, state: Lost, finished_at: Some(now)))
   })
-  list.length(unfinished)
+  length(unfinished)
 }
 ```
 
@@ -676,38 +1057,41 @@ The supervisor also has a limit. By default, more than two restarts in five seco
 
 Finished jobs stay in the table until something removes them. A loop that sleeps for a minute and then cleans up makes a process that receives nothing while it sleeps. A timer message is better: the worker gets `CleanUp` like any other message, between two jobs. The initialiser sends the first one:
 
-### The first cleanup timer <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L121-L122"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The first cleanup timer <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L181-L185"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-  let own = process.new_subject()
-  process.send_after(own, settings.cleanup_interval, CleanUp)
+  trap_exits(True)
+  let lost = set_unfinished_jobs_lost(table, settings)
+  settings.log("the job worker started (lost jobs: " <> to_string(lost) <> ")")
+  let own = new_subject()
+  send_after(own, settings.cleanup_interval, CleanUp)
 ```
 
 Each cleanup removes the jobs that finished one interval ago or before, and starts the next timer:
 
-### Remove old jobs, then start the next timer <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L392-L416"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Remove old jobs, then start the next timer <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L426-L450"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Removes the jobs that finished one `cleanup_interval` ago or before,
 /// and sets the timer for the next cleanup
-fn clean_up(state: State) -> actor.Next(State, Message) {
-  let limit = job_table.now_milliseconds() - state.settings.cleanup_interval
+fn clean_up(state: State) -> Next(State, Message) {
+  let limit = now_milliseconds() - state.settings.cleanup_interval
   let old_jobs =
-    read_jobs(state.table, state.settings)
-    |> list.filter(finished_before(_, limit))
-  list.each(old_jobs, fn(job) { remove(state.table, state.settings, job.id) })
+    load_jobs(state.table, state.settings)
+    |> filter(is_finished_before(_, limit))
+  each(old_jobs, fn(job) { remove(state.table, state.settings, job.id) })
   case old_jobs {
     [] -> Nil
     _ ->
       state.settings.log(
-        "removed finished jobs: " <> int.to_string(list.length(old_jobs)),
+        "removed finished jobs: " <> to_string(length(old_jobs)),
       )
   }
-  process.send_after(state.own, state.settings.cleanup_interval, CleanUp)
-  actor.continue(state)
+  send_after(state.own, state.settings.cleanup_interval, CleanUp)
+  continue(state)
 }
 
-fn finished_before(job: Job, limit: Int) -> Bool {
+fn is_finished_before(job: Job, limit: Int) -> Bool {
   case job.finished_at {
     Some(time) -> time <= limit
     None -> False
@@ -734,20 +1118,17 @@ GET /jobs/1
 
 A stop must not cut a job in half. `job_worker.stop` sends `Stop`. When a job runs, the worker keeps the caller and stops after the job. When no job runs, it stops at once:
 
-### Stop after the running job <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L352-L390"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Stop after the running job <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/src/job_worker.gleam#L394-L424"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-fn stop_worker(
-  state: State,
-  reply: Subject(Nil),
-) -> actor.Next(State, Message) {
+fn stop_worker(state: State, reply: Subject(Nil)) -> Next(State, Message) {
   let replies = [reply, ..state.stop_replies]
   case state.running {
     Some(running) -> {
       state.settings.log(
-        "stopping after job " <> int.to_string(running.id) <> " ends",
+        "stopping after job " <> to_string(running.id) <> " ends",
       )
-      actor.continue(State(..state, stop_replies: replies))
+      continue(State(..state, stop_replies: replies))
     }
     None -> stop_now(state, replies)
   }
@@ -755,12 +1136,9 @@ fn stop_worker(
 
 /// Cancels the jobs that wait, answers each caller of `stop`, and ends the
 /// worker with a normal exit
-fn stop_now(
-  state: State,
-  replies: List(Subject(Nil)),
-) -> actor.Next(State, Message) {
-  let now = job_table.now_milliseconds()
-  list.each(state.queue, fn(queued) {
+fn stop_now(state: State, replies: List(Subject(Nil))) -> Next(State, Message) {
+  let now = now_milliseconds()
+  each(state.queue, fn(queued) {
     let #(id, _input) = queued
     save(
       state.table,
@@ -769,11 +1147,9 @@ fn stop_now(
     )
   })
   state.settings.log(
-    "the job worker stopped (cancelled jobs: "
-    <> int.to_string(state.queued)
-    <> ")",
+    "the job worker stopped (cancelled jobs: " <> to_string(state.queued) <> ")",
   )
-  list.each(replies, process.send(_, Nil))
+  each(replies, send(_, Nil))
   actor.stop()
 }
 ```
@@ -808,7 +1184,7 @@ Call `stop` where your app stops on purpose, for example in a test or in an admi
 
 A test that sleeps guesses how long the work takes ([Sleep in a test](https://hexdocs.pm/dream/3.0.0/guides/beam.html#sleep-in-a-test)). These tests wait for messages, each with a limit of five seconds. The test settings give a job that tells the test when it starts, and then waits for the test to let it finish or crash. Each log line comes to the test as a message:
 
-### Settings that the test controls <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/test/job_setup.gleam#L20-L42"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Settings that the test controls <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/test/job_setup.gleam#L24-L102"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 }
@@ -822,23 +1198,79 @@ pub fn test_settings(gates: Subject(Gate), lines: Subject(String)) -> Settings {
     max_queued: 10,
     job_timeout: 5000,
     cleanup_interval: 3_600_000,
-    log: process.send(lines, _),
+    log: send(lines, _),
   )
+}
+
+/// Starts the app with `settings` and tables named after `name`, runs
+/// `body`, and stops the app. Each test gives its own name.
+pub fn with_app(
+  name: String,
+  settings: Settings,
+  body: fn(App) -> Result(a, String),
+) -> Result(a, String) {
+  use started <- result.try(start("test_" <> name, settings))
+  let result = body(started)
+  stop(started)
+  result
+}
+
+/// Waits at most 5 seconds for the next job that runs
+pub fn wait_for_gate(gates: Subject(Gate)) -> Result(Gate, String) {
+  receive(gates, within: 5000)
+  |> result.replace_error("No job started in 5 seconds")
+}
+
+/// Waits at most 5 seconds for the log line `expected`, and gives it with
+/// `log: ` in front. Fails on another line, so the order of the lines is
+/// part of the test.
+pub fn wait_for_line(
+  lines: Subject(String),
+  expected: String,
+) -> Result(String, String) {
+  case receive(lines, within: 5000) {
+    Ok(line) if line == expected -> Ok("log: " <> line)
+    Ok(line) ->
+      Error(
+        "Expected the log line \"" <> expected <> "\", got \"" <> line <> "\"",
+      )
+    Error(Nil) -> Error("No log line \"" <> expected <> "\" in 5 seconds")
+  }
+}
+
+/// Watches the process of a job, so a test can wait for its end
+pub fn watch(gate: Gate) -> Monitor {
+  process.monitor(gate.job)
+}
+
+/// Waits at most 5 seconds for the end of the watched process, and gives
+/// the reason
+pub fn wait_for_end(monitor: Monitor) -> Result(ExitReason, String) {
+  new_selector()
+  |> select_specific_monitor(monitor, fn(down) { down.reason })
+  |> selector_receive(within: 5000)
+  |> result.replace_error("The job process did not end in 5 seconds")
+}
+
+/// The number of messages that wait in the mailbox of `pid`
+pub fn mailbox_size(pid: Pid) -> Int {
+  let #(_item, size) = process_info(pid, create("message_queue_len"))
+  size
 }
 
 /// Runs in the process of the job: tells the test that the job runs, and
 /// waits until the test lets it finish or crash
 fn gated_job(gates: Subject(Gate), input: String) -> String {
-  let release = process.new_subject()
-  process.send(gates, Gate(input:, job: process.self(), release:))
-  case process.receive_forever(release) {
-    Finish -> report.summarise(input)
+  let release = new_subject()
+  send(gates, Gate(input:, job: self(), release:))
+  case receive_forever(release) {
+    Finish -> summarise(input)
     Crash -> panic as "the job crashed"
 ```
 
 A wait for a log line is a wait for the event itself. The line comes after the worker wrote the table, so the next request sees the new state:
 
-### Wait for a log line <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/test/job_setup.gleam#L65-L80"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Wait for a log line <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/test/job_setup.gleam#L58-L73"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Waits at most 5 seconds for the log line `expected`, and gives it with
@@ -848,7 +1280,7 @@ pub fn wait_for_line(
   lines: Subject(String),
   expected: String,
 ) -> Result(String, String) {
-  case process.receive(lines, within: 5000) {
+  case receive(lines, within: 5000) {
     Ok(line) if line == expected -> Ok("log: " <> line)
     Ok(line) ->
       Error(
@@ -861,29 +1293,38 @@ pub fn wait_for_line(
 
 To see that a job process ended, the test monitors it and waits for its down message. `mailbox_size` reads the mailbox length of the worker with `process_info`:
 
-### Wait for the end of a job, and count messages <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/test/job_setup.gleam#L82-L105"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Wait for the end of a job, and count messages <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/test/job_setup.gleam#L75-L107"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Watches the process of a job, so a test can wait for its end
-pub fn watch(gate: Gate) -> process.Monitor {
+pub fn watch(gate: Gate) -> Monitor {
   process.monitor(gate.job)
 }
 
 /// Waits at most 5 seconds for the end of the watched process, and gives
 /// the reason
-pub fn wait_for_end(
-  monitor: process.Monitor,
-) -> Result(process.ExitReason, String) {
-  process.new_selector()
-  |> process.select_specific_monitor(monitor, fn(down) { down.reason })
-  |> process.selector_receive(within: 5000)
+pub fn wait_for_end(monitor: Monitor) -> Result(ExitReason, String) {
+  new_selector()
+  |> select_specific_monitor(monitor, fn(down) { down.reason })
+  |> selector_receive(within: 5000)
   |> result.replace_error("The job process did not end in 5 seconds")
 }
 
 /// The number of messages that wait in the mailbox of `pid`
 pub fn mailbox_size(pid: Pid) -> Int {
-  let #(_item, size) = process_info(pid, atom.create("message_queue_len"))
+  let #(_item, size) = process_info(pid, create("message_queue_len"))
   size
+}
+
+/// Runs in the process of the job: tells the test that the job runs, and
+/// waits until the test lets it finish or crash
+fn gated_job(gates: Subject(Gate), input: String) -> String {
+  let release = new_subject()
+  send(gates, Gate(input:, job: self(), release:))
+  case receive_forever(release) {
+    Finish -> summarise(input)
+    Crash -> panic as "the job crashed"
+  }
 }
 
 @external(erlang, "erlang", "process_info")

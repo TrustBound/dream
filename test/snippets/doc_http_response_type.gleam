@@ -1,11 +1,11 @@
 import dream/http/header.{Header}
-import dream/http/response.{type Response, Response, Text}
-import dream/http/status
+import dream/http/response.{type Response, Response, Text, create_json_response}
+import dream/http/status.{ok}
 import gleam/option.{Some}
 
 // Using builder (recommended)
 pub fn with_builder(user_json: String) -> Response {
-  response.json_response(status.ok, user_json)
+  create_json_response(ok, user_json)
 }
 
 // Constructing directly (not recommended)

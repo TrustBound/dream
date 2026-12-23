@@ -3,31 +3,31 @@
 //// A dream_test unit test for a streaming response, as shown in
 //// docs/guides/streaming.md. The streaming snippet tests run it.
 
-import dream/http/response.{Stream, stream_response}
-import dream/http/status
+import dream/http/response.{Stream, create_stream_response}
+import dream/http/status.{ok}
 import dream_test/matchers.{be_equal, fail_with, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/list
-import gleam/yielder
+import gleam/list.{length}
+import gleam/yielder.{map, range, to_list}
 
 pub fn tests() -> TestSuite {
   describe("streaming", [
     it("generates expected chunks", fn() {
       // Arrange
       let stream =
-        yielder.range(1, 3)
-        |> yielder.map(int_to_byte)
+        range(1, 3)
+        |> map(int_to_byte)
 
       // Act
       let response =
-        stream_response(status.ok, stream, "application/octet-stream")
+        create_stream_response(ok, stream, "application/octet-stream")
 
       // Assert
       case response.body {
         Stream(chunks) ->
-          yielder.to_list(chunks)
-          |> list.length()
+          to_list(chunks)
+          |> length()
           |> should()
           |> be_equal(3)
           |> or_fail_with("Should have 3 chunks")

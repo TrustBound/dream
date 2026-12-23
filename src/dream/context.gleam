@@ -13,6 +13,8 @@
 //// ### Use the default context <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_context_default.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
+//// //// Example for the `dream/context` module doc: the default context.
+////
 //// import dream/servers/mist/server.{listen, router, server}
 ////
 //// pub fn start(my_router) {
@@ -28,6 +30,9 @@
 //// ### Set EmptyContext <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_context_empty.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
+//// //// Example for the `dream/context` module doc: `EmptyContext` set
+//// //// explicitly.
+////
 //// import dream/context.{EmptyContext}
 //// import dream/servers/mist/server.{context, listen, router, server}
 ////
@@ -48,6 +53,8 @@
 //// ### Use AppContext <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_context_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
+//// //// Example for the `dream/context` module doc: the built-in `AppContext`.
+////
 //// import dream/context.{AppContext}
 //// import dream/servers/mist/server.{context, listen, router, server}
 ////
@@ -70,12 +77,12 @@
 ////
 //// ```gleam
 //// import dream/servers/mist/server.{context, listen, router, server, services}
-//// import gleam/option.{None}
+//// import gleam/option.{type Option, None}
 ////
 //// pub type MyContext {
 ////   MyContext(
 ////     request_id: String,
-////     user: option.Option(User),
+////     user: Option(User),
 ////     session: Session,
 ////     permissions: List(String),
 ////   )
@@ -84,7 +91,7 @@
 ////
 //// Then pass it to your server:
 ////
-//// ### Start a server with your context <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_context_custom.gleam#L16-L30"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Start a server with your context <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_context_custom.gleam#L24-L38"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// pub fn start(my_services, my_router) {
@@ -108,14 +115,30 @@
 ////
 //// Middleware can update the context as requests flow through:
 ////
-//// ### Add the user in middleware <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_context_middleware.gleam#L4-L24"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Add the user in middleware <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_context_middleware.gleam#L4-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// import dream/http/header.{get_header}
 //// import dream/http/request.{type Request}
-//// import dream/http/response.{type Response, text_response}
+//// import dream/http/response.{type Response, create_text_response}
 //// import dream/http/status.{unauthorized}
-//// import gleam/option.{Some}
+//// import gleam/option.{type Option, Some, to_result}
+////
+//// pub type MyContext {
+////   MyContext(request_id: String, user: Option(User))
+//// }
+////
+//// pub type User {
+////   User(name: String)
+//// }
+////
+//// pub type Database {
+////   Database(valid_token: String, token_user: User)
+//// }
+////
+//// pub type Services {
+////   Services(database: Database)
+//// }
 ////
 //// pub fn auth_middleware(
 ////   request: Request,
@@ -129,7 +152,7 @@
 ////       let new_context = MyContext(..context, user: Some(user))
 ////       next(request, new_context, services)
 ////     }
-////     Error(_) -> text_response(unauthorized, "Authentication required")
+////     Error(Nil) -> create_text_response(unauthorized, "Authentication required")
 ////   }
 //// }
 //// ```
@@ -142,6 +165,7 @@
 /// context like user sessions or authentication. For anything more complex, define
 /// your own context type.
 pub type EmptyContext {
+  /// Use when the handler needs no request-specific state.
   EmptyContext
 }
 
@@ -150,6 +174,7 @@ pub type EmptyContext {
 /// Use this for simple applications or replace it with your own context type.
 /// Most real applications will want custom context for user data, sessions, etc.
 pub type AppContext {
+  /// Carry request-specific values through the middleware chain.
   AppContext(request_id: String)
 }
 
@@ -163,6 +188,8 @@ pub type AppContext {
 /// ### Create the default context <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_core_context_new_context.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `context.new_context`.
+///
 /// import dream/context.{type AppContext, new_context}
 ///
 /// pub fn request_context() -> AppContext {

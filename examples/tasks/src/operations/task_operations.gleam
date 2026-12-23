@@ -5,105 +5,191 @@
 
 import dream/http/error.{type Error}
 import dream_postgres/pool.{type Connection}
-import gleam/result
-import models/tag/tag_model
-import models/task/task_model
+import gleam/result.{try, unwrap}
+import models/tag/tag_model.{get_tags_for_task}
+import models/task/task_model.{create, delete, get, list, set_completed, update}
 import types/tag.{type Tag}
 import types/task.{type Task, type TaskData}
 
 /// Create a new task
-pub fn create_task(db: Connection, data: TaskData) -> Result(Task, Error) {
-  task_model.create(db, data)
+///
+/// ```gleam
+/// import operations/task_operations.{create_task}
+///
+/// pub fn preview(data, database) {
+///   create_task(data, database)
+/// }
+/// ```
+pub fn create_task(
+  data: TaskData,
+  database: Connection,
+) -> Result(Task, Error) {
+  create(data, database)
 }
 
 /// Update an existing task
-pub fn update_task(
-  db: Connection,
+///
+/// ```gleam
+/// import operations/task_operations.{set_task}
+///
+/// pub fn change_example(data, database) {
+///   set_task(7, data, database)
+/// }
+/// ```
+pub fn set_task(
   task_id: Int,
   data: TaskData,
+  database: Connection,
 ) -> Result(Task, Error) {
-  task_model.update(db, task_id, data)
+  update(task_id, data, database)
 }
 
 /// Get a task by ID
-pub fn get_task(db: Connection, task_id: Int) -> Result(Task, Error) {
-  task_model.get(db, task_id)
+///
+/// ```gleam
+/// import operations/task_operations.{get_task}
+///
+/// pub fn load_example(database) {
+///   get_task(7, database)
+/// }
+/// ```
+pub fn get_task(task_id: Int, database: Connection) -> Result(Task, Error) {
+  get(task_id, database)
 }
 
 /// Get a task with its tags
+///
+/// ```gleam
+/// import operations/task_operations.{get_task_with_tags}
+///
+/// pub fn load_example(database) {
+///   get_task_with_tags(7, database)
+/// }
+/// ```
 pub fn get_task_with_tags(
-  db: Connection,
   task_id: Int,
+  database: Connection,
 ) -> Result(#(Task, List(Tag)), Error) {
-  use task <- result.try(task_model.get(db, task_id))
+  use task <- try(get(task_id, database))
 
   let tags =
-    tag_model.get_tags_for_task(db, task.id)
-    |> result.unwrap([])
+    get_tags_for_task(task.id, database)
+    |> unwrap([])
 
   Ok(#(task, tags))
 }
 
 /// List all tasks
-pub fn list_tasks(db: Connection) -> Result(List(Task), Error) {
-  task_model.list(db)
+///
+/// ```gleam
+/// import operations/task_operations.{find_tasks}
+///
+/// pub fn load_example(database) {
+///   find_tasks(database)
+/// }
+/// ```
+pub fn find_tasks(database: Connection) -> Result(List(Task), Error) {
+  list(database)
 }
 
 /// List all tasks with their tags
 ///
 /// Returns a list of tasks paired with a list of tags for each task.
-pub fn list_tasks_with_tags(
-  db: Connection,
+///
+/// ```gleam
+/// import operations/task_operations.{find_tasks_with_tags}
+///
+/// pub fn load_example(database) {
+///   find_tasks_with_tags(database)
+/// }
+/// ```
+pub fn find_tasks_with_tags(
+  database: Connection,
 ) -> Result(List(#(Task, List(Tag))), Error) {
-  use tasks <- result.try(task_model.list(db))
+  use tasks <- try(list(database))
 
   // Get tags for each task
-  let tasks_with_tags = build_tasks_with_tags(db, tasks)
+  let tasks_with_tags = build_tasks_with_tags(tasks, database)
 
   Ok(tasks_with_tags)
 }
 
+/// Delete a task
+///
+/// ```gleam
+/// import operations/task_operations.{delete_task}
+///
+/// pub fn change_example(database) {
+///   delete_task(7, database)
+/// }
+/// ```
+pub fn delete_task(task_id: Int, database: Connection) -> Result(Nil, Error) {
+  delete(task_id, database)
+}
+
+/// Toggle task completion status
+///
+/// ```gleam
+/// import operations/task_operations.{set_completion}
+///
+/// pub fn change_example(database) {
+///   set_completion(7, database)
+/// }
+/// ```
+pub fn set_completion(
+  task_id: Int,
+  database: Connection,
+) -> Result(Task, Error) {
+  set_completed(task_id, database)
+}
+
+/// Update task position (for reordering)
+///
+/// ```gleam
+/// import operations/task_operations.{set_position}
+///
+/// pub fn change_example(database) {
+///   set_position(7, 2, database)
+/// }
+/// ```
+pub fn set_position(
+  task_id: Int,
+  new_position: Int,
+  database: Connection,
+) -> Result(Task, Error) {
+  task_model.set_position(task_id, new_position, database)
+}
+
+/// Update a single field on a task
+///
+/// ```gleam
+/// import operations/task_operations.{set_field}
+///
+/// pub fn change_example(database) {
+///   set_field(7, "title", "Next step", database)
+/// }
+/// ```
+pub fn set_field(
+  task_id: Int,
+  field: String,
+  value: String,
+  database: Connection,
+) -> Result(Nil, Error) {
+  use _task <- try(task_model.set_field(task_id, field, value, database))
+  Ok(Nil)
+}
+
 fn build_tasks_with_tags(
-  db: Connection,
   tasks: List(Task),
+  database: Connection,
 ) -> List(#(Task, List(Tag))) {
   case tasks {
     [] -> []
     [task, ..rest] -> {
       let tags =
-        tag_model.get_tags_for_task(db, task.id)
-        |> result.unwrap([])
-      [#(task, tags), ..build_tasks_with_tags(db, rest)]
+        get_tags_for_task(task.id, database)
+        |> unwrap([])
+      [#(task, tags), ..build_tasks_with_tags(rest, database)]
     }
   }
-}
-
-/// Delete a task
-pub fn delete_task(db: Connection, task_id: Int) -> Result(Nil, Error) {
-  task_model.delete(db, task_id)
-}
-
-/// Toggle task completion status
-pub fn toggle_completion(db: Connection, task_id: Int) -> Result(Task, Error) {
-  task_model.toggle_completed(db, task_id)
-}
-
-/// Update task position (for reordering)
-pub fn update_position(
-  db: Connection,
-  task_id: Int,
-  new_position: Int,
-) -> Result(Task, Error) {
-  task_model.update_position(db, task_id, new_position)
-}
-
-/// Update a single field on a task
-pub fn update_field(
-  db: Connection,
-  task_id: Int,
-  field: String,
-  value: String,
-) -> Result(Nil, Error) {
-  use _task <- result.try(task_model.update_field(db, task_id, field, value))
-  Ok(Nil)
 }

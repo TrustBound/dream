@@ -1,19 +1,27 @@
 //// The work of a job in this example: a short summary of a text. In your
 //// app, this is the slow work, such as a PDF or a large export.
 
-import gleam/int
-import gleam/list
-import gleam/string
+import gleam/int.{to_string}
+import gleam/list.{filter, flat_map, length}
+import gleam/string.{split}
 
 /// The number of words and lines in `text`
+///
+/// ```gleam
+/// import report.{summarise}
+///
+/// pub fn preview() {
+///   summarise("Hello")
+/// }
+/// ```
 pub fn summarise(text: String) -> String {
-  let lines = string.split(text, "\n")
+  let lines = split(text, "\n")
   let words =
     lines
-    |> list.flat_map(string.split(_, " "))
-    |> list.filter(fn(word) { word != "" })
+    |> flat_map(split(_, " "))
+    |> filter(fn(word) { word != "" })
   "words: "
-  <> int.to_string(list.length(words))
+  <> to_string(length(words))
   <> ", lines: "
-  <> int.to_string(list.length(lines))
+  <> to_string(length(lines))
 }

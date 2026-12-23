@@ -3,12 +3,6 @@
 //// The functions and types below the example stand in for a real package,
 //// so the test needs no database and no network.
 
-pub fn approve(invoice: Invoice, billing: Billing, clerk: Person) {
-  let billing_as_clerk = bind_person(billing, clerk)
-
-  approve_invoice(invoice, billing_as_clerk)
-}
-
 pub type Invoice {
   Invoice(id: Int)
 }
@@ -23,6 +17,12 @@ pub type Person {
 
 pub type BillingAs {
   BillingAs(billing: Billing, person: Person)
+}
+
+pub fn approve(invoice: Invoice, billing: Billing, clerk: Person) {
+  let billing_as_clerk = bind_person(billing, clerk)
+
+  approve_invoice(invoice, billing_as_clerk)
 }
 
 pub fn bind_person(billing: Billing, person: Person) -> BillingAs {

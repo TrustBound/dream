@@ -6,32 +6,39 @@
 //// - Composable matcha templates
 //// - Clean separation of concerns
 
-import config
-import context
+import config.{load}
+import context.{new}
 import dream/servers/mist/server.{
   bind, context, listen, router, server, services,
 }
-import gleam/int
-import gleam/io
-import router
-import services
+import gleam/int.{to_string}
+import gleam/io.{println}
+import router.{create_router}
+import services.{initialize}
 
+/// Start the tasks application and listen for incoming requests.
+///
+/// ```gleam
+/// import main.{main}
+///
+/// pub fn start_example() {
+///   main()
+/// }
+/// ```
 pub fn main() {
-  io.println("Loading configuration...")
-  let assert Ok(cfg) = config.load()
+  println("Loading configuration...")
+  let assert Ok(config) = load()
 
-  io.println("Initializing services...")
-  let svc = services.initialize(cfg)
+  println("Initializing services...")
+  let svc = initialize(config)
 
-  io.println(
-    "Starting server on " <> cfg.host <> ":" <> int.to_string(cfg.port),
-  )
+  println("Starting server on " <> config.host <> ":" <> to_string(config.port))
 
   let assert Ok(Nil) =
     server()
-    |> context(context.new())
+    |> context(new())
     |> services(svc)
-    |> router(router.create_router())
-    |> bind(cfg.host)
-    |> listen(cfg.port)
+    |> router(create_router())
+    |> bind(config.host)
+    |> listen(config.port)
 }

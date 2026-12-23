@@ -11,5 +11,5 @@ gleam_stdlib = ">= 0.44.0 and < 2.0.0"
 gleam_time = ">= 1.5.0 and < 2.0.0"
 
 [dev-dependencies]
-dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "29e20450d9dd4cb86337b32395f2867adda99345" }
+dream_test = ">= 3.1.0 and < 4.0.0"
 simplifile = ">= 2.3.0 and < 3.0.0"

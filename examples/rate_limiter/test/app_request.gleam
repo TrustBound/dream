@@ -2,33 +2,28 @@
 //// and a short text of each answer for the outputs of the guide.
 
 import dream/context.{EmptyContext}
-import dream/dream
+import dream/dream.{route_request}
 import dream/http/header.{Header, get_header}
 import dream/http/request.{type Request, Get, Http, Http1, Request}
 import dream/http/response.{type Response}
-import gleam/int
-import gleam/option
-import router
+import gleam/int.{to_string}
+import gleam/option.{None, Some}
+import router.{create_router}
 import services.{type Services}
 
 /// Sends `GET path` from the client at `address`, through the routes of the
 /// app
 pub fn get_from(services: Services, path: String, address: String) -> Response {
-  dream.route_request(
-    router.create_router(),
-    request(path, address),
-    EmptyContext,
-    services,
-  )
+  route_request(create_router(), request(path, address), EmptyContext, services)
 }
 
 /// One answer, as the outputs of the guide show it: the time, the status
 /// and the rate limit headers
 pub fn describe_answer(second: Int, response: Response) -> String {
   "after "
-  <> int.to_string(second)
+  <> to_string(second)
   <> " s: "
-  <> int.to_string(response.status)
+  <> to_string(response.status)
   <> describe_header(response, "X-RateLimit-Remaining", "remaining")
   <> describe_header(response, "Retry-After", "retry after")
   <> "\n"
@@ -36,8 +31,8 @@ pub fn describe_answer(second: Int, response: Response) -> String {
 
 fn describe_header(response: Response, name: String, label: String) -> String {
   case get_header(response.headers, name) {
-    option.Some(value) -> ", " <> label <> " " <> value
-    option.None -> ""
+    Some(value) -> ", " <> label <> " " <> value
+    None -> ""
   }
 }
 
@@ -49,13 +44,13 @@ fn request(path: String, address: String) -> Request {
     path:,
     query: "",
     params: [],
-    host: option.None,
-    port: option.None,
-    remote_address: option.Some(address),
+    host: None,
+    port: None,
+    remote_address: Some(address),
     body: request.Text(""),
     headers: [Header("Accept", "text/plain")],
     cookies: [],
-    content_type: option.None,
-    content_length: option.None,
+    content_type: None,
+    content_length: None,
   )
 }

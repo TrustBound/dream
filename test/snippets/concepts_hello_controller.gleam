@@ -1,9 +1,11 @@
 //// Concepts: a controller module with two actions
 
 import dream/context.{type EmptyContext}
-import dream/http.{type Request, type Response, require_string, text_response}
-import dream/http/error
-import dream/http/status
+import dream/http/api.{
+  type Request, type Response, create_text_response, require_string,
+}
+import dream/http/error.{error_to_status_code, get_error_message}
+import dream/http/status.{ok}
 import dream/router.{type EmptyServices}
 import gleam/result
 
@@ -12,7 +14,7 @@ pub fn greet_world(
   _context: EmptyContext,
   _services: EmptyServices,
 ) -> Response {
-  text_response(status.ok, "Hello, World!")
+  create_text_response(ok, "Hello, World!")
 }
 
 pub fn greet_person(
@@ -26,8 +28,11 @@ pub fn greet_person(
   }
 
   case result {
-    Ok(name) -> text_response(status.ok, "Hello, " <> name <> "!")
-    Error(err) ->
-      text_response(error.to_status_code(err), error.get_error_message(err))
+    Ok(name) -> create_text_response(ok, "Hello, " <> name <> "!")
+    Error(failure) ->
+      create_text_response(
+        error_to_status_code(failure),
+        get_error_message(failure),
+      )
   }
 }

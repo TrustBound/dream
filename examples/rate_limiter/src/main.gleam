@@ -6,21 +6,24 @@
 
 import clock.{SystemClock}
 import dream/servers/mist/server.{bind, listen, router, server, services}
-import gleam/io
+import gleam/io.{println_error}
 import router.{create_router}
 import services.{type Services, start_services}
-import services/rate_limiter_service
+import services/rate_limiter_service.{default_config}
 
+/// Start the rate limiter application and listen for incoming requests.
+///
+/// ```gleam
+/// import main.{main}
+///
+/// pub fn start_example() {
+///   main()
+/// }
+/// ```
 pub fn main() -> Nil {
-  case
-    start_services(
-      "rate_limit",
-      rate_limiter_service.default_config(),
-      SystemClock,
-    )
-  {
+  case start_services("rate_limit", default_config(), SystemClock) {
     Ok(app_services) -> start_server(app_services)
-    Error(message) -> io.println_error("The app did not start: " <> message)
+    Error(message) -> println_error("The app did not start: " <> message)
   }
 }
 

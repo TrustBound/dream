@@ -5,8 +5,8 @@
 //// lock while it sets the variables, runs the body and unsets them, so two
 //// tests never see each other's values.
 
-import envoy
-import gleam/list
+import envoy.{set, unset}
+import gleam/list.{each}
 import gleam/option.{type Option, None, Some}
 
 /// Sets each variable to its `Some` value and unsets each `None` variable,
@@ -16,16 +16,16 @@ pub fn with_environment(
   body: fn() -> result,
 ) -> result {
   use <- with_lock
-  list.each(variables, apply_variable)
+  each(variables, apply_variable)
   let result = body()
-  list.each(variables, fn(variable) { envoy.unset(variable.0) })
+  each(variables, fn(variable) { unset(variable.0) })
   result
 }
 
 fn apply_variable(variable: #(String, Option(String))) -> Nil {
   case variable {
-    #(name, Some(value)) -> envoy.set(name, value)
-    #(name, None) -> envoy.unset(name)
+    #(name, Some(value)) -> set(name, value)
+    #(name, None) -> unset(name)
   }
 }
 

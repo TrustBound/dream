@@ -2,11 +2,11 @@
 //// them, and the text of a response.
 
 import dream/context.{EmptyContext}
-import dream/dream
+import dream/dream.{route_request}
 import dream/http/request.{type Method, type Request, Http, Http1, Request}
 import dream/http/response.{type Response, Text}
-import gleam/option
-import notes/router
+import gleam/option.{None, Some}
+import notes/router.{create_router}
 import notes/services.{type Services}
 
 /// Sends `method path?query` with `body` through the routes of the app,
@@ -18,8 +18,8 @@ pub fn send(
   query: String,
   body: String,
 ) -> Response {
-  dream.route_request(
-    router.create_router(),
+  route_request(
+    create_router(),
     request(method, path, query, body),
     EmptyContext,
     services,
@@ -48,13 +48,13 @@ fn request(
     path:,
     query:,
     params: [],
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
+    host: None,
+    port: None,
+    remote_address: None,
     body: request.Text(body),
     headers: [],
     cookies: [],
-    content_type: option.Some("application/json"),
-    content_length: option.None,
+    content_type: Some("application/json"),
+    content_length: None,
   )
 }

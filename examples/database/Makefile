@@ -108,4 +108,4 @@ migrate-new:
 
 # Generate src/sql.gleam from the queries in src/sql/ with Dream Model
 models:
-	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m dream_model
+	@export DATABASE_URL="$(DATABASE_URL)" && python3 ../../scripts/generate_models.py

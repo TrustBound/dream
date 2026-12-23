@@ -4,7 +4,7 @@
 //// docs/guides/api-patterns.md.
 
 import dream/context.{type AppContext}
-import dream/http.{type Request, type Response, json_response, ok}
+import dream/http/api.{type Request, type Response, create_json_response, ok}
 import dream/http/request.{Get}
 import dream/router.{type Router, route, router}
 
@@ -24,7 +24,7 @@ fn list_products_v1(
   _context: AppContext,
   _services: Services,
 ) -> Response {
-  json_response(ok, "{\"version\": \"1\"}")
+  create_json_response(ok, "{\"version\": \"1\"}")
 }
 
 fn list_products_v2(
@@ -32,5 +32,5 @@ fn list_products_v2(
   _context: AppContext,
   _services: Services,
 ) -> Response {
-  json_response(ok, "{\"version\": \"2\"}")
+  create_json_response(ok, "{\"version\": \"2\"}")
 }

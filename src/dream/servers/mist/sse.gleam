@@ -9,18 +9,21 @@
 ////
 //// Most applications will import this module as:
 ////
-//// ### Import the module <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_ticker.gleam#L5"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Import the module <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_ticker.gleam#L5-L8"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
-//// import dream/servers/mist/sse
+//// import dream/servers/mist/sse.{
+////   type Action, type SSEConnection, EventWriteFailed, create_continuation,
+////   handle_event, set_event_id, set_event_name, stop_connection, upgrade_to_sse,
+//// }
 //// ```
 ////
 //// ## Concepts
 ////
 //// - `SSEConnection` – opaque handle to the SSE connection. Pass it to
-////   `send_event` to write events to the client.
+////   `handle_event` to write events to the client.
 //// - `Event` – a structured SSE event with data, optional name, id, and retry.
-////   Built with the `event`, `event_name`, `event_id`, and `event_retry`
+////   Built with the `event`, `set_event_name`, `set_event_id`, and `set_event_retry`
 ////   functions.
 //// - `Action(state, message)` – the next step in the SSE state machine,
 ////   returned from your `on_message` handler.
@@ -45,12 +48,17 @@
 //// ### Send a tick every second <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_ticker.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
+//// //// Doc comment example: dream/servers/mist/sse, module "Example (ticker)".
+////
 //// import dream/http/request.{type Request}
 //// import dream/http/response.{type Response}
-//// import dream/servers/mist/sse
-//// import gleam/erlang/process
-//// import gleam/int
-//// import gleam/option.{None}
+//// import dream/servers/mist/sse.{
+////   type Action, type SSEConnection, EventWriteFailed, create_continuation,
+////   handle_event, set_event_id, set_event_name, stop_connection, upgrade_to_sse,
+//// }
+//// import gleam/erlang/process.{type Selector, type Subject, send, send_after}
+//// import gleam/int.{to_string}
+//// import gleam/option.{type Option, None}
 ////
 //// pub type Dependencies {
 ////   Dependencies
@@ -61,11 +69,11 @@
 //// }
 ////
 //// pub type Ticker {
-////   Ticker(subject: process.Subject(Tick), count: Int)
+////   Ticker(subject: Subject(Tick), count: Int)
 //// }
 ////
 //// pub fn handle_events(request: Request, _context, _services) -> Response {
-////   sse.upgrade_to_sse(
+////   upgrade_to_sse(
 ////     request,
 ////     dependencies: Dependencies,
 ////     on_init: handle_init,
@@ -74,55 +82,58 @@
 //// }
 ////
 //// fn handle_init(
-////   subject: process.Subject(Tick),
+////   subject: Subject(Tick),
 ////   _dependencies: Dependencies,
-//// ) -> #(Ticker, option.Option(process.Selector(Tick))) {
-////   process.send(subject, Tick)
+//// ) -> #(Ticker, Option(Selector(Tick))) {
+////   send(subject, Tick)
 ////   #(Ticker(subject:, count: 0), None)
 //// }
 ////
 //// fn handle_message(
 ////   ticker: Ticker,
 ////   _message: Tick,
-////   connection: sse.SSEConnection,
+////   connection: SSEConnection,
 ////   _dependencies: Dependencies,
-//// ) -> sse.Action(Ticker, Tick) {
-////   let count = int.to_string(ticker.count)
+//// ) -> Action(Ticker, Tick) {
+////   let count = to_string(ticker.count)
 ////   let event =
 ////     sse.event(count)
-////     |> sse.event_name("tick")
-////     |> sse.event_id(count)
-////   case sse.send_event(connection, event) {
+////     |> set_event_name("tick")
+////     |> set_event_id(count)
+////   case handle_event(connection, event) {
 ////     Ok(Nil) -> {
 ////       // The actor receives messages sent to its subject, and messages
 ////       // from the selector that on_init returns
-////       process.send_after(ticker.subject, 1000, Tick)
-////       sse.continue_connection(Ticker(..ticker, count: ticker.count + 1))
+////       send_after(ticker.subject, 1000, Tick)
+////       create_continuation(Ticker(..ticker, count: ticker.count + 1))
 ////     }
-////     Error(Nil) -> sse.stop_connection()
+////     Error(EventWriteFailed) -> stop_connection()
 ////   }
 //// }
 //// ```
 
 import dream/http/request.{type Request}
-import dream/http/response.{type Response, empty_response}
-import dream/servers/mist/internal
-import gleam/erlang/atom
+import dream/http/response.{
+  type Response, Response, Upgrade, create_empty_response,
+}
 import gleam/erlang/process.{type Selector, type Subject}
 import gleam/http/request as http_request
-import gleam/http/response as http_response
-import gleam/list
-import gleam/option.{type Option, Some}
-import gleam/otp/actor
-import gleam/string_tree
+import gleam/http/response.{new, set_header} as http_response
+import gleam/list.{fold}
+import gleam/option.{type Option}
+import gleam/otp/actor.{type Next, continue, stop, with_selector}
+import gleam/result.{replace_error}
+import gleam/string_tree.{from_string}
 import mist.{
   type Connection, type ResponseData, type SSEConnection as MistSSEConnection,
+  type SSEEvent, event_id, event_name, event_retry, send_event,
+  server_sent_events_with_selector,
 }
 
 /// An SSE connection handle.
 ///
 /// This is an opaque type that wraps the underlying server's SSE connection.
-/// Pass it to `send_event` to write events to the client.
+/// Pass it to `handle_event` to write events to the client.
 pub opaque type SSEConnection {
   SSEConnection(internal: MistSSEConnection)
 }
@@ -130,27 +141,33 @@ pub opaque type SSEConnection {
 /// A structured SSE event.
 ///
 /// Build events with `event`, then optionally add a name, id, or retry
-/// interval using the `event_name`, `event_id`, and `event_retry` functions.
+/// interval using the `set_event_name`, `set_event_id`, and `set_event_retry` functions.
 ///
 /// ## Example
 ///
-/// ### Build an event <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_events.gleam#L5-L10"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Build an event <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_events.gleam#L7-L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// pub fn greeting_event() -> sse.Event {
+/// pub fn greeting_event() -> Event {
 ///   sse.event("hello world")
-///   |> sse.event_name("greeting")
-///   |> sse.event_id("1")
-///   |> sse.event_retry(5000)
+///   |> set_event_name("greeting")
+///   |> set_event_id("1")
+///   |> set_event_retry(5000)
 /// }
 /// ```
 pub opaque type Event {
-  Event(internal: mist.SSEEvent)
+  Event(internal: SSEEvent)
 }
 
 /// The next action to take in the SSE message loop.
 pub opaque type Action(state, message) {
-  Action(internal: actor.Next(state, message))
+  Action(internal: Next(state, message))
+}
+
+/// An event could not be delivered to the client.
+pub type EventError {
+  /// The transport reported a failed write without a further reason.
+  EventWriteFailed
 }
 
 /// Upgrade an HTTP request to a Server-Sent Events connection.
@@ -175,7 +192,7 @@ pub opaque type Action(state, message) {
 ///
 /// ## Example
 ///
-/// ### Upgrade to SSE <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_upgrade.gleam#L7-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Upgrade to SSE <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_upgrade.gleam#L9-L30"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub type Tick {
@@ -183,7 +200,7 @@ pub opaque type Action(state, message) {
 /// }
 ///
 /// pub fn events(request, _context, services) {
-///   sse.upgrade_to_sse(
+///   upgrade_to_sse(
 ///     request,
 ///     dependencies: services,
 ///     on_init: init_handler,
@@ -192,13 +209,13 @@ pub opaque type Action(state, message) {
 /// }
 ///
 /// fn init_handler(subject, _services) {
-///   process.send(subject, Tick)
+///   send(subject, Tick)
 ///   #(0, None)
 /// }
 ///
 /// fn message_handler(state, _message, connection, _services) {
-///   let _ = sse.send_event(connection, sse.event("ping"))
-///   sse.continue_connection(state + 1)
+///   let _ = handle_event(connection, event("ping"))
+///   create_continuation(state + 1)
 /// }
 /// ```
 ///
@@ -211,92 +228,60 @@ pub fn upgrade_to_sse(
   on_message on_message: fn(state, message, SSEConnection, deps) ->
     Action(state, message),
 ) -> Response {
-  let request_key = atom.create(internal.request_key)
-  let raw_request = internal.get(request_key)
-
-  let mist_request: http_request.Request(Connection) =
-    internal.unsafe_coerce(raw_request)
-
-  let wrapped_init = fn(subject: Subject(message)) {
-    on_init(subject, dependencies)
-  }
-
-  let wrapped_loop = fn(
-    state: state,
-    message: message,
-    mist_connection: MistSSEConnection,
-  ) {
-    let dream_connection = SSEConnection(internal: mist_connection)
-    let Action(next) =
-      on_message(state, message, dream_connection, dependencies)
-    next
-  }
-
-  let perform_upgrade = fn(headers: List(#(String, String))) {
-    let initial_response =
-      list.fold(headers, http_response.new(200), fn(mist_response, header) {
-        http_response.set_header(mist_response, header.0, header.1)
-      })
-    mist.server_sent_events_with_selector(
-      request: mist_request,
-      initial_response: initial_response,
-      init: wrapped_init,
-      loop: wrapped_loop,
-    )
-  }
-
-  let upgrade_thunk: Option(
-    fn(List(#(String, String))) -> http_response.Response(ResponseData),
-  ) = Some(perform_upgrade)
-
-  let upgrade_key = atom.create(internal.upgrade_key)
-  internal.put(upgrade_key, internal.unsafe_coerce(upgrade_thunk))
-
-  empty_response(200)
+  Response(
+    ..create_empty_response(200),
+    body: Upgrade(fn(transport, headers) {
+      start_events(transport, headers, dependencies, on_init, on_message)
+    }),
+  )
 }
 
 /// Send an SSE event to the client.
 ///
 /// ## Example
 ///
-/// ### Stop when the client is gone <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_send.gleam#L28-L38"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Stop when the client is gone <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_send.gleam#L23-L33"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// pub fn handle_message(
 ///   state: Int,
 ///   _message: Greet,
-///   connection: sse.SSEConnection,
+///   connection: SSEConnection,
 ///   _dependencies: Nil,
-/// ) -> sse.Action(Int, Greet) {
-///   case sse.send_event(connection, sse.event("hello")) {
-///     Ok(Nil) -> sse.continue_connection(state)
-///     Error(Nil) -> sse.stop_connection()
+/// ) -> Action(Int, Greet) {
+///   case handle_event(connection, event("hello")) {
+///     Ok(Nil) -> create_continuation(state)
+///     Error(EventWriteFailed) -> stop_connection()
 ///   }
 /// }
 /// ```
-pub fn send_event(connection: SSEConnection, event: Event) -> Result(Nil, Nil) {
+pub fn handle_event(
+  connection: SSEConnection,
+  event: Event,
+) -> Result(Nil, EventError) {
   let SSEConnection(internal: mist_connection) = connection
   let Event(internal: mist_event) = event
-  mist.send_event(mist_connection, mist_event)
+  send_event(mist_connection, mist_event)
+  |> replace_error(EventWriteFailed)
 }
 
 /// Create an SSE event with the given data string.
 ///
-/// The data is the only required field. Use `event_name`, `event_id`, and
-/// `event_retry` to add optional fields.
+/// The data is the only required field. Use `set_event_name`, `set_event_id`, and
+/// `set_event_retry` to add optional fields.
 ///
 /// ## Example
 ///
-/// ### Create an event <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_events.gleam#L12-L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Create an event <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_events.gleam#L14-L17"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// pub fn count_event() -> sse.Event {
+/// pub fn count_event() -> Event {
 ///   let event = sse.event("{\"count\": 42}")
 ///   event
 /// }
 /// ```
 pub fn event(data: String) -> Event {
-  Event(internal: mist.event(string_tree.from_string(data)))
+  Event(internal: mist.event(from_string(data)))
 }
 
 /// Set the event type name.
@@ -305,17 +290,17 @@ pub fn event(data: String) -> Event {
 ///
 /// ## Example
 ///
-/// ### Name an event <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_events.gleam#L17-L20"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Name an event <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_events.gleam#L19-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// pub fn named_event() -> sse.Event {
+/// pub fn named_event() -> Event {
 ///   sse.event("payload")
-///   |> sse.event_name("tick")
+///   |> set_event_name("tick")
 /// }
 /// ```
-pub fn event_name(event: Event, name: String) -> Event {
+pub fn set_event_name(event: Event, name: String) -> Event {
   let Event(internal: mist_event) = event
-  Event(internal: mist.event_name(mist_event, name))
+  Event(internal: event_name(mist_event, name))
 }
 
 /// Set the event ID.
@@ -325,17 +310,17 @@ pub fn event_name(event: Event, name: String) -> Event {
 ///
 /// ## Example
 ///
-/// ### Give an event an ID <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_events.gleam#L22-L25"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Give an event an ID <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_events.gleam#L24-L27"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// pub fn numbered_event() -> sse.Event {
+/// pub fn numbered_event() -> Event {
 ///   sse.event("payload")
-///   |> sse.event_id("42")
+///   |> set_event_id("42")
 /// }
 /// ```
-pub fn event_id(event: Event, id: String) -> Event {
+pub fn set_event_id(event: Event, id: String) -> Event {
   let Event(internal: mist_event) = event
-  Event(internal: mist.event_id(mist_event, id))
+  Event(internal: event_id(mist_event, id))
 }
 
 /// Set the retry interval in milliseconds.
@@ -345,17 +330,17 @@ pub fn event_id(event: Event, id: String) -> Event {
 ///
 /// ## Example
 ///
-/// ### Set the retry time <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_events.gleam#L27-L30"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Set the retry time <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_events.gleam#L29-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// pub fn retry_event() -> sse.Event {
+/// pub fn retry_event() -> Event {
 ///   sse.event("payload")
-///   |> sse.event_retry(5000)
+///   |> set_event_retry(5000)
 /// }
 /// ```
-pub fn event_retry(event: Event, retry_ms: Int) -> Event {
+pub fn set_event_retry(event: Event, retry_ms: Int) -> Event {
   let Event(internal: mist_event) = event
-  Event(internal: mist.event_retry(mist_event, retry_ms))
+  Event(internal: event_retry(mist_event, retry_ms))
 }
 
 /// Continue the SSE message loop with the given state.
@@ -365,8 +350,12 @@ pub fn event_retry(event: Event, retry_ms: Int) -> Event {
 /// ### Keep the stream open <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_upgrade.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/servers/mist/sse
-/// import gleam/erlang/process
+/// //// Doc comment example: dream/servers/mist/sse.upgrade_to_sse
+///
+/// import dream/servers/mist/sse.{
+///   create_continuation, event, handle_event, upgrade_to_sse,
+/// }
+/// import gleam/erlang/process.{send}
 /// import gleam/option.{None}
 ///
 /// pub type Tick {
@@ -374,7 +363,7 @@ pub fn event_retry(event: Event, retry_ms: Int) -> Event {
 /// }
 ///
 /// pub fn events(request, _context, services) {
-///   sse.upgrade_to_sse(
+///   upgrade_to_sse(
 ///     request,
 ///     dependencies: services,
 ///     on_init: init_handler,
@@ -383,17 +372,17 @@ pub fn event_retry(event: Event, retry_ms: Int) -> Event {
 /// }
 ///
 /// fn init_handler(subject, _services) {
-///   process.send(subject, Tick)
+///   send(subject, Tick)
 ///   #(0, None)
 /// }
 ///
 /// fn message_handler(state, _message, connection, _services) {
-///   let _ = sse.send_event(connection, sse.event("ping"))
-///   sse.continue_connection(state + 1)
+///   let _ = handle_event(connection, event("ping"))
+///   create_continuation(state + 1)
 /// }
 /// ```
-pub fn continue_connection(state: state) -> Action(state, message) {
-  Action(internal: actor.continue(state))
+pub fn create_continuation(state: state) -> Action(state, message) {
+  Action(internal: continue(state))
 }
 
 /// Continue the SSE message loop with a new selector.
@@ -408,10 +397,18 @@ pub fn continue_connection(state: state) -> Action(state, message) {
 /// ### Listen to a new subject <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_selector.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `sse.continue_connection_with_selector`.
+///
 /// import dream/http/request.{type Request}
 /// import dream/http/response.{type Response}
-/// import dream/servers/mist/sse
-/// import gleam/erlang/process.{type Selector, type Subject}
+/// import dream/servers/mist/sse.{
+///   type Action, type SSEConnection, EventWriteFailed, create_continuation,
+///   create_continuation_with_selector, event, handle_event, stop_connection,
+///   upgrade_to_sse,
+/// }
+/// import gleam/erlang/process.{
+///   type Selector, type Subject, new_selector, new_subject, select_map, send,
+/// }
 /// import gleam/option.{type Option, None}
 ///
 /// pub type Message {
@@ -420,7 +417,7 @@ pub fn continue_connection(state: state) -> Action(state, message) {
 /// }
 ///
 /// pub fn greetings(request: Request, _context, _services) -> Response {
-///   sse.upgrade_to_sse(
+///   upgrade_to_sse(
 ///     request,
 ///     dependencies: Nil,
 ///     on_init: start,
@@ -432,48 +429,48 @@ pub fn continue_connection(state: state) -> Action(state, message) {
 ///   subject: Subject(Message),
 ///   _dependencies: Nil,
 /// ) -> #(Nil, Option(Selector(Message))) {
-///   process.send(subject, Start)
+///   send(subject, Start)
 ///   #(Nil, None)
 /// }
 ///
 /// fn handle_message(
 ///   state: Nil,
 ///   message: Message,
-///   connection: sse.SSEConnection,
+///   connection: SSEConnection,
 ///   _dependencies: Nil,
-/// ) -> sse.Action(Nil, Message) {
+/// ) -> Action(Nil, Message) {
 ///   case message {
 ///     Start -> listen_for_greetings(state)
 ///     Greeting(text) -> send_greeting(state, connection, text)
 ///   }
 /// }
 ///
-/// fn listen_for_greetings(state: Nil) -> sse.Action(Nil, Message) {
-///   let greetings = process.new_subject()
-///   process.send(greetings, "hello")
+/// fn listen_for_greetings(state: Nil) -> Action(Nil, Message) {
+///   let greetings = new_subject()
+///   send(greetings, "hello")
 ///   // From now on the actor receives the messages sent to greetings
 ///   let selector =
-///     process.new_selector()
-///     |> process.select_map(greetings, Greeting)
-///   sse.continue_connection_with_selector(state, selector)
+///     new_selector()
+///     |> select_map(greetings, Greeting)
+///   create_continuation_with_selector(state, selector)
 /// }
 ///
 /// fn send_greeting(
 ///   state: Nil,
-///   connection: sse.SSEConnection,
+///   connection: SSEConnection,
 ///   text: String,
-/// ) -> sse.Action(Nil, Message) {
-///   case sse.send_event(connection, sse.event(text)) {
-///     Ok(Nil) -> sse.continue_connection(state)
-///     Error(Nil) -> sse.stop_connection()
+/// ) -> Action(Nil, Message) {
+///   case handle_event(connection, event(text)) {
+///     Ok(Nil) -> create_continuation(state)
+///     Error(EventWriteFailed) -> stop_connection()
 ///   }
 /// }
 /// ```
-pub fn continue_connection_with_selector(
+pub fn create_continuation_with_selector(
   state: state,
   selector: Selector(message),
 ) -> Action(state, message) {
-  Action(internal: actor.continue(state) |> actor.with_selector(selector))
+  Action(internal: continue(state) |> with_selector(selector))
 }
 
 /// Stop the SSE message loop normally.
@@ -486,11 +483,16 @@ pub fn continue_connection_with_selector(
 /// ### Stop the stream <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_server_sse_stop.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `sse.stop_connection`.
+///
 /// import dream/http/request.{type Request}
 /// import dream/http/response.{type Response}
-/// import dream/servers/mist/sse
-/// import gleam/erlang/process.{type Selector, type Subject}
-/// import gleam/int
+/// import dream/servers/mist/sse.{
+///   type Action, type SSEConnection, EventWriteFailed, create_continuation, event,
+///   handle_event, stop_connection, upgrade_to_sse,
+/// }
+/// import gleam/erlang/process.{type Selector, type Subject, send}
+/// import gleam/int.{to_string}
 /// import gleam/option.{type Option, None}
 ///
 /// pub type Tick {
@@ -502,7 +504,7 @@ pub fn continue_connection_with_selector(
 /// }
 ///
 /// pub fn countdown(request: Request, _context, _services) -> Response {
-///   sse.upgrade_to_sse(
+///   upgrade_to_sse(
 ///     request,
 ///     dependencies: Nil,
 ///     on_init: start_countdown,
@@ -514,38 +516,69 @@ pub fn continue_connection_with_selector(
 ///   subject: Subject(Tick),
 ///   _dependencies: Nil,
 /// ) -> #(Countdown, Option(Selector(Tick))) {
-///   process.send(subject, Tick)
+///   send(subject, Tick)
 ///   #(Countdown(subject: subject, count: 3), None)
 /// }
 ///
 /// fn count_down(
 ///   countdown: Countdown,
 ///   _message: Tick,
-///   connection: sse.SSEConnection,
+///   connection: SSEConnection,
 ///   _dependencies: Nil,
-/// ) -> sse.Action(Countdown, Tick) {
+/// ) -> Action(Countdown, Tick) {
 ///   case countdown.count {
 ///     // Stop after "1": the actor ends and the server closes the stream
-///     0 -> sse.stop_connection()
+///     0 -> stop_connection()
 ///     _ -> send_count(countdown, connection)
 ///   }
 /// }
 ///
 /// fn send_count(
 ///   countdown: Countdown,
-///   connection: sse.SSEConnection,
-/// ) -> sse.Action(Countdown, Tick) {
-///   case sse.send_event(connection, sse.event(int.to_string(countdown.count))) {
+///   connection: SSEConnection,
+/// ) -> Action(Countdown, Tick) {
+///   case handle_event(connection, event(to_string(countdown.count))) {
 ///     Ok(Nil) -> {
-///       process.send(countdown.subject, Tick)
-///       sse.continue_connection(
-///         Countdown(..countdown, count: countdown.count - 1),
-///       )
+///       send(countdown.subject, Tick)
+///       create_continuation(Countdown(..countdown, count: countdown.count - 1))
 ///     }
-///     Error(Nil) -> sse.stop_connection()
+///     Error(EventWriteFailed) -> stop_connection()
 ///   }
 /// }
 /// ```
 pub fn stop_connection() -> Action(state, message) {
-  Action(internal: actor.stop())
+  Action(internal: stop())
+}
+
+fn start_events(
+  transport: http_request.Request(Connection),
+  headers: List(#(String, String)),
+  dependencies: deps,
+  on_init: fn(Subject(message), deps) -> #(state, Option(Selector(message))),
+  on_message: fn(state, message, SSEConnection, deps) -> Action(state, message),
+) -> http_response.Response(ResponseData) {
+  let initial_response =
+    fold(headers, new(200), fn(response, header) {
+      set_header(response, header.0, header.1)
+    })
+  server_sent_events_with_selector(
+    request: transport,
+    initial_response: initial_response,
+    init: fn(subject) { on_init(subject, dependencies) },
+    loop: fn(state, message, connection) {
+      handle_event_message(state, message, connection, dependencies, on_message)
+    },
+  )
+}
+
+fn handle_event_message(
+  state: state,
+  message: message,
+  connection: MistSSEConnection,
+  dependencies: deps,
+  on_message: fn(state, message, SSEConnection, deps) -> Action(state, message),
+) -> Next(state, message) {
+  let Action(next) =
+    on_message(state, message, SSEConnection(connection), dependencies)
+  next
 }

@@ -2,9 +2,9 @@
 ////
 //// Shown in excerpts in docs/guides/templates.md.
 
-import gleam/int
-import gleam/list
-import gleam/string
+import gleam/int.{to_string}
+import gleam/list.{map}
+import gleam/string.{concat}
 import snippets/templates_guide_badge as badge
 import snippets/templates_guide_button as button
 import snippets/templates_guide_checkbox as checkbox
@@ -22,7 +22,7 @@ pub fn save_button() -> String {
 }
 
 pub fn task_card(task: Task) -> String {
-  let task_id = int.to_string(task.id)
+  let task_id = to_string(task.id)
 
   // Compose elements
   let checkbox_html =
@@ -52,8 +52,8 @@ pub fn task_card(task: Task) -> String {
 }
 
 pub fn task_list(tasks: List(Task)) -> String {
-  list.map(tasks, task_card)
-  |> string.concat
+  map(tasks, task_card)
+  |> concat
 }
 
 fn checked_attribute(completed: Bool) -> String {
@@ -68,6 +68,6 @@ fn htmx_attributes(task_id: String) -> String {
 }
 
 fn render_tags(tags: List(Tag)) -> String {
-  list.map(tags, fn(tag) { badge.render(label: tag.name) })
-  |> string.concat
+  map(tags, fn(tag) { badge.render(label: tag.name) })
+  |> concat
 }

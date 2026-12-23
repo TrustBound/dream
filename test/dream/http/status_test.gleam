@@ -1,6 +1,8 @@
 //// Tests for dream/http/status module.
 
-import dream/http/status
+import dream/http/status.{
+  bad_request, conflict, created, internal_server_error, not_found, ok,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
@@ -13,7 +15,7 @@ pub fn tests() -> TestSuite {
         let expected = 200
 
         // Act
-        let result = status.ok
+        let result = ok
 
         // Assert
         result
@@ -28,7 +30,7 @@ pub fn tests() -> TestSuite {
         let expected = 201
 
         // Act
-        let result = status.created
+        let result = created
 
         // Assert
         result
@@ -43,7 +45,7 @@ pub fn tests() -> TestSuite {
         let expected = 400
 
         // Act
-        let result = status.bad_request
+        let result = bad_request
 
         // Assert
         result
@@ -58,7 +60,7 @@ pub fn tests() -> TestSuite {
         let expected = 404
 
         // Act
-        let result = status.not_found
+        let result = not_found
 
         // Assert
         result
@@ -73,7 +75,7 @@ pub fn tests() -> TestSuite {
         let expected = 409
 
         // Act
-        let result = status.conflict
+        let result = conflict
 
         // Assert
         result
@@ -88,7 +90,7 @@ pub fn tests() -> TestSuite {
         let expected = 500
 
         // Act
-        let result = status.internal_server_error
+        let result = internal_server_error
 
         // Assert
         result

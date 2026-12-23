@@ -52,3 +52,27 @@ Feature: Static Example
         And the response should contain "<html"
         And the response should contain "</html>"
 
+
+    Scenario: Serve the original bytes of images/logo.png
+        When I send a GET request to "/public/images/logo.png"
+        Then the response status should be 200
+        And the response header "Content-Type" should be "image/png"
+        And the response should match the local file "public/images/logo.png" byte for byte
+
+    Scenario: Serve the original bytes of images/photo.jpg
+        When I send a GET request to "/public/images/photo.jpg"
+        Then the response status should be 200
+        And the response header "Content-Type" should be "image/jpeg"
+        And the response should match the local file "public/images/photo.jpg" byte for byte
+
+    Scenario: Serve the original bytes of sample.pdf
+        When I send a GET request to "/public/sample.pdf"
+        Then the response status should be 200
+        And the response header "Content-Type" should be "application/pdf"
+        And the response should match the local file "public/sample.pdf" byte for byte
+
+    Scenario: Serve the original bytes of sample.ttf
+        When I send a GET request to "/public/sample.ttf"
+        Then the response status should be 200
+        And the response header "Content-Type" should be "font/ttf"
+        And the response should match the local file "public/sample.ttf" byte for byte

@@ -7,8 +7,8 @@ import context.{AppContext}
 import dream/servers/mist/server.{
   bind, context, listen, router, server, services, tls,
 }
-import gleam/io
-import router as app_router
+import gleam/io.{println}
+import router.{create_router}
 import services as app_services
 
 pub fn main() {
@@ -20,7 +20,7 @@ pub fn main() {
     server()
     |> context(AppContext(request_id: ""))
     |> services(app_services)
-    |> router(app_router.create_router())
+    |> router(create_router())
     |> bind("localhost")
     |> tls(
       certfile: "build/test_tls/cert.pem",
@@ -28,12 +28,12 @@ pub fn main() {
     )
     |> listen(3000)
 
-  io.println("Multi-format example server listening on http://localhost:3000")
-  io.println("Try:")
-  io.println("  /products/1       - HTML")
-  io.println("  /products/1.json  - JSON")
-  io.println("  /products/1.htmx  - HTMX partial")
-  io.println("  /products/1.csv   - CSV")
-  io.println("  /products.json    - JSON list")
-  io.println("  /products.csv     - Streaming CSV")
+  println("Multi-format example server listening on http://localhost:3000")
+  println("Try:")
+  println("  /products/1       - HTML")
+  println("  /products/1.json  - JSON")
+  println("  /products/1.htmx  - HTMX partial")
+  println("  /products/1.csv   - CSV")
+  println("  /products.json    - JSON list")
+  println("  /products.csv     - Streaming CSV")
 }

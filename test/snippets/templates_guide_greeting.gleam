@@ -2,8 +2,8 @@
 ////
 //// templates_guide_hello.gleam is generated from templates_guide_hello.matcha.
 
-import snippets/templates_guide_hello as hello
+import snippets/templates_guide_hello.{render}
 
 pub fn greet(name: String) -> String {
-  hello.render(name: name)
+  render(name: name)
 }

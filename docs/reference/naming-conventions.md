@@ -10,7 +10,7 @@ This document outlines the naming conventions for functions in the Dream web fra
 
 **The noun shows how many.** A verb says nothing about how many items come back. When a function gives more than one item, its noun is plural, where the word has a plural: `find_imports` and `load_orders` give a list, `find_import` and `load_order` give one. This is true for each verb on this page. The return type is the proof for the compiler. The plural is for the reader of the call.
 
-### ✅ Good: `find_imports` gives a list, `find_import` gives one <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_search.gleam#L44-L50"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### ✅ Good: `find_imports` gives a list, `find_import` gives one <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_search.gleam#L32-L38"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn find_imports(lines: List(String)) -> List(String) {
@@ -42,12 +42,12 @@ The module name provides the namespace, so functions must **not** be prefixed wi
 
 ```gleam
 pub fn show_user(id: Int) -> Result(User, Nil) {
-  user.find(id)
+  find(id)
 }
 
 pub fn app_router() {
   router.router()
-  |> router.route(method: Get, path: "/", controller: index, middleware: [])
+  |> route(method: Get, path: "/", controller: index, middleware: [])
 }
 ```
 
@@ -55,7 +55,7 @@ pub fn app_router() {
 
 ```gleam
 pub fn show_user_with_module_prefix(id: Int) -> Result(User, Nil) {
-  user.user_find(id)
+  user_find(id)
 }
 ```
 
@@ -74,15 +74,15 @@ A private function can repeat the module name, because no other module sees it. 
 
 **Use when:** Instantiating a type directly with constructor parameters or simple factory functions.
 
-##### Creating a response, a cookie and a header <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_creation.gleam#L18-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Creating a response, a cookie and a header <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_creation.gleam#L22-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn create_response(status: Int) -> Response {
-  response.empty_response(status)
+  create_empty_response(status)
 }
 
 pub fn create_cookie(name: String, value: String) -> Cookie {
-  cookie.simple_cookie(name, value)
+  create_plain_cookie(name, value)
 }
 
 pub fn create_header(name: String, value: String) -> Header {
@@ -97,16 +97,16 @@ pub fn create_header(name: String, value: String) -> Header {
 
 **Use when:** Converting a builder type into its final built type.
 
-##### Building a response and a cookie from builders <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_creation.gleam#L30-L38"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Building a response and a cookie from builders <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_creation.gleam#L34-L42"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn build_response(builder: ResponseBuilder) -> Response {
-  let text = response.text_response(builder.status, builder.body)
+  let text = create_text_response(builder.status, builder.body)
   Response(..text, headers: builder.headers)
 }
 
 pub fn build_cookie(builder: CookieBuilder) -> Cookie {
-  let simple = cookie.simple_cookie(builder.name, builder.value)
+  let simple = create_cookie(builder.name, builder.value)
   Cookie(..simple, secure: builder.secure)
 }
 ```
@@ -124,28 +124,28 @@ pub fn build_cookie(builder: CookieBuilder) -> Cookie {
 - Looking up an item in a list, map or other collection by a name, key or identifier.
 - Reading one property of a single item, such as a name, a path or a count. The noun names the item and the property.
 
-##### Getting a header, a cookie and a query parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_retrieval.gleam#L18-L20"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Getting a header, a cookie and a query parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_retrieval.gleam#L22-L24"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-  let content_type = http.get_header(request.headers, "Content-Type")
-  let session = http.get_cookie(request.cookies, "session")
-  let page = http.get_query_param(request.query, "page")
+  let content_type = get_header(request.headers, "Content-Type")
+  let session = get_cookie(request.cookies, "session")
+  let page = get_query_param(request.query, "page")
 ```
 
-##### Reading the name and the value of a cookie and a header <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_retrieval.gleam#L25-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Reading the name and the value of a cookie and a header <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_retrieval.gleam#L29-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-  let cookie_name = http.get_cookie_name(cookie)
-  let header_name = http.get_header_name(header)
+  let cookie_name = get_cookie_name(cookie)
+  let header_name = get_header_name(header)
   [cookie_name, header_name]
 }
 
 pub fn list_values(cookie: Cookie, header: Header) -> List(String) {
-  let cookie_value = http.get_cookie_value(cookie)
-  let header_value = http.get_header_value(header)
+  let cookie_value = get_cookie_value(cookie)
+  let header_value = get_header_value(header)
 ```
 
-##### Reading a property of an error <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_property.gleam#L11-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Reading a property of an error <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_property.gleam#L19-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   let constraint = get_constraint_name(error)
@@ -156,24 +156,24 @@ pub fn list_values(cookie: Cookie, header: Header) -> List(String) {
 
 When a lookup and a property would have the same name, the lookup says what it searches by:
 
-##### The value of one cookie, and the value of the cookie named session <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_retrieval.gleam#L40-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### The value of one cookie, and the value of the cookie named session <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_retrieval.gleam#L44-L45"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-  let value = http.get_cookie_value(cookie)
-  let session = http.get_cookie_value_by_name(cookies, "session")
+  let value = get_cookie_value(cookie)
+  let session = get_cookie_value_by_name(cookies, "session")
 ```
 
 ❌ **Bad:** a property name with no verb.
 
-##### Property readers with no verb <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_property_no_verb.gleam#L6-L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Property readers with no verb <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_property_no_verb.gleam#L8-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn cookie_name(cookie: Cookie) -> String {
-  http.get_cookie_name(cookie)
+  get_cookie_name(cookie)
 }
 
 pub fn header_value(header: Header) -> String {
-  http.get_header_value(header)
+  get_header_value(header)
 }
 ```
 
@@ -188,7 +188,7 @@ pub fn header_value(header: Header) -> String {
 
 ```gleam
 pub fn walk_folder(folder: Folder) -> List(String) {
-  list.append(folder.files, list.flat_map(folder.folders, walk_folder))
+  append(folder.files, flat_map(folder.folders, walk_folder))
 }
 ```
 
@@ -255,12 +255,11 @@ pub fn compare_user_names(first: User, second: User) -> Order {
 
 **Use when:** Updating a value that may already exist, replacing the old value if present.
 
-##### Setting a header and a cookie <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_modification.gleam#L13-L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Setting a header and a cookie <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_modification.gleam#L13-L14"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-  let headers = header.set_header(request.headers, "Cache-Control", "no-store")
-  let cookies =
-    cookie.set_cookie(request.cookies, cookie.simple_cookie("theme", "dark"))
+  let headers = set_header(request.headers, "Cache-Control", "no-store")
+  let cookies = set_cookie(request.cookies, create_cookie("theme", "dark"))
 ```
 
 **Do NOT use when:** Adding a new item that may not exist (use `add_{noun}` instead).
@@ -270,14 +269,13 @@ pub fn compare_user_names(first: User, second: User) -> Order {
 
 **Use when:** Appending or inserting items into collections where duplicates are allowed or desired.
 
-##### Adding a header and a route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_modification.gleam#L20-L24"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Adding a header and a route <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_modification.gleam#L19-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-  let headers =
-    header.add_header(request.headers, "Link", "</app.css>; rel=preload")
+  let headers = add_header(request.headers, "Link", "</app.css>; rel=preload")
   let app_router =
     router.router()
-    |> router.route(method: Get, path: "/", controller: index, middleware: [])
+    |> route(method: Get, path: "/", controller: index, middleware: [])
 ```
 
 **Do NOT use when:** Replacing an existing value (use `set_{noun}` instead).
@@ -287,11 +285,11 @@ pub fn compare_user_names(first: User, second: User) -> Order {
 
 **Use when:** Deleting items from collections by identifier/key.
 
-##### Removing a header and a cookie <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_modification.gleam#L29-L30"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Removing a header and a cookie <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_modification.gleam#L27-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-  let headers = header.remove_header(request.headers, "X-Tracking-Id")
-  let cookies = cookie.remove_cookie(request.cookies, "tracking")
+  let headers = remove_header(request.headers, "X-Tracking-Id")
+  let cookies = remove_cookie(request.cookies, "tracking")
 ```
 
 #### `omit_{noun}`
@@ -318,8 +316,8 @@ pub fn omit_internal_headers(headers: List(Header)) -> List(Header) {
 
 ```gleam
 pub fn trim_trailing_slash(path: String) -> String {
-  case path != "/" && string.ends_with(path, "/") {
-    True -> string.drop_end(path, 1)
+  case has_trailing_slash(path) {
+    True -> drop_end(path, 1)
     False -> path
   }
 }
@@ -377,8 +375,8 @@ pub fn convert_http_method_to_method(
   http_method: gleam_http.Method,
 ) -> Option(Method) {
   http_method
-  |> gleam_http.method_to_string
-  |> request.parse_method
+  |> method_to_string
+  |> parse_method
 }
 
 pub fn convert_cookie_to_header(cookie: Cookie) -> Header {
@@ -396,9 +394,9 @@ pub fn convert_cookie_to_header(cookie: Cookie) -> Header {
 ##### Parsing cookies and a method <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_conversion.gleam#L38-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-  let cookies = dream.parse_cookie_string("theme=dark; session=abc123")
-  let method = request.parse_method("POST")
-  let header_cookies = dream.parse_cookies_from_headers(headers)
+  let cookies = parse_cookie_string("theme=dark; session=abc123")
+  let method = parse_method("POST")
+  let header_cookies = parse_cookies_from_headers(headers)
 ```
 
 **Do NOT use when:** Converting between two structured types (use `convert_{from}_to_{to}` instead).
@@ -408,7 +406,7 @@ pub fn convert_cookie_to_header(cookie: Cookie) -> Header {
 
 **Use when:** Converting typed structures into strings or bytes for output or transmission.
 
-##### Formatting a cookie header and a query string <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_conversion.gleam#L44-L57"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Formatting a cookie header and a query string <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_conversion.gleam#L44-L66"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn format_cookie_header(cookie: Cookie) -> String {
@@ -417,13 +415,22 @@ pub fn format_cookie_header(cookie: Cookie) -> String {
 
 pub fn format_query_string(parameters: List(#(String, String))) -> String {
   parameters
-  |> list.map(format_query_parameter)
-  |> string.join("&")
+  |> map(format_query_parameter)
+  |> join("&")
+}
+
+pub fn header_to_pair(header: Header) -> #(String, String) {
+  #(header.name, header.value)
+}
+
+pub fn pair_to_header(pair: #(String, String)) -> Header {
+  let #(name, value) = pair
+  Header(name:, value:)
 }
 
 fn format_query_parameter(parameter: #(String, String)) -> String {
   let #(name, value) = parameter
-  uri.percent_encode(name) <> "=" <> uri.percent_encode(value)
+  percent_encode(name) <> "=" <> percent_encode(value)
 }
 ```
 
@@ -453,7 +460,7 @@ pub fn print_config_error(message: String) -> Nil {
 
 **Use when:** Converting between types where the relationship is obvious and the full `convert_{from}_to_{to}` would be verbose.
 
-##### Converting a header to a pair and back <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_conversion.gleam#L59-L66"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Converting a header to a pair and back <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_conversion.gleam#L54-L61"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn header_to_pair(header: Header) -> #(String, String) {
@@ -477,7 +484,7 @@ pub fn pair_to_header(pair: #(String, String)) -> Header {
 
 ```gleam
 pub fn split_path(path: String) -> List(String) {
-  string.split(path, "/")
+  split(path, "/")
   |> filter(is_segment)
 }
 ```
@@ -493,7 +500,7 @@ pub fn split_path(path: String) -> List(String) {
 
 ```gleam
 pub fn join_path(segments: List(String)) -> String {
-  "/" <> string.join(segments, "/")
+  "/" <> join(segments, "/")
 }
 ```
 
@@ -508,11 +515,11 @@ pub fn join_path(segments: List(String)) -> String {
 
 **Use when:** Evaluating a characteristic or condition of a single item.
 
-##### Checking a request, a cookie and a response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_checks.gleam#L10-L20"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Checking a request, a cookie and a response <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_checks.gleam#L13-L23"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn is_post(request: Request) -> Bool {
-  http.is_method(request, Post)
+  is_method(request, Post)
 }
 
 pub fn is_secure(cookie: Cookie) -> Bool {
@@ -531,19 +538,19 @@ pub fn is_json(response: Response) -> Bool {
 
 **Use when:** Testing for presence or existence in collections or composite types.
 
-##### Checking for a body, a header and a cookie <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_checks.gleam#L22-L32"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Checking for a body, a header and a cookie <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_checks.gleam#L25-L35"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn has_json_body(request: Request) -> Bool {
-  http.has_content_type(request, "application/json")
+  has_content_type(request, "application/json")
 }
 
 pub fn has_header(headers: List(Header), name: String) -> Bool {
-  option.is_some(http.get_header(headers, name))
+  is_some(get_header(headers, name))
 }
 
 pub fn has_cookie(cookies: List(Cookie), name: String) -> Bool {
-  option.is_some(http.get_cookie(cookies, name))
+  is_some(get_cookie(cookies, name))
 }
 ```
 
@@ -558,22 +565,22 @@ pub fn has_cookie(cookies: List(Cookie), name: String) -> Bool {
 
 **Use when:** Implementing request handlers, middleware, or response processors that contain logic.
 
-##### Handling a request, an error and authentication <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_processing.gleam#L18-L34"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Handling a request, an error and authentication <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_processing.gleam#L20-L36"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn handle_request(request: Request) -> Response {
   case handle_authentication(request) {
-    Ok(_request) -> http.text_response(http.ok, "Welcome")
+    Ok(_request) -> create_text_response(ok, "Welcome")
     Error(error) -> handle_error(error)
   }
 }
 
 pub fn handle_error(error: Error) -> Response {
-  http.text_response(to_status_code(error), get_error_message(error))
+  create_text_response(error_to_status_code(error), get_error_message(error))
 }
 
 pub fn handle_authentication(request: Request) -> Result(Request, Error) {
-  case http.get_header(request.headers, "Authorization") {
+  case get_header(request.headers, "Authorization") {
     Some(_token) -> Ok(request)
     None -> Error(Unauthorized("Missing Authorization header"))
   }
@@ -587,14 +594,14 @@ pub fn handle_authentication(request: Request) -> Result(Request, Error) {
 
 **Use when:** Finding and dispatching requests to handlers based on path, method, or other criteria.
 
-##### Routing a request to its controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_processing.gleam#L36-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Routing a request to its controller <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_processing.gleam#L38-L43"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn respond(request: Request) -> Response {
   let app_router =
     router.router()
-    |> router.route(method: Get, path: "/", controller: home, middleware: [])
-  dream.route_request(app_router, request, Nil, Nil)
+    |> route(method: Get, path: "/", controller: home, middleware: [])
+  route_request(app_router, request, Nil, Nil)
 }
 ```
 
@@ -605,23 +612,23 @@ pub fn respond(request: Request) -> Response {
 
 **Use when:** Testing if a value matches a pattern, path template, or condition.
 
-##### Matching a method and a path <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_processing.gleam#L43-L57"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Matching a method and a path <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_processing.gleam#L45-L59"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn match_method(allowed: List(Method), method: Method) -> Bool {
-  list.contains(allowed, method)
+  contains(allowed, method)
 }
 
 pub fn match_path(pattern: String, path: String) -> Bool {
-  let pattern_segments = string.split(pattern, "/")
-  let path_segments = string.split(path, "/")
-  list.length(pattern_segments) == list.length(path_segments)
-  && list.all(list.zip(pattern_segments, path_segments), match_segment)
+  let pattern_segments = split(pattern, "/")
+  let path_segments = split(path, "/")
+  length(pattern_segments) == length(path_segments)
+  && all(zip(pattern_segments, path_segments), match_segment)
 }
 
 fn match_segment(segments: #(String, String)) -> Bool {
   let #(pattern_segment, path_segment) = segments
-  string.starts_with(pattern_segment, ":") || pattern_segment == path_segment
+  starts_with(pattern_segment, ":") || pattern_segment == path_segment
 }
 ```
 
@@ -636,17 +643,17 @@ fn match_segment(segments: #(String, String)) -> Bool {
 
 **Use when:** Implementing error recovery or transformation logic for specific error types.
 
-##### Handling a parse error and an authentication error <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_errors.gleam#L19-L28"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Handling a parse error and an authentication error <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_errors.gleam#L21-L30"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-pub fn handle_parse_error(_error: json.DecodeError) -> Response {
-  http.text_response(http.bad_request, "The body is not valid JSON")
+pub fn handle_parse_error(_error: DecodeError) -> Response {
+  create_text_response(bad_request, "The body is not valid JSON")
 }
 
 pub fn handle_auth_error(error: AuthError) -> Response {
   case error {
-    MissingToken -> http.text_response(http.unauthorized, "Sign in first")
-    ExpiredToken -> http.text_response(http.unauthorized, "Sign in again")
+    MissingToken -> create_text_response(unauthorized, "Sign in first")
+    ExpiredToken -> create_text_response(unauthorized, "Sign in again")
   }
 }
 ```
@@ -658,7 +665,7 @@ pub fn handle_auth_error(error: AuthError) -> Response {
 
 **Use when:** Implementing retry logic or fallback mechanisms.
 
-##### Recovering from a timeout and a connection error <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_errors.gleam#L30-L48"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Recovering from a timeout and a connection error <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_errors.gleam#L32-L50"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn recover_from_timeout(
@@ -711,7 +718,7 @@ pub fn authenticate_token(token: String) -> Result(User, AuthError) {
 }
 
 pub fn authenticate_request(request: Request) -> Result(User, AuthError) {
-  case http.get_header(request.headers, "Authorization") {
+  case get_header(request.headers, "Authorization") {
     Some("Bearer " <> token) -> authenticate_token(token)
     _ -> Error(InvalidToken)
   }
@@ -729,7 +736,7 @@ pub fn authenticate_request(request: Request) -> Result(User, AuthError) {
 
 ```gleam
 pub fn authorize_user(user: User, article: Article) -> Result(Nil, AuthError) {
-  case user.id == article.author_id || user.role == Editor {
+  case can_edit(user, article) {
     True -> Ok(Nil)
     False -> Error(Forbidden)
   }
@@ -739,7 +746,7 @@ pub fn authorize_request(
   request: Request,
   article: Article,
 ) -> Result(Nil, AuthError) {
-  use user <- result.try(authenticate_request(request))
+  use user <- try(authenticate_request(request))
   authorize_user(user, article)
 }
 ```
@@ -755,7 +762,7 @@ pub fn authorize_request(
 
 ```gleam
 pub fn check_user_permission(user: User, permission: Permission) -> Bool {
-  list.contains(role_permissions(user.role), permission)
+  contains(role_permissions(user.role), permission)
 }
 
 pub fn check_request_permission(
@@ -764,7 +771,7 @@ pub fn check_request_permission(
 ) -> Bool {
   case authenticate_request(request) {
     Ok(user) -> check_user_permission(user, permission)
-    Error(_error) -> False
+    Error(InvalidToken) | Error(Forbidden) | Error(InvalidCredentials) -> False
   }
 }
 ```
@@ -786,7 +793,7 @@ pub fn check_request_permission(
 pub fn validate_signup(signup: Signup) -> Result(Signup, List(SignupError)) {
   let errors =
     [email_error(signup.email), password_error(signup.password)]
-    |> option.values
+    |> values
   case errors {
     [] -> Ok(signup)
     _ -> Error(errors)
@@ -818,7 +825,7 @@ pub fn require_user(
 ) -> Response {
   case get_session_user(request, context) {
     Some(user) -> next(user)
-    None -> text_response(unauthorized, "Sign in first")
+    None -> create_text_response(unauthorized, "Sign in first")
   }
 }
 
@@ -828,7 +835,7 @@ pub fn handle_profile(
   _services,
 ) -> Response {
   use user <- require_user(request, context)
-  text_response(ok, "Hello, " <> user.name)
+  create_text_response(ok, "Hello, " <> user.name)
 }
 ```
 
@@ -849,7 +856,7 @@ pub fn handle_profile(
 pub fn start_server(port: Int) {
   server()
   |> router(app_router())
-  |> listen_with_handle(port)
+  |> start_with_handle(port)
 ```
 
 **Do NOT use when:** Initializing resources (use `init_{noun}` instead).
@@ -859,7 +866,7 @@ pub fn start_server(port: Int) {
 
 **Use when:** Executing work that is finished when the function returns, such as SQL, a transaction or a command line.
 
-##### Running SQL, a transaction and the command line <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_run.gleam#L11-L13"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Running SQL, a transaction and the command line <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_run.gleam#L27-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
   let created = run_sql("CREATE TABLE notes (id int)", connection)
@@ -899,7 +906,7 @@ pub fn init_database(config: DatabaseConfig) -> Result(Database, String) {
 }
 
 pub fn init_services(config: DatabaseConfig) -> Result(Services, String) {
-  use database <- result.try(init_database(config))
+  use database <- try(init_database(config))
   Ok(Services(database:))
 }
 ```
@@ -938,12 +945,12 @@ pub fn shutdown_services(services: Services) -> Services {
 
 ```gleam
 pub fn serialize_user(user: User) -> String {
-  json.object([#("id", json.int(user.id)), #("name", json.string(user.name))])
+  object([#("id", json.int(user.id)), #("name", json.string(user.name))])
   |> json.to_string
 }
 
 pub fn serialize_session(session: Session) -> BitArray {
-  bit_array.from_string(session.id <> ":" <> int.to_string(session.user_id))
+  from_string(session.id <> ":" <> int.to_string(session.user_id))
 }
 ```
 
@@ -957,14 +964,14 @@ pub fn serialize_session(session: Session) -> BitArray {
 ##### Deserializing a user and a session <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_serialization.gleam#L30-L39"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-pub fn deserialize_user(text: String) -> Result(User, json.DecodeError) {
+pub fn deserialize_user(text: String) -> Result(User, DecodeError) {
   json.parse(text, user_decoder())
 }
 
 pub fn deserialize_session(bytes: BitArray) -> Result(Session, Nil) {
-  use text <- result.try(bit_array.to_string(bytes))
-  use #(id, user_id_text) <- result.try(string.split_once(text, ":"))
-  use user_id <- result.try(int.parse(user_id_text))
+  use text <- try(bit_array.to_string(bytes))
+  use #(id, user_id_text) <- try(split_once(text, ":"))
+  use user_id <- try(int.parse(user_id_text))
   Ok(Session(id:, user_id:))
 }
 ```
@@ -984,11 +991,11 @@ pub fn deserialize_session(bytes: BitArray) -> Result(Session, Nil) {
 
 ```gleam
 pub fn load_user(database: Database, id: Int) -> Result(User, Nil) {
-  dict.get(database.users, id)
+  get(database.users, id)
 }
 
-pub fn load_config(path: String) -> Result(String, simplifile.FileError) {
-  simplifile.read(path)
+pub fn load_config(path: String) -> Result(String, FileError) {
+  read(path)
 }
 ```
 
@@ -999,18 +1006,15 @@ pub fn load_config(path: String) -> Result(String, simplifile.FileError) {
 
 **Use when:** Writing data to databases, files, or other persistent storage.
 
-##### Saving a user and a config file <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_state.gleam#L32-L41"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Saving a user and a config file <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_state.gleam#L32-L38"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn save_user(database: Database, user: User) -> Database {
-  Database(users: dict.insert(database.users, user.id, user))
+  Database(users: insert(database.users, user.id, user))
 }
 
-pub fn save_config(
-  config: String,
-  path: String,
-) -> Result(Nil, simplifile.FileError) {
-  simplifile.write(to: path, contents: config)
+pub fn save_config(config: String, path: String) -> Result(Nil, FileError) {
+  write(to: path, contents: config)
 }
 ```
 
@@ -1021,14 +1025,14 @@ pub fn save_config(
 
 **Use when:** Keeping data in memory, cache, or temporary storage.
 
-##### Storing a session in memory <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_state.gleam#L43-L48"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Storing a session in memory <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_state.gleam#L40-L45"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn store_session(
   sessions: Dict(String, Session),
   session: Session,
 ) -> Dict(String, Session) {
-  dict.insert(sessions, session.id, session)
+  insert(sessions, session.id, session)
 }
 ```
 
@@ -1039,19 +1043,19 @@ pub fn store_session(
 
 **Use when:** Recovering from backups, checkpoints, or saved states.
 
-##### Restoring sessions and a config file <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_state.gleam#L50-L60"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Restoring sessions and a config file <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_state.gleam#L47-L57"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn restore_sessions(snapshot: List(Session)) -> Dict(String, Session) {
-  list.fold(snapshot, dict.new(), store_session)
+  fold(snapshot, new(), store_session)
 }
 
 pub fn restore_config(
   backup_path: String,
   path: String,
-) -> Result(Nil, simplifile.FileError) {
-  use backup <- result.try(simplifile.read(backup_path))
-  simplifile.write(to: path, contents: backup)
+) -> Result(Nil, FileError) {
+  use backup <- try(read(backup_path))
+  write(to: path, contents: backup)
 }
 ```
 
@@ -1088,7 +1092,7 @@ pub fn copy_upload_to_archive(
   path: String,
   archive_path: String,
 ) -> Result(Nil, FileError) {
-  simplifile.copy_file(at: path, to: archive_path)
+  copy_file(at: path, to: archive_path)
 }
 ```
 
@@ -1103,17 +1107,17 @@ pub fn copy_upload_to_archive(
 
 **Use when:** Constructing HTTP responses with specific content types or formats. The name has no verb because it is named as the value that it gives (section 16).
 
-##### Making responses of each content type <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_responses.gleam#L8-L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+##### Making responses of each content type <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_responses.gleam#L12-L16"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-  let text = http.text_response(http.ok, "Hello")
-  let json = http.json_response(http.ok, "{\"message\":\"Hello\"}")
-  let html = http.html_response(http.ok, "<h1>Hello</h1>")
-  let redirect = http.redirect_response(http.see_other, "/login")
-  let empty = http.empty_response(http.no_content)
+  let text = create_text_response(ok, "Hello")
+  let json = create_json_response(ok, "{\"message\":\"Hello\"}")
+  let html = create_html_response(ok, "<h1>Hello</h1>")
+  let redirect = create_redirect_response(see_other, "/login")
+  let empty = create_empty_response(no_content)
 ```
 
-**Do NOT use when:** The response has no single content type. Then build the `Response` record directly. The helpers in `dream/http/response` are `text_response`, `json_response`, `html_response`, `binary_response`, `redirect_response`, `empty_response`, `stream_response` and `sse_response`.
+**Do NOT use when:** The response has no single content type. Then build the `Response` record directly. The helpers in `dream/http/response` are `create_text_response`, `create_json_response`, `create_html_response`, `create_binary_response`, `create_redirect_response`, `create_empty_response`, `create_stream_response` and `create_sse_response`.
 
 ---
 
@@ -1121,15 +1125,14 @@ pub fn copy_upload_to_archive(
 
 For fluent builder APIs, simple action verbs without nouns are acceptable when the builder type provides context:
 
-#### ✅ Acceptable: the server builder <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_builder.gleam#L10-L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ✅ Acceptable: the server builder <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_builder.gleam#L11-L15"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-
 pub fn start(port: Int) {
   server()
   |> router(app_router())
   |> bind("localhost")
-  |> listen_with_handle(port)
+  |> start_with_handle(port)
 ```
 
 This exception applies only to:
@@ -1164,11 +1167,9 @@ For factory functions that create instances where context makes it unambiguous, 
 - The context doesn't clearly indicate what's being constructed
 - The function name doesn't correspond to what's being created
 
-#### ❌ Not acceptable: ambiguous factories <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_factory.gleam#L30-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ❌ Not acceptable: ambiguous factories <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_factory.gleam#L32-L40"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-// Ambiguous: what does this initialize?
-// Use create_services or init_services instead.
 pub fn initialize() -> Result(Services, String) {
   Ok(Services(users: []))
 }
@@ -1180,12 +1181,11 @@ pub fn user() -> Result(User, String) {
 }
 ```
 
-#### ✅ Acceptable: an unambiguous factory <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_factory.gleam#L42-L48"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### ✅ Acceptable: an unambiguous factory <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_factory.gleam#L43-L48"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-// Clearly creates a Database
 pub fn database(url: String) -> Result(Database, String) {
-  case string.starts_with(url, "postgres://") {
+  case starts_with(url, "postgres://") {
     True -> Ok(Database(url:))
     False -> Error("The database URL must start with postgres://")
   }
@@ -1203,9 +1203,9 @@ pub fn database(url: String) -> Result(Database, String) {
 A function can have the name of its value, with no verb, when all four are true:
 
 1. **It gives the thing itself.** The return type is one type. It is not a `Result`, an `Option` or a list, so the function cannot fail and cannot give nothing.
-2. **The name says which thing.** The name ends with the last word of the return type: `json_response` gives a `Response`, and `user_decoder` gives a `Decoder(User)`. Or the value holds its own name, and the function has that name in snake case.
+2. **The name says which thing.** The name ends with the last word of the return type: `create_json_response` gives a `Response`, and `user_decoder` gives a `Decoder(User)`. Or the value holds its own name, and the function has that name in snake case.
 3. **It only makes the value.** Its parameters set the value up. It reads nothing from storage, starts nothing and changes nothing.
-4. **Every function of the package that gives this type has the same form.** A package does not have `json_response` and `create_html_response`. The one exception is the general maker: a function with a verb whose noun is the name of the type, such as `create_rule` for `Rule`, builds any value of the type from its parts, and it does not break the group. A function that takes a value of the type as its first argument and gives it back changed, such as `set_why` for `Rule`, makes no value, so it does not break the group either.
+4. **Every function of the package that gives this type has the same form.** A package does not have `create_json_response` and `create_html_response`. The one exception is the general maker: a function with a verb whose noun is the name of the type, such as `create_rule` for `Rule`, builds any value of the type from its parts, and it does not break the group. A function that takes a value of the type as its first argument and gives it back changed, such as `set_why` for `Rule`, makes no value, so it does not break the group either.
 
 **Why:** such a function is a named value. A caller lists it next to others of its kind, such as the responses of a controller, and reads the list. `create_` on each line tells the reader nothing that the name does not already say.
 
@@ -1217,13 +1217,13 @@ A tool can prove conditions 1 and 4, and the first form of condition 2. The seco
 
 ```gleam
 pub fn user_decoder() -> Decoder(User) {
-  use id <- decode.field("id", decode.int)
-  use name <- decode.field("name", decode.string)
-  decode.success(User(id:, name:))
+  use id <- field("id", int)
+  use name <- field("name", string)
+  success(User(id:, name:))
 }
 
 pub fn parse_user(text: String) -> Result(User, DecodeError) {
-  json.parse(text, user_decoder())
+  parse(text, user_decoder())
 }
 ```
 
@@ -1231,7 +1231,7 @@ pub fn parse_user(text: String) -> Result(User, DecodeError) {
 
 ```gleam
 pub fn decoded_user(text: String) -> Result(User, DecodeError) {
-  json.parse(text, user_decoder())
+  parse(text, user_decoder())
 }
 
 pub fn strict() -> Decoder(User) {
@@ -1279,7 +1279,7 @@ pub fn get_folder(folder: Folder) -> List(String) {
 
 ```gleam
 pub fn walk_folder(folder: Folder) -> List(String) {
-  list.append(folder.files, list.flat_map(folder.folders, walk_folder))
+  append(folder.files, flat_map(folder.folders, walk_folder))
 }
 ```
 
@@ -1294,7 +1294,7 @@ Variables and parameters must use full, descriptive names without abbreviations,
 ```gleam
 pub fn show_user(request: Request, _context, services: Services) -> Response {
   let user_result = {
-    use user_id <- result.try(http.require_int(request, "id"))
+    use user_id <- try(require_int(request, "id"))
     find_user(services.users, user_id)
   }
   respond_with_user(user_result)
@@ -1304,12 +1304,12 @@ pub fn show_user(request: Request, _context, services: Services) -> Response {
 ### ❌ Bad: abbreviated <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/naming_variables_abbreviated.gleam#L7-L13"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-pub fn show_user(req: Request, _ctx, svcs: Services) -> Response {
-  let res = {
-    use uid <- result.try(http.require_int(req, "id"))
+pub fn show_user(request: Request, _context, svcs: Services) -> Response {
+  let response = {
+    use uid <- try(require_int(request, "id"))
     find_user(svcs.users, uid)
   }
-  respond_with_user(res)
+  respond_with_user(response)
 }
 ```
 
@@ -1324,7 +1324,7 @@ pub fn show_user(
   application_services_record: Services,
 ) -> Response {
   let user_lookup_result_from_services = {
-    use user_identifier_from_path_parameters <- result.try(http.require_int(
+    use user_identifier_from_path_parameters <- try(require_int(
       incoming_http_request,
       "id",
     ))
@@ -1364,6 +1364,6 @@ Each name repeats what the types and the function already say. The extra words m
 6. **Exceptions allowed**: 
    - Builder pattern: Simple verbs in fluent APIs when context is clear
    - Factory functions: `create_{noun}` can be shortened to `{noun}` when context makes it unambiguous what's being created
-   - A function named as the value that it gives, such as `json_response` or `user_decoder`, when the four conditions of section 16 hold
+   - A function named as the value that it gives, such as `create_json_response` or `user_decoder`, when the four conditions of section 16 hold
 7. **When no prefix fits**: pick a distinct verb, use it consistently, and propose it to Dream
 8. **Consistency**: Follow these patterns consistently across the codebase

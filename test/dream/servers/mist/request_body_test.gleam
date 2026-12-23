@@ -8,19 +8,19 @@
 import dream/http/request.{
   type BodyReadError, type Request, Bytes, Post, Stream, Text,
 }
-import dream/http/response.{type Response, binary_response}
-import dream/router.{route, stream_route}
+import dream/http/response.{type Response, create_binary_response}
+import dream/router.{route, route_stream}
 import dream/servers/mist/server.{
-  type ServerHandle, listen_with_handle, router, server, stop,
+  type ServerHandle, router, server, start_with_handle, stop,
 }
 import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/bit_array
-import gleam/int
+import gleam/bit_array.{append, byte_size, from_string}
+import gleam/int.{to_string}
 import gleam/result
-import gleam/string
-import gleam/yielder
+import gleam/string.{inspect}
+import gleam/yielder.{try_fold}
 
 const socket_timeout_ms = 2000
 
@@ -72,7 +72,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(<<"Text:":utf8>>)
       |> or_fail_with("Controller should receive Text(\"\")")
     }),
-    it("delivers a stream_route body as Stream with every byte", fn() {
+    it("delivers a route_stream body as Stream with every byte", fn() {
       // Arrange
       let body = <<0xFF, 0xD8, "chunked":utf8, 0x00>>
 
@@ -94,7 +94,11 @@ pub fn tests() -> TestSuite {
 // ============================================================================
 
 fn echo_body_controller(request: Request, _context, _services) -> Response {
-  binary_response(200, describe_body(request), "application/octet-stream")
+  create_binary_response(
+    200,
+    describe_body(request),
+    "application/octet-stream",
+  )
 }
 
 fn describe_body(request: Request) -> BitArray {
@@ -103,7 +107,7 @@ fn describe_body(request: Request) -> BitArray {
     Bytes(bytes) -> <<"Bytes:":utf8, bytes:bits>>
     Stream(chunks) ->
       chunks
-      |> yielder.try_fold(<<"Stream:":utf8>>, append_item)
+      |> try_fold(<<"Stream:":utf8>>, append_item)
       |> result.unwrap(<<"Broken stream":utf8>>)
   }
 }
@@ -112,7 +116,7 @@ fn append_item(
   body: BitArray,
   item: Result(BitArray, BodyReadError),
 ) -> Result(BitArray, BodyReadError) {
-  result.map(item, bit_array.append(body, _))
+  result.map(item, append(body, _))
 }
 
 fn echo_router() {
@@ -123,7 +127,7 @@ fn echo_router() {
     controller: echo_body_controller,
     middleware: [],
   )
-  |> stream_route(
+  |> route_stream(
     method: Post,
     path: "/streaming",
     controller: echo_body_controller,
@@ -152,16 +156,16 @@ fn start_server(port: Int) -> Result(ServerHandle, String) {
   let started =
     server()
     |> router(echo_router())
-    |> listen_with_handle(port)
+    |> start_with_handle(port)
 
   case started {
     Ok(handle) -> Ok(handle)
     Error(start_error) ->
       Error(
         "Failed to start server on port "
-        <> int.to_string(port)
+        <> to_string(port)
         <> ": "
-        <> string.inspect(start_error),
+        <> inspect(start_error),
       )
   }
 }
@@ -177,9 +181,9 @@ fn send_post(
     <> " HTTP/1.1\r\n"
     <> "host: 127.0.0.1\r\n"
     <> "content-length: "
-    <> int.to_string(bit_array.byte_size(body))
+    <> to_string(byte_size(body))
     <> "\r\n\r\n"
-  let payload = bit_array.append(bit_array.from_string(head), body)
+  let payload = append(from_string(head), body)
 
   exchange(port, payload, socket_timeout_ms)
 }

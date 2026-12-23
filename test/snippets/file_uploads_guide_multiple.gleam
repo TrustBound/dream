@@ -1,14 +1,16 @@
 import dream/context.{type AppContext}
-import dream/http.{
-  type Request, type Response, bad_request, created, internal_server_error,
-  json_response,
+import dream/http/api.{
+  type Request, type Response, create_json_response, created,
+  internal_server_error,
 }
-import gleam/json
-import gleam/list
-import gleam/result
-import simplifile.{type FileError}
+import gleam/io.{println_error}
+import gleam/json.{array, object, string, to_string}
+import gleam/list.{map}
+import gleam/result.{all, replace}
+import simplifile.{type FileError, describe_error, write_bits}
 import snippets/file_uploads_guide_upload.{
-  type FileData, type Services, generate_filename, parse_multipart_files,
+  type FileData, type Services, generate_filename, invalid_upload_response,
+  parse_multipart_files,
 }
 
 pub fn upload_multiple(
@@ -18,28 +20,34 @@ pub fn upload_multiple(
 ) -> Response {
   case parse_multipart_files(request) {
     Ok(files) -> save_all_files(files, services.upload_directory)
-    Error(_) -> json_response(bad_request, "{\"error\": \"Invalid files\"}")
+    Error(reason) -> invalid_upload_response(reason, "files")
   }
 }
 
 fn save_all_files(files: List(FileData), directory: String) -> Response {
-  let results = list.map(files, save_file_result(_, directory))
+  let results = map(files, save_file_result(_, directory))
 
-  case result.all(results) {
-    Ok(filenames) -> json_response(created, filenames_json(filenames))
-    Error(_) ->
-      json_response(internal_server_error, "{\"error\": \"Some files failed\"}")
+  case all(results) {
+    Ok(filenames) -> create_json_response(created, filenames_json(filenames))
+    Error(reason) -> {
+      println_error("Cannot save multipart upload. " <> describe_error(reason))
+
+      create_json_response(
+        internal_server_error,
+        "{\"error\": \"Some files failed\"}",
+      )
+    }
   }
 }
 
 fn filenames_json(filenames: List(String)) -> String {
-  json.object([#("filenames", json.array(filenames, json.string))])
-  |> json.to_string()
+  object([#("filenames", array(filenames, string))])
+  |> to_string()
 }
 
 fn save_to_disk(path: String, content: BitArray) -> Result(String, FileError) {
-  simplifile.write_bits(path, content)
-  |> result.replace(path)
+  write_bits(path, content)
+  |> replace(path)
 }
 
 fn save_file_result(
@@ -48,5 +56,5 @@ fn save_file_result(
 ) -> Result(String, FileError) {
   let filename = generate_filename(file_data.original_name)
   save_to_disk(directory <> "/" <> filename, file_data.content)
-  |> result.replace(filename)
+  |> replace(filename)
 }

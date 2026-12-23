@@ -4,10 +4,15 @@
 
 Each guide walks through one task, from an empty project to working, tested code. The outputs on the pages are the real answers of the example servers in the Dream repository.
 
-Start with the first one, then pick the task you have:
+[Start with a server](#first-steps) or [pick a task](#application-guides).
+
+## First steps
 
 - [Build your first Dream server](https://hexdocs.pm/dream/3.0.0/guides/getting-started.html) - From an empty folder to a tested route.
 - [The BEAM for Dream developers](https://hexdocs.pm/dream/3.0.0/guides/beam.html) - How the runtime runs your app, and the common traps, each with its fix.
+
+## Application guides
+
 - [Route requests and add middleware](https://hexdocs.pm/dream/3.0.0/guides/routing.html) - Path parameters, custom methods, context and middleware.
 - [Read request data safely](https://hexdocs.pm/dream/3.0.0/guides/request-data.html) - Query strings, JSON that reports every error, and forms.
 - [Send responses, cookies and files](https://hexdocs.pm/dream/3.0.0/guides/responses.html) - Redirects, downloads, cookies and static files.

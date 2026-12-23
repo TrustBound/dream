@@ -13,14 +13,14 @@ import dream/http/error.{type Error, BadRequest}
 import dream/http/request.{
   type Request, get_body_as_string, get_int_param, get_string_param,
 }
-import dream/http/validation.{type ValidationError}
-import gleam/dynamic/decode
-import gleam/int
-import gleam/list
-import gleam/option.{type Option}
+import dream/http/validation.{type ValidationError, validate_json}
+import gleam/dynamic/decode.{type Decoder}
+import gleam/int.{parse}
+import gleam/list.{key_find, map}
+import gleam/option.{type Option, None, Some, from_result}
 import gleam/result
-import gleam/string
-import gleam/uri
+import gleam/string.{join, replace, split, split_once}
+import gleam/uri.{percent_decode}
 
 /// Require a path parameter as an integer
 ///
@@ -32,24 +32,25 @@ import gleam/uri
 /// ### Require an integer parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_require_int.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `params.require_int`.
+///
 /// import dream/http/error.{type Error}
-/// import dream/http/params
+/// import dream/http/params.{require_int}
 /// import dream/http/request.{type Request}
-/// import gleam/int
-/// import gleam/result
+/// import gleam/int.{to_string}
+/// import gleam/result.{try}
 ///
 /// pub fn user_path(request: Request) -> Result(String, Error) {
 ///   // Using with gleam/result pipeline
-///   use id <- result.try(params.require_int(request, "id"))
+///   use id <- try(require_int(request, "id"))
 ///   // ... rest of logic with id : Int
-///   Ok("/users/" <> int.to_string(id))
+///   Ok("/users/" <> to_string(id))
 /// }
 /// ```
 ///
 /// Guide: [Read request data safely](https://hexdocs.pm/dream/3.0.0/guides/request-data.html).
 pub fn require_int(request: Request, name: String) -> Result(Int, Error) {
   get_int_param(request, name)
-  |> result_string_to_error
 }
 
 /// Require a path parameter as a string
@@ -61,20 +62,21 @@ pub fn require_int(request: Request, name: String) -> Result(Int, Error) {
 /// ### Require a string parameter <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_require_string.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `params.require_string`.
+///
 /// import dream/http/error.{type Error}
-/// import dream/http/params
+/// import dream/http/params.{require_string}
 /// import dream/http/request.{type Request}
-/// import gleam/result
+/// import gleam/result.{try}
 ///
 /// pub fn greeting(request: Request) -> Result(String, Error) {
-///   use name <- result.try(params.require_string(request, "name"))
+///   use name <- try(require_string(request, "name"))
 ///   // ... rest of logic with name : String
 ///   Ok("Hello, " <> name)
 /// }
 /// ```
 pub fn require_string(request: Request, name: String) -> Result(String, Error) {
   get_string_param(request, name)
-  |> result_string_to_error
 }
 
 /// Require and parse form data from request body
@@ -93,14 +95,16 @@ pub fn require_string(request: Request, name: String) -> Result(String, Error) {
 /// ### Require form data <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_require_form.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the docs of `params.require_form` and `params.require_field`.
+///
 /// import dream/http/error.{type Error}
-/// import dream/http/params
+/// import dream/http/params.{require_field, require_form}
 /// import dream/http/request.{type Request}
-/// import gleam/result
+/// import gleam/result.{try}
 ///
 /// pub fn task_title(request: Request) -> Result(String, Error) {
-///   use form <- result.try(params.require_form(request))
-///   use title <- result.try(params.require_field(form, "title"))
+///   use form <- try(require_form(request))
+///   use title <- try(require_field(form, "title"))
 ///   Ok(title)
 /// }
 /// ```
@@ -112,7 +116,7 @@ pub fn require_form(
   use body <- result.try(require_text_body(request))
   case body {
     "" -> Error(BadRequest("Request body is empty"))
-    _ -> Ok(parse_form_pairs(string.split(body, "&")))
+    _ -> Ok(parse_form_pairs(split(body, "&")))
   }
 }
 
@@ -139,56 +143,38 @@ pub fn require_form(
 /// ### Require a JSON body <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_require_json.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc comment of `params.require_json`.
+///
 /// import dream/http/error.{type Error}
-/// import dream/http/params
+/// import dream/http/params.{require_json}
 /// import dream/http/request.{type Request}
-/// import gleam/dynamic/decode
-/// import gleam/result
+/// import gleam/dynamic/decode.{type Decoder, field, int, string, success}
+/// import gleam/result.{try}
 ///
 /// pub type NewTask {
 ///   NewTask(title: String, priority: Int)
 /// }
 ///
-/// fn new_task_decoder() -> decode.Decoder(NewTask) {
-///   use title <- decode.field("title", decode.string)
-///   use priority <- decode.field("priority", decode.int)
-///   decode.success(NewTask(title: title, priority: priority))
+/// pub fn read_task(request: Request) -> Result(NewTask, Error) {
+///   use task <- try(require_json(request, new_task_decoder()))
+///   Ok(task)
 /// }
 ///
-/// pub fn read_task(request: Request) -> Result(NewTask, Error) {
-///   use task <- result.try(params.require_json(request, new_task_decoder()))
-///   Ok(task)
+/// fn new_task_decoder() -> Decoder(NewTask) {
+///   use title <- field("title", string)
+///   use priority <- field("priority", int)
+///   success(NewTask(title: title, priority: priority))
 /// }
 /// ```
 ///
 /// Guide: [Read request data safely](https://hexdocs.pm/dream/3.0.0/guides/request-data.html).
 pub fn require_json(
   request: Request,
-  decoder: decode.Decoder(decoded),
+  decoder: Decoder(decoded),
 ) -> Result(decoded, Error) {
   use body <- result.try(require_text_body(request))
-  validation.validate_json(body, decoder)
+  validate_json(body, decoder)
   |> result.map_error(validation_error_to_bad_request)
-}
-
-fn require_text_body(request: Request) -> Result(String, Error) {
-  get_body_as_string(request)
-  |> result.replace_error(BadRequest("Request body is not text"))
-}
-
-/// Joins the message of each validation error with "; ", in the order of
-/// the decoder.
-fn validation_error_to_bad_request(
-  validation_errors: List(ValidationError),
-) -> Error {
-  validation_errors
-  |> list.map(validation_error_message)
-  |> string.join("; ")
-  |> BadRequest
-}
-
-fn validation_error_message(validation_error: ValidationError) -> String {
-  validation_error.message
 }
 
 /// Require a field from form data
@@ -200,14 +186,16 @@ fn validation_error_message(validation_error: ValidationError) -> String {
 /// ### Require a form field <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_require_form.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the docs of `params.require_form` and `params.require_field`.
+///
 /// import dream/http/error.{type Error}
-/// import dream/http/params
+/// import dream/http/params.{require_field, require_form}
 /// import dream/http/request.{type Request}
-/// import gleam/result
+/// import gleam/result.{try}
 ///
 /// pub fn task_title(request: Request) -> Result(String, Error) {
-///   use form <- result.try(params.require_form(request))
-///   use title <- result.try(params.require_field(form, "title"))
+///   use form <- try(require_form(request))
+///   use title <- try(require_field(form, "title"))
 ///   Ok(title)
 /// }
 /// ```
@@ -216,10 +204,9 @@ pub fn require_field(
   name: String,
 ) -> Result(String, Error) {
   case get_form_field(form, name) {
-    option.Some("") ->
-      Error(BadRequest("Field '" <> name <> "' cannot be empty"))
-    option.Some(value) -> Ok(value)
-    option.None -> Error(BadRequest("Missing required field: " <> name))
+    Some("") -> Error(BadRequest("Field '" <> name <> "' cannot be empty"))
+    Some(value) -> Ok(value)
+    None -> Error(BadRequest("Missing required field: " <> name))
   }
 }
 
@@ -232,14 +219,16 @@ pub fn require_field(
 /// ### Require an integer field <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_require_field_int.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// //// Example for the doc of `params.require_field_int`.
+///
 /// import dream/http/error.{type Error}
-/// import dream/http/params
+/// import dream/http/params.{require_field_int, require_form}
 /// import dream/http/request.{type Request}
-/// import gleam/result
+/// import gleam/result.{try}
 ///
 /// pub fn task_priority(request: Request) -> Result(Int, Error) {
-///   use form <- result.try(params.require_form(request))
-///   use priority <- result.try(params.require_field_int(form, "priority"))
+///   use form <- try(require_form(request))
+///   use priority <- try(require_field_int(form, "priority"))
 ///   Ok(priority)
 /// }
 /// ```
@@ -254,20 +243,6 @@ pub fn require_field_int(
   result
 }
 
-fn parse_int_field(value: String, name: String) -> Result(Int, Error) {
-  case int.parse(value) {
-    Ok(number) -> Ok(number)
-    Error(_) -> Error(BadRequest("Field '" <> name <> "' must be an integer"))
-  }
-}
-
-fn result_string_to_error(result: Result(a, String)) -> Result(a, Error) {
-  case result {
-    Ok(value) -> Ok(value)
-    Error(message) -> Error(BadRequest(message))
-  }
-}
-
 /// Extract an optional field from form data
 ///
 /// Returns None if the field is missing or empty, Some(value) otherwise.
@@ -278,11 +253,13 @@ fn result_string_to_error(result: Result(a, String)) -> Result(a, Error) {
 /// ### Read an optional field <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/doc_http_data_field_optional.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream/http/params
+/// //// Example for the doc of `params.get_optional_field`.
+///
+/// import dream/http/params.{get_optional_field}
 /// import gleam/option.{type Option}
 ///
 /// pub fn task_description(form: List(#(String, String))) -> Option(String) {
-///   let description = params.get_optional_field(form, "description")
+///   let description = get_optional_field(form, "description")
 ///   description
 /// }
 /// ```
@@ -291,9 +268,36 @@ pub fn get_optional_field(
   name: String,
 ) -> Option(String) {
   case get_form_field(form, name) {
-    option.Some("") -> option.None
-    option.Some(value) -> option.Some(value)
-    option.None -> option.None
+    Some("") -> None
+    Some(value) -> Some(value)
+    None -> None
+  }
+}
+
+fn require_text_body(request: Request) -> Result(String, Error) {
+  get_body_as_string(request)
+  |> result.map_error(body_error_to_bad_request)
+}
+
+/// Joins the message of each validation error with "; ", in the order of
+/// the decoder.
+fn validation_error_to_bad_request(
+  validation_errors: List(ValidationError),
+) -> Error {
+  validation_errors
+  |> map(format_validation_error)
+  |> join("; ")
+  |> BadRequest
+}
+
+fn format_validation_error(validation_error: ValidationError) -> String {
+  validation_error.message
+}
+
+fn parse_int_field(value: String, name: String) -> Result(Int, Error) {
+  case parse(value) {
+    Ok(number) -> Ok(number)
+    Error(Nil) -> Error(BadRequest("Field '" <> name <> "' must be an integer"))
   }
 }
 
@@ -314,40 +318,40 @@ fn add_parsed_pair(
   rest_parsed: List(#(String, String)),
 ) -> List(#(String, String)) {
   case parse_form_pair(pair) {
-    option.Some(key_value) -> [key_value, ..rest_parsed]
-    option.None -> rest_parsed
+    Some(key_value) -> [key_value, ..rest_parsed]
+    None -> rest_parsed
   }
 }
 
 fn parse_form_pair(pair: String) -> option.Option(#(String, String)) {
   case pair {
-    "" -> option.None
-    _ -> option.Some(split_form_pair(pair))
+    "" -> None
+    _ -> Some(split_form_pair(pair))
   }
 }
 
 fn split_form_pair(pair: String) -> #(String, String) {
-  case string.split_once(pair, "=") {
+  case split_once(pair, "=") {
     Ok(#(key, value)) -> {
-      let decoded_key = decode_url_component(key)
-      let decoded_value = decode_url_component(value)
+      let decoded_key = parse_url_component(key)
+      let decoded_value = parse_url_component(value)
       #(decoded_key, decoded_value)
     }
     Error(Nil) -> {
-      let decoded_key = decode_url_component(pair)
+      let decoded_key = parse_url_component(pair)
       #(decoded_key, "")
     }
   }
 }
 
-fn decode_url_component(component: String) -> String {
+fn parse_url_component(component: String) -> String {
   // Replace + with space (form encoding convention)
-  let with_spaces = string.replace(component, "+", " ")
+  let with_spaces = replace(component, "+", " ")
 
   // Decode percent-encoded sequences
-  case uri.percent_decode(with_spaces) {
+  case percent_decode(with_spaces) {
     Ok(decoded) -> decoded
-    Error(_) -> with_spaces
+    Error(Nil) -> with_spaces
   }
 }
 
@@ -355,6 +359,14 @@ fn get_form_field(
   form_data: List(#(String, String)),
   name: String,
 ) -> option.Option(String) {
-  list.key_find(form_data, name)
-  |> option.from_result
+  key_find(form_data, name)
+  |> from_result
+}
+
+fn body_error_to_bad_request(reason: request.BodyTextError) -> Error {
+  case reason {
+    request.InvalidUtf8 -> BadRequest("Request body is not text")
+    request.ReadFailed(request.MalformedBody) ->
+      BadRequest("Could not read the complete request body")
+  }
 }

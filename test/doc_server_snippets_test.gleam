@@ -6,63 +6,76 @@
 //// the router and services they pass to the server are run here.
 
 import dream/context.{type EmptyContext}
-import dream/dream
+import dream/dream.{get_shutdown_timeout, route_request}
 import dream/http/request.{Get, Post}
 import dream/http/response
 import dream/router.{type Router, route, router}
-import dream/servers/mist/server
-import dream/servers/mist/sse
-import dream/services/broadcaster
+import dream/servers/mist/server.{start_with_handle}
+import dream/servers/mist/sse.{
+  type Action, type Event, type SSEConnection, handle_event, stop_connection,
+  upgrade_to_sse,
+}
+import dream/services/broadcaster.{
+  type Broadcaster, channel_to_selector, publish, start_broadcaster, subscribe,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{type UnitNode, describe, group, it}
-import fixtures/mist_connection
-import fixtures/request as test_request
-import gleam/bit_array
+import fixtures/mist_connection.{closed_connection}
+import fixtures/request.{
+  create_request, create_request_with_body, create_request_with_params,
+} as _
+import gleam/bit_array.{from_string, to_string}
 import gleam/dynamic.{type Dynamic}
-import gleam/erlang/process.{type Selector, type Subject}
+import gleam/erlang/process.{
+  type Selector, type Subject, selector_receive, self, send, send_exit,
+}
 import gleam/http
-import gleam/http/request as http_request
-import gleam/http/response as http_response
+import gleam/http/request.{type Request} as _
+import gleam/http/response.{type Response} as _
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/string
-import gleam/yielder
+import gleam/string.{inspect}
+import gleam/yielder.{from_list}
 import matchers/extract_body_text.{extract_body_text}
-import mist
+import mist.{type Connection, type ResponseData, new}
 import snippets/doc_server_bind
-import snippets/doc_server_broadcaster
-import snippets/doc_server_broadcaster_functions.{UserJoined}
-import snippets/doc_server_context
+import snippets/doc_server_broadcaster.{chat, initialize}
+import snippets/doc_server_broadcaster_functions.{
+  UserJoined, announce, initial_state, leave, listen_to, start_chat_bus,
+}
+import snippets/doc_server_context.{User}
 import snippets/doc_server_convert_metadata
-import snippets/doc_server_custom_context
+import snippets/doc_server_custom_context.{empty_session}
 import snippets/doc_server_handler_create
-import snippets/doc_server_internal
+import snippets/doc_server_internal.{has_pending_events}
 import snippets/doc_server_listen
 import snippets/doc_server_listen_with_handle
 import snippets/doc_server_max_body_size
 import snippets/doc_server_new
 import snippets/doc_server_new_with_context
-import snippets/doc_server_port_probe
+import snippets/doc_server_port_probe.{check_port}
 import snippets/doc_server_quick_start
-import snippets/doc_server_request_id
-import snippets/doc_server_response_convert
+import snippets/doc_server_request_id.{new_request_id}
+import snippets/doc_server_response_convert.{send_stream, send_user}
 import snippets/doc_server_router
 import snippets/doc_server_services
-import snippets/doc_server_shutdown_gracefully
-import snippets/doc_server_shutdown_timeout
-import snippets/doc_server_sse_events
-import snippets/doc_server_sse_selector
-import snippets/doc_server_sse_send
-import snippets/doc_server_sse_stop
-import snippets/doc_server_sse_ticker
-import snippets/doc_server_sse_upgrade
+import snippets/doc_server_shutdown_gracefully.{serve_then_stop}
+import snippets/doc_server_shutdown_timeout.{app}
+import snippets/doc_server_sse_events.{
+  count_event, greeting_event, named_event, numbered_event, retry_event,
+}
+import snippets/doc_server_sse_selector.{greetings}
+import snippets/doc_server_sse_send.{hello}
+import snippets/doc_server_sse_stop.{countdown}
+import snippets/doc_server_sse_ticker.{handle_events}
+import snippets/doc_server_sse_upgrade.{events}
 import snippets/doc_server_stop
-import snippets/doc_server_websocket_chat
-import snippets/doc_server_websocket_selector
-import snippets/doc_server_websocket_send
-import snippets/doc_server_websocket_stop
-import snippets/doc_server_websocket_upgrade
+import snippets/doc_server_websocket_chat.{handle_upgrade}
+import snippets/doc_server_websocket_selector.{notifications}
+import snippets/doc_server_websocket_send.{data, greeting}
+import snippets/doc_server_websocket_stop.{conversation}
+import snippets/doc_server_websocket_upgrade.{connect}
 
 pub fn tests() -> TestSuite {
   describe("doc comment snippets for dream/servers/mist", [
@@ -82,16 +95,11 @@ fn server_module_tests() -> UnitNode {
   group("dream/servers/mist/server", [
     it("quick start router answers GET /", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
 
       // Act
       let response =
-        dream.route_request(
-          doc_server_quick_start.create_router(),
-          request,
-          Nil,
-          Nil,
-        )
+        route_request(doc_server_quick_start.create_router(), request, Nil, Nil)
 
       // Assert
       response
@@ -102,17 +110,17 @@ fn server_module_tests() -> UnitNode {
     }),
     it("custom context router greets the guest", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
       let context =
         doc_server_custom_context.MyContext(
           request_id: "",
           user: None,
-          session: doc_server_custom_context.empty_session(),
+          session: empty_session(),
         )
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           doc_server_custom_context.create_router(),
           request,
           context,
@@ -128,11 +136,11 @@ fn server_module_tests() -> UnitNode {
     }),
     it("new simple router answers GET /", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
 
       // Act
       let response =
-        dream.route_request(doc_server_new.my_router(), request, Nil, Nil)
+        route_request(doc_server_new.my_router(), request, Nil, Nil)
 
       // Assert
       response
@@ -143,13 +151,13 @@ fn server_module_tests() -> UnitNode {
     }),
     it("new with context router answers with the services greeting", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
       let context =
         doc_server_new_with_context.MyContext(request_id: "", user: None)
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           doc_server_new_with_context.my_router(),
           request,
           context,
@@ -165,16 +173,16 @@ fn server_module_tests() -> UnitNode {
     }),
     it("context router greets the user in the context", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
       let context =
         doc_server_context.MyContext(
           request_id: "",
-          user: Some(doc_server_context.User(name: "Ada")),
+          user: Some(User(name: "Ada")),
         )
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           doc_server_context.my_router(),
           request,
           context,
@@ -190,11 +198,11 @@ fn server_module_tests() -> UnitNode {
     }),
     it("services are available to controllers", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           doc_server_services.my_router(),
           request,
           Nil,
@@ -210,12 +218,11 @@ fn server_module_tests() -> UnitNode {
     }),
     it("router example answers GET /users/:id", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_params(Get, "/users/7", [#("id", "7")])
+      let request = create_request_with_params(Get, "/users/7", [#("id", "7")])
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           doc_server_router.create_router(),
           request,
           doc_server_router.MyContext(request_id: ""),
@@ -231,11 +238,11 @@ fn server_module_tests() -> UnitNode {
     }),
     it("bind example router answers GET /", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           doc_server_bind.my_router(),
           request,
           Nil,
@@ -251,12 +258,11 @@ fn server_module_tests() -> UnitNode {
     }),
     it("max body size example router answers POST /upload", fn() {
       // Arrange
-      let request =
-        test_request.create_request_with_body(Post, "/upload", "report.csv")
+      let request = create_request_with_body(Post, "/upload", "report.csv")
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           doc_server_max_body_size.my_router(),
           request,
           Nil,
@@ -272,11 +278,11 @@ fn server_module_tests() -> UnitNode {
     }),
     it("listen example router answers GET /", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
 
       // Act
       let response =
-        dream.route_request(
+        route_request(
           doc_server_listen.create_router(),
           request,
           Nil,
@@ -290,7 +296,7 @@ fn server_module_tests() -> UnitNode {
       |> be_equal("Hello from Dream")
       |> or_fail_with("GET / should return 'Hello from Dream'")
     }),
-    it("listen_with_handle example gets the body from a running server", fn() {
+    it("start_with_handle example gets the body from a running server", fn() {
       // Arrange
       let port = free_port()
 
@@ -321,7 +327,7 @@ fn server_module_tests() -> UnitNode {
       let port = free_port()
 
       // Act
-      let result = doc_server_shutdown_gracefully.serve_then_stop(port)
+      let result = serve_then_stop(port)
 
       // Assert
       result
@@ -331,8 +337,7 @@ fn server_module_tests() -> UnitNode {
     }),
     it("shutdown_timeout example waits at most 8 seconds", fn() {
       // Act
-      let timeout =
-        dream.get_shutdown_timeout(doc_server_shutdown_timeout.app())
+      let timeout = get_shutdown_timeout(app())
 
       // Assert
       timeout
@@ -356,7 +361,7 @@ fn sse_module_tests() -> UnitNode {
         |> route(
           method: Get,
           path: "/events",
-          controller: doc_server_sse_ticker.handle_events,
+          controller: handle_events,
           middleware: [],
         )
 
@@ -376,7 +381,7 @@ fn sse_module_tests() -> UnitNode {
         |> route(
           method: Get,
           path: "/events",
-          controller: doc_server_sse_upgrade.events,
+          controller: events,
           middleware: [],
         )
 
@@ -389,14 +394,14 @@ fn sse_module_tests() -> UnitNode {
       |> be_equal("data: ping\n\n")
       |> or_fail_with("the stream should send one ping event")
     }),
-    it("send_event example sends hello", fn() {
+    it("handle_event example sends hello", fn() {
       // Arrange
       let app_router =
         router()
         |> route(
           method: Get,
           path: "/events",
-          controller: doc_server_sse_send.hello,
+          controller: hello,
           middleware: [],
         )
 
@@ -411,7 +416,7 @@ fn sse_module_tests() -> UnitNode {
     }),
     it("greeting event has a name, an id and a retry time", fn() {
       // Arrange
-      let event = doc_server_sse_events.greeting_event()
+      let event = greeting_event()
 
       // Act
       let body = event_body(event)
@@ -424,7 +429,7 @@ fn sse_module_tests() -> UnitNode {
     }),
     it("event sends its data", fn() {
       // Arrange
-      let event = doc_server_sse_events.count_event()
+      let event = count_event()
 
       // Act
       let body = event_body(event)
@@ -435,9 +440,9 @@ fn sse_module_tests() -> UnitNode {
       |> be_equal("data: {\"count\": 42}\n\n")
       |> or_fail_with("the event should send its JSON data")
     }),
-    it("event_name sets the event field", fn() {
+    it("set_event_name sets the event field", fn() {
       // Arrange
-      let event = doc_server_sse_events.named_event()
+      let event = named_event()
 
       // Act
       let body = event_body(event)
@@ -448,9 +453,9 @@ fn sse_module_tests() -> UnitNode {
       |> be_equal("event: tick\ndata: payload\n\n")
       |> or_fail_with("the event should have the name tick")
     }),
-    it("event_id sets the id field", fn() {
+    it("set_event_id sets the id field", fn() {
       // Arrange
-      let event = doc_server_sse_events.numbered_event()
+      let event = numbered_event()
 
       // Act
       let body = event_body(event)
@@ -461,9 +466,9 @@ fn sse_module_tests() -> UnitNode {
       |> be_equal("id: 42\ndata: payload\n\n")
       |> or_fail_with("the event should have the id 42")
     }),
-    it("event_retry sets the retry field", fn() {
+    it("set_event_retry sets the retry field", fn() {
       // Arrange
-      let event = doc_server_sse_events.retry_event()
+      let event = retry_event()
 
       // Act
       let body = event_body(event)
@@ -483,7 +488,7 @@ fn sse_module_tests() -> UnitNode {
           |> route(
             method: Get,
             path: "/events",
-            controller: doc_server_sse_stop.countdown,
+            controller: countdown,
             middleware: [],
           )
 
@@ -497,14 +502,14 @@ fn sse_module_tests() -> UnitNode {
         |> or_fail_with("the stream should count down from 3 to 1")
       },
     ),
-    it("continue_connection_with_selector example sends the greeting", fn() {
+    it("create_continuation_with_selector example sends the greeting", fn() {
       // Arrange
       let app_router =
         router()
         |> route(
           method: Get,
           path: "/events",
-          controller: doc_server_sse_selector.greetings,
+          controller: greetings,
           middleware: [],
         )
 
@@ -521,8 +526,8 @@ fn sse_module_tests() -> UnitNode {
 }
 
 /// Sends the event in the services to the client once, then stops.
-fn send_one_event(request, _context, event: sse.Event) {
-  sse.upgrade_to_sse(
+fn send_one_event(request, _context, event: Event) {
+  upgrade_to_sse(
     request,
     dependencies: event,
     on_init: send_one_event_init,
@@ -532,23 +537,23 @@ fn send_one_event(request, _context, event: sse.Event) {
 
 fn send_one_event_init(
   subject: Subject(Nil),
-  _event: sse.Event,
+  _event: Event,
 ) -> #(Nil, Option(Selector(Nil))) {
-  process.send(subject, Nil)
+  send(subject, Nil)
   #(Nil, None)
 }
 
 fn send_one_event_message(
   _state: Nil,
   _message: Nil,
-  connection: sse.SSEConnection,
-  event: sse.Event,
-) -> sse.Action(Nil, Nil) {
-  let _ = sse.send_event(connection, event)
-  sse.stop_connection()
+  connection: SSEConnection,
+  event: Event,
+) -> Action(Nil, Nil) {
+  let _ = handle_event(connection, event)
+  stop_connection()
 }
 
-fn event_body(event: sse.Event) -> String {
+fn event_body(event: Event) -> String {
   let app_router =
     router()
     |> route(
@@ -573,7 +578,7 @@ fn websocket_module_tests() -> UnitNode {
         |> route(
           method: Get,
           path: "/chat",
-          controller: doc_server_websocket_chat.handle_upgrade,
+          controller: handle_upgrade,
           middleware: [],
         )
 
@@ -586,14 +591,14 @@ fn websocket_module_tests() -> UnitNode {
       |> be_equal(Ok(#(1, <<"ada: hi":utf8>>)))
       |> or_fail_with("the chat should reply 'ada: hi' in a text frame")
     }),
-    it("upgrade_websocket example echoes text", fn() {
+    it("start_websocket example echoes text", fn() {
       // Arrange
       let app_router =
         router()
         |> route(
           method: Get,
           path: "/socket",
-          controller: doc_server_websocket_upgrade.connect,
+          controller: connect,
           middleware: [],
         )
 
@@ -606,14 +611,14 @@ fn websocket_module_tests() -> UnitNode {
       |> be_equal(Ok(#(1, <<"echo me":utf8>>)))
       |> or_fail_with("the socket should echo 'echo me' in a text frame")
     }),
-    it("send_text example sends Hello!", fn() {
+    it("handle_text_send example sends Hello!", fn() {
       // Arrange
       let app_router =
         router()
         |> route(
           method: Get,
           path: "/greeting",
-          controller: doc_server_websocket_send.greeting,
+          controller: greeting,
           middleware: [],
         )
 
@@ -626,16 +631,11 @@ fn websocket_module_tests() -> UnitNode {
       |> be_equal(Ok(#(1, <<"Hello!":utf8>>)))
       |> or_fail_with("the socket should send 'Hello!' in a text frame")
     }),
-    it("send_binary example sends a binary frame", fn() {
+    it("handle_binary_send example sends a binary frame", fn() {
       // Arrange
       let app_router =
         router()
-        |> route(
-          method: Get,
-          path: "/data",
-          controller: doc_server_websocket_send.data,
-          middleware: [],
-        )
+        |> route(method: Get, path: "/data", controller: data, middleware: [])
 
       // Act
       let reply = websocket_round_trip(app_router, Nil, "/data", "bytes")
@@ -655,7 +655,7 @@ fn websocket_module_tests() -> UnitNode {
           |> route(
             method: Get,
             path: "/notifications",
-            controller: doc_server_websocket_selector.notifications,
+            controller: notifications,
             middleware: [],
           )
 
@@ -679,7 +679,7 @@ fn websocket_module_tests() -> UnitNode {
         |> route(
           method: Get,
           path: "/conversation",
-          controller: doc_server_websocket_stop.conversation,
+          controller: conversation,
           middleware: [],
         )
 
@@ -703,10 +703,10 @@ fn adapter_module_tests() -> UnitNode {
   group("dream/servers/mist adapter modules", [
     it("generate_request_id returns the inspected process ID", fn() {
       // Arrange
-      let expected = string.inspect(process.self())
+      let expected = inspect(self())
 
       // Act
-      let request_id = doc_server_request_id.new_request_id()
+      let request_id = new_request_id()
 
       // Assert
       request_id
@@ -720,13 +720,8 @@ fn adapter_module_tests() -> UnitNode {
 
       // Act
       let mist_response =
-        doc_server_response_convert.send_user(
-          mist_connection.request(
-            mist_connection.closed_connection(<<>>),
-            http.Get,
-            "/",
-            [],
-          ),
+        send_user(
+          mist_connection.request(http.Get, "/", [], closed_connection(<<>>)),
           user_json,
         )
 
@@ -754,7 +749,7 @@ fn adapter_module_tests() -> UnitNode {
       let port = free_port()
 
       // Act
-      let in_use = doc_server_port_probe.check_port(port)
+      let in_use = check_port(port)
 
       // Assert
       in_use
@@ -767,7 +762,7 @@ fn adapter_module_tests() -> UnitNode {
       let #(port, listener) = hold_port()
 
       // Act
-      let in_use = doc_server_port_probe.check_port(port)
+      let in_use = check_port(port)
       release_port(listener)
 
       // Assert
@@ -786,7 +781,7 @@ fn adapter_module_tests() -> UnitNode {
       |> be_equal("Hello")
       |> or_fail_with("the body should be Hello")
     }),
-    it("convert_metadata example reads the method, path and query", fn() {
+    it("request_to_metadata example reads the method, path and query", fn() {
       // Act
       let body = mist_get(doc_server_convert_metadata.describe, "/users?page=2")
 
@@ -796,37 +791,36 @@ fn adapter_module_tests() -> UnitNode {
       |> be_equal("GET /users?page=2")
       |> or_fail_with("the body should be GET /users?page=2")
     }),
-    it("internal example reads back the stored value", fn() {
+    it("the SSE controller returns a pending upgrade without a socket", fn() {
       // Act
-      let value = doc_server_internal.stash_and_read()
+      let value = has_pending_events(create_request(Get, "/events"))
 
       // Assert
       value
       |> should()
-      |> be_equal("hello")
-      |> or_fail_with("the stored value should be hello")
+      |> be_equal(True)
+      |> or_fail_with("the response should own the pending handshake")
     }),
   ])
 }
 
 fn stream_through_mist(port: Int) -> String {
-  let stream = yielder.from_list([<<"hello":utf8>>])
-  let dream_response = response.stream_response(200, stream, "text/plain")
-  let handler = fn(mist_request) {
-    doc_server_response_convert.send_stream(mist_request, dream_response)
-  }
+  let stream = from_list([<<"hello":utf8>>])
+  let dream_response =
+    response.create_stream_response(200, stream, "text/plain")
+  let handler = fn(mist_request) { send_stream(mist_request, dream_response) }
   let started =
-    mist.new(handler)
+    new(handler)
     |> mist.bind("127.0.0.1")
     |> mist.port(port)
     |> mist.start
   case started {
     Ok(started) -> {
       let received = request_until_closed(port, get_payload("/"), 300)
-      process.send_exit(started.pid)
+      send_exit(started.pid)
       response_body(received)
     }
-    Error(_start_error) -> "server did not start"
+    Error(reason) -> "server did not start. " <> inspect(reason)
   }
 }
 
@@ -840,17 +834,12 @@ fn broadcaster_module_tests() -> UnitNode {
       // Arrange
       let app_router =
         router()
-        |> route(
-          method: Get,
-          path: "/chat",
-          controller: doc_server_broadcaster.chat,
-          middleware: [],
-        )
-      let services = doc_server_broadcaster.initialize()
+        |> route(method: Get, path: "/chat", controller: chat, middleware: [])
+      let services = initialize()
 
       // Act
       let reply =
-        result.map_error(services, string.inspect)
+        result.map_error(services, inspect)
         |> result.try(fn(services) {
           websocket_round_trip(app_router, services, "/chat", "hi")
         })
@@ -863,7 +852,7 @@ fn broadcaster_module_tests() -> UnitNode {
     }),
     it("start_broadcaster returns a working broadcaster", fn() {
       // Arrange
-      let started = doc_server_broadcaster_functions.start_chat_bus()
+      let started = start_chat_bus()
 
       // Act
       let received = result.map(started, publish_and_receive)
@@ -876,14 +865,14 @@ fn broadcaster_module_tests() -> UnitNode {
     }),
     it("subscribe returns a selector for published messages", fn() {
       // Arrange
-      let started = broadcaster.start_broadcaster()
+      let started = start_broadcaster()
 
       // Act
       let received =
         result.map(started, fn(chat_bus) {
-          let selector = doc_server_broadcaster_functions.listen_to(chat_bus)
-          broadcaster.publish(chat_bus, "hello")
-          process.selector_receive(selector, 500)
+          let selector = listen_to(chat_bus)
+          publish(chat_bus, "hello")
+          selector_receive(selector, 500)
         })
 
       // Assert
@@ -894,16 +883,16 @@ fn broadcaster_module_tests() -> UnitNode {
     }),
     it("publish sends the message to subscribers", fn() {
       // Arrange
-      let started = broadcaster.start_broadcaster()
+      let started = start_broadcaster()
 
       // Act
       let received =
         result.map(started, fn(chat_bus) {
           let selector =
-            broadcaster.subscribe(chat_bus)
-            |> broadcaster.channel_to_selector
-          doc_server_broadcaster_functions.announce(chat_bus)
-          process.selector_receive(selector, 500)
+            subscribe(chat_bus)
+            |> channel_to_selector
+          announce(chat_bus)
+          selector_receive(selector, 500)
         })
 
       // Assert
@@ -914,16 +903,16 @@ fn broadcaster_module_tests() -> UnitNode {
     }),
     it("unsubscribe stops messages to the channel", fn() {
       // Arrange
-      let started = broadcaster.start_broadcaster()
+      let started = start_broadcaster()
 
       // Act
       let received =
         result.map(started, fn(chat_bus) {
-          let channel = broadcaster.subscribe(chat_bus)
-          let selector = broadcaster.channel_to_selector(channel)
-          doc_server_broadcaster_functions.leave(chat_bus, channel)
-          broadcaster.publish(chat_bus, "hello")
-          process.selector_receive(selector, 100)
+          let channel = subscribe(chat_bus)
+          let selector = channel_to_selector(channel)
+          leave(chat_bus, channel)
+          publish(chat_bus, "hello")
+          selector_receive(selector, 100)
         })
 
       // Assert
@@ -934,14 +923,13 @@ fn broadcaster_module_tests() -> UnitNode {
     }),
     it("channel_to_selector gives a selector for the initial state", fn() {
       // Arrange
-      let started = broadcaster.start_broadcaster()
+      let started = start_broadcaster()
 
       // Act
       let received =
         result.map(started, fn(chat_bus) {
-          let #(_state, selector) =
-            doc_server_broadcaster_functions.initial_state(chat_bus)
-          broadcaster.publish(chat_bus, "hello")
+          let #(_state, selector) = initial_state(chat_bus)
+          publish(chat_bus, "hello")
           receive_from(selector)
         })
 
@@ -954,19 +942,17 @@ fn broadcaster_module_tests() -> UnitNode {
   ])
 }
 
-fn publish_and_receive(
-  chat_bus: broadcaster.Broadcaster(String),
-) -> Result(String, Nil) {
+fn publish_and_receive(chat_bus: Broadcaster(String)) -> Result(String, Nil) {
   let selector =
-    broadcaster.subscribe(chat_bus)
-    |> broadcaster.channel_to_selector
-  broadcaster.publish(chat_bus, "hello")
-  process.selector_receive(selector, 500)
+    subscribe(chat_bus)
+    |> channel_to_selector
+  publish(chat_bus, "hello")
+  selector_receive(selector, 500)
 }
 
 fn receive_from(selector: Option(Selector(String))) -> Result(String, Nil) {
   case selector {
-    Some(selector) -> process.selector_receive(selector, 500)
+    Some(selector) -> selector_receive(selector, 500)
     None -> Error(Nil)
   }
 }
@@ -988,14 +974,14 @@ fn serve_and_get(
     |> server.services(services)
     |> server.router(app_router)
     |> server.bind("127.0.0.1")
-    |> server.listen_with_handle(port)
+    |> start_with_handle(port)
   case started {
     Ok(handle) -> {
       let received = request_until_closed(port, get_payload(path), 300)
       server.stop(handle)
       response_body(received)
     }
-    Error(_start_error) -> "server did not start"
+    Error(reason) -> "server did not start. " <> inspect(reason)
   }
 }
 
@@ -1014,37 +1000,36 @@ fn websocket_round_trip(
     |> server.services(services)
     |> server.router(app_router)
     |> server.bind("127.0.0.1")
-    |> server.listen_with_handle(port)
+    |> start_with_handle(port)
   case started {
     Ok(handle) -> {
       let reply = websocket_exchange(port, path, text, 2000)
       server.stop(handle)
       reply
     }
-    Error(_start_error) -> Error("server did not start")
+    Error(reason) -> Error("server did not start. " <> inspect(reason))
   }
 }
 
 /// Starts a Mist server with the handler on a free port, sends one GET
 /// request, stops the server, and returns the response body.
 fn mist_get(
-  handler: fn(http_request.Request(mist.Connection)) ->
-    http_response.Response(mist.ResponseData),
+  handler: fn(Request(Connection)) -> Response(ResponseData),
   path: String,
 ) -> String {
   let port = free_port()
   let started =
-    mist.new(handler)
+    new(handler)
     |> mist.bind("127.0.0.1")
     |> mist.port(port)
     |> mist.start
   case started {
     Ok(started) -> {
       let received = request_until_closed(port, get_payload(path), 300)
-      process.send_exit(started.pid)
+      send_exit(started.pid)
       response_body(received)
     }
-    Error(_start_error) -> "server did not start"
+    Error(reason) -> "server did not start. " <> inspect(reason)
   }
 }
 
@@ -1058,21 +1043,19 @@ fn get_from_handler_example(path: String) -> String {
       doc_server_handler_create.stop(started)
       response_body(received)
     }
-    Error(_start_error) -> "server did not start"
+    Error(reason) -> "server did not start. " <> inspect(reason)
   }
 }
 
 fn get_payload(path: String) -> BitArray {
-  bit_array.from_string(
-    "GET " <> path <> " HTTP/1.1\r\nHost: localhost\r\n\r\n",
-  )
+  from_string("GET " <> path <> " HTTP/1.1\r\nHost: localhost\r\n\r\n")
 }
 
 fn response_body(received: Result(BitArray, Dynamic)) -> String {
   let bytes = result.unwrap(received, <<>>)
   response_text(bytes)
   |> result.unwrap(bytes)
-  |> bit_array.to_string
+  |> to_string
   |> result.unwrap("")
 }
 

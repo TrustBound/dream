@@ -6,20 +6,20 @@
 //// same answers as the server, so these tests call it.
 
 import dream/context.{type AppContext, AppContext}
-import dream/dream
-import dream/http/header
+import dream/dream.{route_request}
+import dream/http/header.{get_header}
 import dream/http/request.{
   type Method, Delete, Get, Head, Options, Other, Patch, Post, Put,
 }
 import dream/http/response.{type Response, type ResponseBody, Text}
 import dream/router.{
-  type EmptyServices, type Router, EmptyServices, route, router, stream_route,
+  type EmptyServices, type Router, EmptyServices, route, route_stream, router,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/handler.{test_handler}
-import fixtures/request as test_request
+import fixtures/request.{create_request} as _
 import gleam/option.{type Option, None, Some}
 
 pub fn tests() -> TestSuite {
@@ -146,7 +146,7 @@ pub fn tests() -> TestSuite {
       // Arrange
       let app_router =
         router()
-        |> stream_route(
+        |> route_stream(
           method: Post,
           path: "/upload",
           controller: test_handler,
@@ -222,9 +222,9 @@ fn ask(
   method: Method,
   path: String,
 ) -> #(Int, Option(String), Option(String), ResponseBody) {
-  let request = test_request.create_request(method, path)
+  let request = create_request(method, path)
   let response: Response =
-    dream.route_request(
+    route_request(
       app_router,
       request,
       AppContext(request_id: "test-id"),
@@ -232,7 +232,7 @@ fn ask(
     )
   #(
     response.status,
-    header.get_header(response.headers, "allow"),
+    get_header(response.headers, "allow"),
     response.content_type,
     response.body,
   )

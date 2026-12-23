@@ -1,16 +1,16 @@
 //// The forecasts of a city, from the forecast service in services.
 
 import dream/context.{type EmptyContext}
-import dream/http.{type Request, type Response, require_string}
+import dream/http/api.{type Request, type Response, require_string}
 import dream/http/error
-import dream/http/response.{json_response, stream_response}
-import dream/http/status
+import dream/http/response.{create_json_response, create_stream_response}
+import dream/http/status.{created, not_found, ok}
 import forecast_service.{
   type Forecast, type ForecastError, type Watch, NoAnswerInTime, ServiceFailed,
-  UnknownCity,
+  UnknownCity, get_city_updates, get_forecast, get_hourly_stream,
 }
 import gleam/int
-import gleam/json
+import gleam/json.{object, string}
 import services.{type Services}
 
 const bad_gateway = 502
@@ -18,41 +18,65 @@ const bad_gateway = 502
 const gateway_timeout = 504
 
 /// GET /forecasts/:city: the forecast as JSON.
+///
+/// ```gleam
+/// import controllers/forecasts_controller.{show}
+///
+/// pub fn handle_request(request, context, services) {
+///   show(request, context, services)
+/// }
+/// ```
 pub fn show(
   request: Request,
   _context: EmptyContext,
   services: Services,
 ) -> Response {
   use city <- with_city(request)
-  case forecast_service.get_forecast(services.forecasts, city) {
-    Ok(forecast) -> json_response(status.ok, forecast_json(forecast))
+  case get_forecast(services.forecasts, city) {
+    Ok(forecast) -> create_json_response(ok, format_forecast_json(forecast))
     Error(error) -> error_response(error)
   }
 }
 
 /// POST /forecasts/:city/watches: asks the service to watch the city.
+///
+/// ```gleam
+/// import controllers/forecasts_controller.{watch}
+///
+/// pub fn handle_request(request, context, services) {
+///   watch(request, context, services)
+/// }
+/// ```
 pub fn watch(
   request: Request,
   _context: EmptyContext,
   services: Services,
 ) -> Response {
   use city <- with_city(request)
-  case forecast_service.watch_city(services.forecasts, city) {
-    Ok(watch) -> json_response(status.created, watch_json(watch))
+  case get_city_updates(services.forecasts, city) {
+    Ok(watch) -> create_json_response(created, format_watch_json(watch))
     Error(error) -> error_response(error)
   }
 }
 
 /// GET /forecasts/:city/hourly: the hourly forecast, streamed from the
 /// service to the client chunk by chunk.
+///
+/// ```gleam
+/// import controllers/forecasts_controller.{hourly}
+///
+/// pub fn handle_request(request, context, services) {
+///   hourly(request, context, services)
+/// }
+/// ```
 pub fn hourly(
   request: Request,
   _context: EmptyContext,
   services: Services,
 ) -> Response {
   use city <- with_city(request)
-  case forecast_service.stream_hourly(services.forecasts, city) {
-    Ok(lines) -> stream_response(status.ok, lines, "text/plain")
+  case get_hourly_stream(services.forecasts, city) {
+    Ok(lines) -> create_stream_response(ok, lines, "text/plain")
     Error(error) -> error_response(error)
   }
 }
@@ -61,20 +85,23 @@ pub fn hourly(
 fn error_response(error: ForecastError) -> Response {
   case error {
     UnknownCity(city:) ->
-      json_response(status.not_found, error_json("No forecast for " <> city))
+      create_json_response(
+        not_found,
+        format_error_json("No forecast for " <> city),
+      )
     NoAnswerInTime(timeout_ms:) ->
-      json_response(
+      create_json_response(
         gateway_timeout,
-        error_json(
+        format_error_json(
           "The forecast service did not answer in "
           <> int.to_string(timeout_ms)
           <> " ms",
         ),
       )
     ServiceFailed(reason:) ->
-      json_response(
+      create_json_response(
         bad_gateway,
-        error_json("The forecast service failed: " <> reason),
+        format_error_json("The forecast service failed: " <> reason),
       )
   }
 }
@@ -83,26 +110,26 @@ fn with_city(request: Request, next: fn(String) -> Response) -> Response {
   case require_string(request, "city") {
     Ok(city) -> next(city)
     Error(problem) ->
-      json_response(
-        error.to_status_code(problem),
-        error_json(error.get_error_message(problem)),
+      create_json_response(
+        error.error_to_status_code(problem),
+        format_error_json(error.get_error_message(problem)),
       )
   }
 }
 
-fn forecast_json(forecast: Forecast) -> String {
-  json.object([
-    #("city", json.string(forecast.city)),
+fn format_forecast_json(forecast: Forecast) -> String {
+  object([
+    #("city", string(forecast.city)),
     #("high", json.int(forecast.high)),
     #("low", json.int(forecast.low)),
   ])
   |> json.to_string
 }
 
-fn watch_json(watch: Watch) -> String {
-  json.object([#("watch", json.string(watch.id))]) |> json.to_string
+fn format_watch_json(watch: Watch) -> String {
+  object([#("watch", string(watch.id))]) |> json.to_string
 }
 
-fn error_json(message: String) -> String {
-  json.object([#("error", json.string(message))]) |> json.to_string
+fn format_error_json(message: String) -> String {
+  object([#("error", string(message))]) |> json.to_string
 }

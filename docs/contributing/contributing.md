@@ -72,13 +72,17 @@ Leave function names, constructors, error values and internal steps out of the n
 
 See [Naming Convention](testing.md#naming-convention) in the testing guide for a way to check a name. Two examples:
 
-#### Name a test for what a client sees <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_test_naming.gleam#L13-L22"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Name a test for what a client sees <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_test_naming.gleam#L16-L29"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn to_status_code_tests() -> UnitNode {
   group("choosing a status code", [
     it("answers a missing resource with 404", fn() {
-      error.to_status_code(NotFound("User not found"))
+      // Act
+      let actual_value = error_to_status_code(NotFound("User not found"))
+
+      // Assert
+      actual_value
       |> should()
       |> be_equal(404)
       |> or_fail_with("Expected 404")
@@ -89,19 +93,28 @@ fn to_status_code_tests() -> UnitNode {
 
 Example:
 
-#### Name the tests of one behavior <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_test_naming.gleam#L24-L39"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### Name the tests of one behavior <a href="https://github.com/TrustBound/dream/blob/3.0.0/test/snippets/contributing_test_naming.gleam#L31-L55"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 fn message_tests() -> UnitNode {
   group("telling the client what went wrong", [
     it("keeps the reason of a bad request", fn() {
-      error.get_error_message(BadRequest("Invalid email format"))
+      // Act
+      let actual_value = get_error_message(BadRequest("Invalid email format"))
+
+      // Assert
+      actual_value
       |> should()
       |> be_equal("Invalid email format")
       |> or_fail_with("Expected the BadRequest message")
     }),
     it("keeps the reason of a server failure", fn() {
-      error.get_error_message(InternalServerError("Database connection failed"))
+      // Act
+      let actual_value =
+        get_error_message(InternalServerError("Database connection failed"))
+
+      // Assert
+      actual_value
       |> should()
       |> be_equal("Database connection failed")
       |> or_fail_with("Expected the InternalServerError message")
@@ -132,7 +145,7 @@ All public functions must have documentation comments:
 /// }
 /// ```
 pub fn create_greeting_response(name: String) -> Response {
-  text_response(200, "Hello, " <> name <> "!")
+  create_text_response(200, "Hello, " <> name <> "!")
 }
 ```
 
@@ -345,21 +358,22 @@ The folders of Dream's source. Run the command in the root of the repository:
 find src/dream -type d | sort
 ```
 
-### The source folders <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/test/integration/readme_output.txt#L765-L772"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The source folders <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/simple/test/integration/readme_output.txt#L765-L773"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 src/dream
 src/dream/controllers
 src/dream/http
 src/dream/internal
-src/dream/router
+src/dream/internal/routing
+src/dream/routing
 src/dream/servers
 src/dream/servers/mist
 src/dream/services
 ```
 
 - `src/dream/http/`: request, response, headers, cookies, params, validation.
-- `src/dream/router/`: the route trie and the path parser.
+- `src/dream/routing/`: the route trie and the path parser.
 - `src/dream/controllers/`: the static file controller.
 - `src/dream/servers/mist/`: the server adapter.
 - `src/dream/services/`: the broadcaster.

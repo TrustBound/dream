@@ -1,5 +1,6 @@
+import dream/http/error.{get_error_message}
 import dream/http/transaction.{type PathParam, type Request, get_param}
-import gleam/option
+import gleam/option.{unwrap}
 
 pub fn describe_id(request: Request) -> String {
   // Request to /users/123.json
@@ -12,12 +13,12 @@ pub fn describe_id(request: Request) -> String {
       // param.as_int is Ok(123)
       use_param_data(param)
     }
-    Error(message) -> handle_param_error(message)
+    Error(reason) -> handle_param_error(get_error_message(reason))
   }
 }
 
 fn use_param_data(param: PathParam) -> String {
-  param.value <> " as " <> option.unwrap(param.format, "html")
+  param.value <> " as " <> unwrap(param.format, "html")
 }
 
 fn handle_param_error(message: String) -> String {

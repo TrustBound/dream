@@ -1,19 +1,20 @@
 //// Tests for the snippets shown in docs/contributing/: contributing.md,
 //// testing.md and tone-guide.md.
 
-import dream/dream
+import dream/dream.{route_request}
+import dream/http/error.{BadRequest}
 import dream/http/request.{Get}
-import dream/http/response.{binary_response, text_response}
+import dream/http/response.{create_binary_response, create_text_response}
 import dream_test/matchers.{be_equal, or_fail_with, should}
-import dream_test/runner
+import dream_test/runner.{new, run, silent}
 import dream_test/suite.{type TestSuite}
 import dream_test/types.{
-  type Status, type TestResult, AssertionFailure, CustomMatcherFailure,
-  MatchFailed, MatchOk, Passed,
+  type MatchResult, type Status, type TestResult, AssertionFailure,
+  CustomMatcherFailure, MatchFailed, MatchOk, Passed, failed, report_tests,
 }
 import dream_test/unit.{type UnitNode, describe, group, it}
-import fixtures/request as test_request
-import gleam/list
+import fixtures/request.{create_request, create_request_with_params} as _
+import gleam/list.{map, repeat}
 import gleam/option.{Some}
 import matchers/extract_body_text.{extract_body_text}
 import matchers/extract_response_status.{extract_response_status}
@@ -25,11 +26,14 @@ import snippets/contributing_testing_entry_point
 import snippets/contributing_testing_fixtures
 import snippets/contributing_testing_hooks
 import snippets/contributing_testing_matcher
-import snippets/contributing_testing_standards
+import snippets/contributing_testing_standards.{
+  focused_tests, get_user_id, unfocused_test,
+}
 import snippets/contributing_testing_structure
-import snippets/tone_guide_api_reference_avoid
+import snippets/contributing_text_matcher.{extract_text}
+import snippets/tone_guide_api_reference_avoid.{match_path}
 import snippets/tone_guide_api_reference_example
-import snippets/tone_guide_code_example
+import snippets/tone_guide_code_example.{create_router}
 
 pub fn tests() -> TestSuite {
   describe("contributing snippets", [
@@ -95,7 +99,7 @@ fn testing_tests() -> UnitNode {
       let results = main()
 
       // Assert
-      types.failed(results)
+      failed(results)
       |> should()
       |> be_equal(False)
       |> or_fail_with("Expected no failures")
@@ -110,12 +114,12 @@ fn testing_tests() -> UnitNode {
       // Assert
       statuses
       |> should()
-      |> be_equal(list.repeat(Passed, 10))
+      |> be_equal(repeat(Passed, 10))
       |> or_fail_with("Expected ten passing tests")
     }),
     it("custom matcher extracts text from a Text body", fn() {
       // Arrange
-      let result = MatchOk(text_response(200, "hello"))
+      let result = MatchOk(create_text_response(200, "hello"))
 
       // Act
       let extracted = contributing_testing_matcher.extract_body_text(result)
@@ -129,7 +133,7 @@ fn testing_tests() -> UnitNode {
     it("custom matcher fails for a body that is not Text", fn() {
       // Arrange
       let result =
-        MatchOk(binary_response(200, <<137, 80, 78, 71>>, "image/png"))
+        MatchOk(create_binary_response(200, <<137, 80, 78, 71>>, "image/png"))
 
       // Act
       let extracted = contributing_testing_matcher.extract_body_text(result)
@@ -201,7 +205,7 @@ fn testing_standards_tests() -> UnitNode {
   group("testing.md standards", [
     it("focused tests all pass", fn() {
       // Arrange
-      let snippet_tests = contributing_testing_standards.focused_tests()
+      let snippet_tests = focused_tests()
 
       // Act
       let statuses = run_snippet_node(snippet_tests)
@@ -214,7 +218,7 @@ fn testing_standards_tests() -> UnitNode {
     }),
     it("unfocused test passes", fn() {
       // Arrange
-      let snippet_test = contributing_testing_standards.unfocused_test()
+      let snippet_test = unfocused_test()
 
       // Act
       let statuses = run_snippet_node(snippet_test)
@@ -227,10 +231,10 @@ fn testing_standards_tests() -> UnitNode {
     }),
     it("nested case matcher extracts text from a Text body", fn() {
       // Arrange
-      let result = MatchOk(text_response(200, "hello"))
+      let result = MatchOk(create_text_response(200, "hello"))
 
       // Act
-      let extracted = contributing_testing_standards.extract_text(result)
+      let extracted = extract_text(result)
 
       // Assert
       extracted
@@ -240,7 +244,7 @@ fn testing_standards_tests() -> UnitNode {
     }),
     it("flat matcher extracts text from a Text body", fn() {
       // Arrange
-      let result = MatchOk(text_response(200, "hello"))
+      let result = MatchOk(create_text_response(200, "hello"))
 
       // Act
       let extracted = contributing_testing_standards.extract_body_text(result)
@@ -251,22 +255,22 @@ fn testing_standards_tests() -> UnitNode {
       |> be_equal(MatchOk("hello"))
       |> or_fail_with("Expected MatchOk(\"hello\")")
     }),
-    it("get_user_id returns 0 when the id param is missing", fn() {
+    it("get_user_id reports the missing id", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/users")
+      let request = create_request(Get, "/users")
 
       // Act
-      let user_id = contributing_testing_standards.get_user_id(request)
+      let user_id = get_user_id(request)
 
       // Assert
       user_id
       |> should()
-      |> be_equal(0)
-      |> or_fail_with("Expected 0")
+      |> be_equal(Error(BadRequest("Missing required path parameter: id")))
+      |> or_fail_with("The missing parameter must be identified")
     }),
     it("show_user returns the error message when the id is missing", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/users")
+      let request = create_request(Get, "/users")
 
       // Act
       let response = contributing_testing_standards.show_user(request)
@@ -280,7 +284,7 @@ fn testing_standards_tests() -> UnitNode {
     }),
     it("show_user returns status 400 when the id is missing", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/users")
+      let request = create_request(Get, "/users")
 
       // Act
       let response = contributing_testing_standards.show_user(request)
@@ -295,7 +299,7 @@ fn testing_standards_tests() -> UnitNode {
     it("show_user returns the user id", fn() {
       // Arrange
       let request =
-        test_request.create_request_with_params(Get, "/users/42", [
+        create_request_with_params(Get, "/users/42", [
           #("id", "42"),
         ])
 
@@ -332,8 +336,7 @@ fn tone_guide_tests() -> UnitNode {
       let pattern = "/users/:id"
 
       // Act
-      let result =
-        tone_guide_api_reference_avoid.match_path(pattern, "/users/123")
+      let result = match_path(pattern, "/users/123")
 
       // Assert
       result
@@ -343,16 +346,10 @@ fn tone_guide_tests() -> UnitNode {
     }),
     it("code example router returns 404 for every path", fn() {
       // Arrange
-      let request = test_request.create_request(Get, "/")
+      let request = create_request(Get, "/")
 
       // Act
-      let response =
-        dream.route_request(
-          tone_guide_code_example.create_router(),
-          request,
-          Nil,
-          Nil,
-        )
+      let response = route_request(create_router(), request, Nil, Nil)
 
       // Assert
       response
@@ -365,11 +362,11 @@ fn tone_guide_tests() -> UnitNode {
 }
 
 fn run_snippet_tests(snippet_tests: TestSuite) -> List(Status) {
-  runner.new([snippet_tests])
-  |> runner.silent()
-  |> runner.run()
-  |> types.report_tests()
-  |> list.map(status_of)
+  new([snippet_tests])
+  |> silent()
+  |> run()
+  |> report_tests()
+  |> map(status_of)
 }
 
 fn run_snippet_node(snippet_node: UnitNode) -> List(Status) {
@@ -380,7 +377,7 @@ fn status_of(result: TestResult) -> Status {
   result.status
 }
 
-fn non_text_body_failure() -> types.MatchResult(String) {
+fn non_text_body_failure() -> MatchResult(String) {
   MatchFailed(AssertionFailure(
     operator: "extract_body_text",
     message: "Expected Text body",

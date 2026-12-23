@@ -1,15 +1,15 @@
 import dream_test/reporters/bdd
-import dream_test/runner
-import share_tests
+import dream_test/runner.{exit_on_failure, results_reporters, run}
+import share_tests.{local_tests}
 import startup_tests
 
 pub fn main() {
   runner.new([
     share_tests.tests(),
-    share_tests.local_tests(),
+    local_tests(),
     startup_tests.tests(),
   ])
-  |> runner.results_reporters([bdd.new()])
-  |> runner.exit_on_failure()
-  |> runner.run()
+  |> results_reporters([bdd.new()])
+  |> exit_on_failure()
+  |> run()
 }

@@ -7,24 +7,26 @@
 //// see a second response that the server appends by mistake.
 
 import dream/http/request.{type Request, Post}
-import dream/http/response.{type Response, stream_response, text_response}
-import dream/router.{stream_route}
+import dream/http/response.{
+  type Response, create_stream_response, create_text_response,
+}
+import dream/router.{route_stream}
 import dream/servers/mist/server.{
-  type ServerHandle, listen_with_handle, router, server, stop,
+  type ServerHandle, router, server, start_with_handle, stop,
 }
 import dream_test/suite.{type TestSuite}
 import dream_test/types.{
   type AssertionResult, AssertionFailed, AssertionFailure, AssertionOk,
 }
 import dream_test/unit.{describe, it}
-import gleam/bit_array
+import gleam/bit_array.{from_string}
 import gleam/dynamic.{type Dynamic}
-import gleam/function
-import gleam/int
-import gleam/list
+import gleam/function.{identity}
+import gleam/int.{range}
+import gleam/list.{length, reverse}
 import gleam/option.{None}
-import gleam/string
-import gleam/yielder
+import gleam/string.{contains, inspect, split, starts_with}
+import gleam/yielder.{filter_map}
 
 /// How many requests to send in one test. The failure this guards against
 /// is a race, so one request is not enough to make it show.
@@ -43,28 +45,26 @@ pub fn tests() -> TestSuite {
     it(
       "sends exactly one response when the request body is already buffered",
       fn() {
+        // Arrange
         let port = free_port()
         use handle <- with_echo_server(port)
 
+        // Act
         let failures =
-          int.range(
-            from: 1,
-            to: attempts + 1,
-            with: [],
-            run: fn(failures, attempt) {
-              record_failure(failures, attempt, port)
-            },
-          )
-          |> list.reverse
+          range(from: 1, to: attempts + 1, with: [], run: fn(failures, attempt) {
+            record_failure(failures, attempt, port)
+          })
+          |> reverse
 
         stop(handle)
 
+        // Assert
         case failures {
           [] -> Ok(AssertionOk)
           [first, ..] ->
             assertion_failed(
               "chunked_single_response",
-              int.to_string(list.length(failures))
+              int.to_string(length(failures))
                 <> " of "
                 <> int.to_string(attempts)
                 <> " requests failed, first: "
@@ -90,7 +90,7 @@ fn send_echo_request(port: Int) -> Result(BitArray, Dynamic) {
     <> "\r\n"
     <> "hello"
 
-  request_until_closed(port, bit_array.from_string(payload), socket_timeout_ms)
+  request_until_closed(port, from_string(payload), socket_timeout_ms)
 }
 
 /// Sends one echo request and keeps a message for it when it fails.
@@ -112,19 +112,15 @@ fn check_single_response(
   received: Result(BitArray, Dynamic),
 ) -> Result(Nil, String) {
   case received {
-    Error(reason) -> Error("socket error: " <> string.inspect(reason))
-    Ok(bytes) ->
-      case bit_array.to_string(bytes) {
-        Error(Nil) -> Error("server wrote non UTF-8 bytes")
-        Ok(text) -> check_response_text(text)
-      }
+    Error(reason) -> Error("socket error: " <> inspect(reason))
+    Ok(bytes) -> check_chunk_text(bytes)
   }
 }
 
 fn check_response_text(text: String) -> Result(Nil, String) {
   let status_lines = count_occurrences(text, "HTTP/1.1 ")
-  let starts_with_200 = string.starts_with(text, "HTTP/1.1 200")
-  let has_echoed_chunk = string.contains(text, "5\r\nhello\r\n0\r\n\r\n")
+  let starts_with_200 = starts_with(text, "HTTP/1.1 200")
+  let has_echoed_chunk = contains(text, "5\r\nhello\r\n0\r\n\r\n")
 
   case starts_with_200, has_echoed_chunk, status_lines {
     True, True, 1 -> Ok(Nil)
@@ -133,33 +129,30 @@ fn check_response_text(text: String) -> Result(Nil, String) {
         "expected one 200 response echoing 'hello', got "
         <> int.to_string(status_lines)
         <> " status line(s): "
-        <> string.inspect(text),
+        <> inspect(text),
       )
   }
 }
 
 fn count_occurrences(haystack: String, needle: String) -> Int {
-  list.length(string.split(haystack, needle)) - 1
+  length(split(haystack, needle)) - 1
 }
 
 fn echo_stream_controller(request: Request, _context, _services) -> Response {
   case request.body {
     // The test client sends the whole body, so no item is an Error
     request.Stream(chunks) ->
-      stream_response(
-        200,
-        yielder.filter_map(chunks, function.identity),
-        "text/plain",
-      )
-    request.Text(_text) -> text_response(400, "Expected streaming request body")
+      create_stream_response(200, filter_map(chunks, identity), "text/plain")
+    request.Text(_text) ->
+      create_text_response(400, "Expected streaming request body")
     request.Bytes(_bytes) ->
-      text_response(400, "Expected streaming request body")
+      create_text_response(400, "Expected streaming request body")
   }
 }
 
 fn echo_router() {
   router.router()
-  |> stream_route(
+  |> route_stream(
     method: Post,
     path: "/echo",
     controller: echo_stream_controller,
@@ -174,7 +167,7 @@ fn with_echo_server(
   let result =
     server()
     |> router(echo_router())
-    |> listen_with_handle(port)
+    |> start_with_handle(port)
 
   case result {
     Ok(handle) -> test_fn(handle)
@@ -184,7 +177,7 @@ fn with_echo_server(
         "Failed to start server on port "
           <> int.to_string(port)
           <> ": "
-          <> string.inspect(start_error),
+          <> inspect(start_error),
       )
   }
 }
@@ -211,3 +204,10 @@ fn request_until_closed(
 
 @external(erlang, "port_ffi", "free_port")
 fn free_port() -> Int
+
+fn check_chunk_text(bytes) {
+  case bit_array.to_string(bytes) {
+    Error(Nil) -> Error("server wrote non UTF-8 bytes")
+    Ok(text) -> check_response_text(text)
+  }
+}

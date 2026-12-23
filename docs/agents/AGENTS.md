@@ -41,7 +41,7 @@ These rules come from the Dream guides and from Dream's [design principles](http
 - **Read parameters with the `require_*` functions.** They return an error that you can send back, so you do not need `let assert`.
 - **No nested `case`.** Use a flat `use` chain, or put the inner `case` in a named helper function.
 - **Errors are values.** Return `Result`. Never discard an error with `Error(_)`: bind it and handle it.
-- **Map errors to responses in one place,** for example with `error.to_status_code` and `error.get_error_message` from `dream/http/error`.
+- **Map errors to responses in one place,** for example with `error.error_to_status_code` and `error.get_error_message` from `dream/http/error`.
 - **Models know nothing about HTTP.** A model returns a `Result`, not a `Response`.
 - **Names.** A function name is `{verb}_{noun}`. Do not repeat the module name in the function name. Use full words (`request`, not `req`). Domain abbreviations such as `id`, `http`, `json` and `url` are permitted.
 - **Simple over clever.** Abstract when you have three examples, not one.
@@ -61,7 +61,7 @@ Read [Test your controllers and your app](https://hexdocs.pm/dream/3.0.0/guides/
 - Test the public functions. A private function that no public function reaches is dead code: delete it.
 - A unit test has no database, no network and no files. It is fast and deterministic. Put a test that needs a real service in `test/integration/`, and make it clean up.
 - Each test makes its own request and its own services. Do not share state between tests through a database row or a file.
-- Stop every server that a test starts with `listen_with_handle`, also when an assertion fails. Do not call `listen` in a test: it never returns.
+- Stop every server that a test starts with `start_with_handle`, also when an assertion fails. Do not call `listen` in a test: it never returns.
 - Never sleep to wait for a result. Wait for a message, a monitor, or a call with a timeout. See [Sleep in a test](https://hexdocs.pm/dream/3.0.0/guides/beam.html#sleep-in-a-test) in the BEAM guide.
 
 <!-- Your project: your coverage target, your fixtures, how to start the test database, and which tests need a real service. -->

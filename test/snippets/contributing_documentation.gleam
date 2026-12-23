@@ -1,6 +1,6 @@
 //// A documented public function. Shown in docs/contributing/contributing.md.
 
-import dream/http/response.{type Response, text_response}
+import dream/http/response.{type Response, create_text_response}
 
 /// Creates a plain-text response that greets a person by name.
 ///
@@ -17,5 +17,5 @@ import dream/http/response.{type Response, text_response}
 /// }
 /// ```
 pub fn create_greeting_response(name: String) -> Response {
-  text_response(200, "Hello, " <> name <> "!")
+  create_text_response(200, "Hello, " <> name <> "!")
 }

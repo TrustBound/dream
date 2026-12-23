@@ -1,8 +1,10 @@
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{before_each, describe, it}
-import gleam/result
-import simplifile
+import gleam/result.{try}
+import simplifile.{
+  type FileError, create_directory_all, delete_all, describe_error, read, write,
+}
 
 const test_directory = "tmp/testing_guide_integration"
 
@@ -10,14 +12,20 @@ pub fn tests() -> TestSuite {
   describe("saving users", [
     before_each(fn() {
       // Delete files from earlier runs
-      case simplifile.delete_all([test_directory]) {
+      case delete_all([test_directory]) {
         Ok(_) -> Ok(Nil)
-        Error(_) -> Error("Could not delete test files")
+        Error(reason) ->
+          Error("Could not delete test files. " <> describe_error(reason))
       }
     }),
     it("keeps a user after the request ends", fn() {
       // Uses the real file system
-      save_user(test_directory, "alice", "Alice")
+
+      // Act
+      let actual_value = save_user(test_directory, "alice", "Alice")
+
+      // Assert
+      actual_value
       |> should()
       |> be_equal(Ok("Alice"))
       |> or_fail_with("Should read back the saved user")
@@ -29,9 +37,9 @@ pub fn save_user(
   directory: String,
   id: String,
   name: String,
-) -> Result(String, simplifile.FileError) {
+) -> Result(String, FileError) {
   let path = directory <> "/" <> id <> ".txt"
-  use _ <- result.try(simplifile.create_directory_all(directory))
-  use _ <- result.try(simplifile.write(to: path, contents: name))
-  simplifile.read(path)
+  use _ <- try(create_directory_all(directory))
+  use _ <- try(write(to: path, contents: name))
+  read(path)
 }

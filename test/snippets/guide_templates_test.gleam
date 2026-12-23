@@ -7,28 +7,8 @@ import dream/http/request.{type Request, Get, Http, Http1, Request}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/option
+import gleam/option.{None}
 import snippets/multiple_formats_guide_tasks.{detect_format}
-
-// A request for /tasks/:id, with the id segment as the router gives it
-fn task_request(id_segment: String, headers: List(Header)) -> Request {
-  Request(
-    method: Get,
-    protocol: Http,
-    version: Http1,
-    path: "/tasks/" <> id_segment,
-    query: "",
-    params: [#("id", id_segment)],
-    host: option.None,
-    port: option.None,
-    remote_address: option.None,
-    body: request.Text(""),
-    headers: headers,
-    cookies: [],
-    content_type: option.None,
-    content_length: option.None,
-  )
-}
 
 pub fn tests() -> TestSuite {
   describe("detect_format", [
@@ -72,4 +52,24 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("no extension and no header should give json")
     }),
   ])
+}
+
+// A request for /tasks/:id, with the id segment as the router gives it
+fn task_request(id_segment: String, headers: List(Header)) -> Request {
+  Request(
+    method: Get,
+    protocol: Http,
+    version: Http1,
+    path: "/tasks/" <> id_segment,
+    query: "",
+    params: [#("id", id_segment)],
+    host: None,
+    port: None,
+    remote_address: None,
+    body: request.Text(""),
+    headers: headers,
+    cookies: [],
+    content_type: None,
+    content_length: None,
+  )
 }

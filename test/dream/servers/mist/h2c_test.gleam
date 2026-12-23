@@ -5,24 +5,31 @@
 //// the complete pipeline: router dispatch, controller execution, response
 //// conversion, and mist HTTP/2 frame handling.
 
-import dream/http/request.{type Request, Get, Post}
-import dream/http/response.{type Response, json_response, text_response}
+import dream/http/error.{get_error_message}
+import dream/http/request.{
+  type Request, Get, InvalidUtf8, MalformedBody, Post, ReadFailed,
+}
+import dream/http/response.{
+  type Response, create_json_response, create_text_response,
+}
 import dream/router.{route}
 import dream/servers/mist/server.{
-  type ServerHandle, listen_with_handle, router, server, stop,
+  type ServerHandle, router, server, start_with_handle, stop,
 }
-import dream_http_client/client.{Http2Only, ResponseError}
+import dream_http_client/client.{
+  type ClientRequest, type HttpResponse, type SendError, Header, Http2Only,
+  HttpResponse, ResponseError, body_text, host, method, new, protocols, scheme,
+}
+import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
-import dream_test/types.{
-  type AssertionResult, AssertionFailed, AssertionFailure, AssertionOk,
-}
+import dream_test/types.{type AssertionResult, AssertionFailed, AssertionFailure}
 import dream_test/unit.{describe, it}
-import gleam/erlang/process
-import gleam/http
-import gleam/list
+import gleam/erlang/process.{new_subject, receive, spawn_unlinked}
+import gleam/http.{Http}
+import gleam/list.{any, map}
 import gleam/option.{None}
 import gleam/result
-import gleam/string
+import gleam/string.{contains, inspect, lowercase}
 
 // ============================================================================
 // Tests
@@ -31,188 +38,111 @@ import gleam/string
 pub fn tests() -> TestSuite {
   describe("h2c", [
     it("GET returns correct body over h2c", fn() {
+      // Arrange
       let port = free_port()
       use handle <- with_h2c_server(port)
 
+      // Act
       let result =
         h2c_request("/h2c/hello", port)
         |> client.send()
 
       stop(handle)
-
-      case result {
-        Ok(resp) -> {
-          case
-            resp.status == 200
-            && resp.body == <<"hello from dream over h2c":utf8>>
-          {
-            True -> Ok(AssertionOk)
-            False ->
-              assertion_failed(
-                "h2c_get",
-                "Expected status 200 and body 'hello from dream over h2c', got status "
-                  <> string.inspect(resp.status)
-                  <> " body '"
-                  <> string.inspect(resp.body)
-                  <> "'",
-              )
-          }
-        }
-        Error(err) ->
-          assertion_failed("h2c_get", "Request failed: " <> string.inspect(err))
-      }
+      let actual = result.map(result, get_reply)
+      // Assert
+      actual
+      |> should()
+      |> be_equal(Ok(#(200, <<"hello from dream over h2c":utf8>>)))
+      |> or_fail_with("GET returns correct body over h2c")
     }),
     it("path params work over h2c", fn() {
+      // Arrange
       let port = free_port()
       use handle <- with_h2c_server(port)
 
+      // Act
       let result =
         h2c_request("/h2c/echo/test-value", port)
         |> client.send()
 
       stop(handle)
-
-      case result {
-        Ok(resp) -> {
-          case resp.status == 200 && body_contains(resp, "test-value") {
-            True -> Ok(AssertionOk)
-            False ->
-              assertion_failed(
-                "h2c_path_params",
-                "Expected status 200 with body containing 'test-value', got status "
-                  <> string.inspect(resp.status)
-                  <> " body '"
-                  <> string.inspect(resp.body)
-                  <> "'",
-              )
-          }
-        }
-        Error(err) ->
-          assertion_failed(
-            "h2c_path_params",
-            "Request failed: " <> string.inspect(err),
-          )
-      }
+      let actual = result.map(result, get_reply)
+      // Assert
+      actual
+      |> should()
+      |> be_equal(Ok(#(200, <<"test-value":utf8>>)))
+      |> or_fail_with("path params work over h2c")
     }),
     it("JSON response has correct content-type over h2c", fn() {
+      // Arrange
       let port = free_port()
       use handle <- with_h2c_server(port)
 
+      // Act
       let result =
         h2c_request("/h2c/json", port)
         |> client.send()
 
       stop(handle)
-
-      case result {
-        Ok(resp) -> {
-          let has_json_body = body_contains(resp, "\"greeting\"")
-          let has_json_ct =
-            list.any(resp.headers, fn(h) {
-              let client.Header(name, value) = h
-              string.lowercase(name) == "content-type"
-              && string.contains(value, "application/json")
-            })
-
-          case resp.status == 200 && has_json_body && has_json_ct {
-            True -> Ok(AssertionOk)
-            False ->
-              assertion_failed(
-                "h2c_json",
-                "Expected status 200, JSON body with 'greeting', and application/json content-type. Got status "
-                  <> string.inspect(resp.status)
-                  <> " body '"
-                  <> string.inspect(resp.body)
-                  <> "' headers "
-                  <> string.inspect(resp.headers),
-              )
-          }
-        }
-        Error(err) ->
-          assertion_failed(
-            "h2c_json",
-            "Request failed: " <> string.inspect(err),
-          )
-      }
+      let actual = result.map(result, get_json_reply)
+      // Assert
+      actual
+      |> should()
+      |> be_equal(Ok(#(200, True, True)))
+      |> or_fail_with("JSON response has correct content-type over h2c")
     }),
     it("404 for unknown route over h2c", fn() {
+      // Arrange
       let port = free_port()
       use handle <- with_h2c_server(port)
 
+      // Act
       let result =
         h2c_request("/h2c/nonexistent", port)
         |> client.send()
 
       stop(handle)
-
-      case result {
-        Error(ResponseError(response: client.HttpResponse(status: 404, ..))) ->
-          Ok(AssertionOk)
-        Error(ResponseError(response: client.HttpResponse(status: status, ..))) ->
-          assertion_failed(
-            "h2c_404",
-            "Expected status 404, got " <> string.inspect(status),
-          )
-        Ok(resp) ->
-          assertion_failed(
-            "h2c_404",
-            "Expected error response, got Ok with status "
-              <> string.inspect(resp.status),
-          )
-        Error(err) ->
-          assertion_failed(
-            "h2c_404",
-            "Unexpected error: " <> string.inspect(err),
-          )
-      }
+      let actual = get_response_error_status(result)
+      // Assert
+      actual
+      |> should()
+      |> be_equal(Ok(404))
+      |> or_fail_with("404 for unknown route over h2c")
     }),
     it("POST with body echoes back over h2c", fn() {
+      // Arrange
       let port = free_port()
       use handle <- with_h2c_server(port)
 
       let payload = "h2c-test-payload"
+      // Act
       let result =
         h2c_request("/h2c/echo-body", port)
-        |> client.method(http.Post)
+        |> method(http.Post)
         |> client.body(payload)
         |> client.send()
 
       stop(handle)
-
-      case result {
-        Ok(resp) -> {
-          case resp.status == 200 && body_contains(resp, payload) {
-            True -> Ok(AssertionOk)
-            False ->
-              assertion_failed(
-                "h2c_post_body",
-                "Expected status 200 with body containing '"
-                  <> payload
-                  <> "', got status "
-                  <> string.inspect(resp.status)
-                  <> " body '"
-                  <> string.inspect(resp.body)
-                  <> "'",
-              )
-          }
-        }
-        Error(err) ->
-          assertion_failed(
-            "h2c_post_body",
-            "Request failed: " <> string.inspect(err),
-          )
-      }
+      let actual = result.map(result, get_reply)
+      // Assert
+      actual
+      |> should()
+      |> be_equal(Ok(#(200, <<payload:utf8>>)))
+      |> or_fail_with("POST with body echoes back over h2c")
     }),
     it("concurrent requests succeed over h2c", fn() {
+      // Arrange
       let port = free_port()
       use handle <- with_h2c_server(port)
 
-      let subject1 = process.new_subject()
-      let subject2 = process.new_subject()
-      let subject3 = process.new_subject()
+      let expected = Ok(Ok(#(200, <<"hello from dream over h2c":utf8>>)))
+      let subject1 = new_subject()
+      let subject2 = new_subject()
+      let subject3 = new_subject()
 
+      // Act
       let _pid1 =
-        process.spawn_unlinked(fn() {
+        spawn_unlinked(fn() {
           let result =
             h2c_request("/h2c/hello", port)
             |> client.send()
@@ -220,7 +150,7 @@ pub fn tests() -> TestSuite {
         })
 
       let _pid2 =
-        process.spawn_unlinked(fn() {
+        spawn_unlinked(fn() {
           let result =
             h2c_request("/h2c/hello", port)
             |> client.send()
@@ -228,45 +158,24 @@ pub fn tests() -> TestSuite {
         })
 
       let _pid3 =
-        process.spawn_unlinked(fn() {
+        spawn_unlinked(fn() {
           let result =
             h2c_request("/h2c/hello", port)
             |> client.send()
           process.send(subject3, result)
         })
 
-      let r1 = process.receive(subject1, 10_000)
-      let r2 = process.receive(subject2, 10_000)
-      let r3 = process.receive(subject3, 10_000)
+      let r1 = receive(subject1, 10_000)
+      let r2 = receive(subject2, 10_000)
+      let r3 = receive(subject3, 10_000)
 
       stop(handle)
-
-      case r1, r2, r3 {
-        Ok(Ok(resp1)), Ok(Ok(resp2)), Ok(Ok(resp3)) -> {
-          case
-            resp1.status == 200
-            && resp2.status == 200
-            && resp3.status == 200
-            && resp1.body == <<"hello from dream over h2c":utf8>>
-            && resp2.body == <<"hello from dream over h2c":utf8>>
-            && resp3.body == <<"hello from dream over h2c":utf8>>
-          {
-            True -> Ok(AssertionOk)
-            False ->
-              assertion_failed(
-                "h2c_concurrent",
-                "Not all responses matched. Got: "
-                  <> string.inspect(#(resp1.status, resp2.status, resp3.status)),
-              )
-          }
-        }
-        _, _, _ ->
-          assertion_failed(
-            "h2c_concurrent",
-            "One or more concurrent requests failed: "
-              <> string.inspect(#(r1, r2, r3)),
-          )
-      }
+      let actual = [r1, r2, r3] |> map(get_concurrent_reply)
+      // Assert
+      actual
+      |> should()
+      |> be_equal([expected, expected, expected])
+      |> or_fail_with("concurrent requests succeed over h2c")
     }),
   ])
 }
@@ -275,14 +184,14 @@ pub fn tests() -> TestSuite {
 // Helpers
 // ============================================================================
 
-fn h2c_request(path: String, port: Int) -> client.ClientRequest {
-  client.new()
-  |> client.method(http.Get)
-  |> client.scheme(http.Http)
-  |> client.host("localhost")
+fn h2c_request(path: String, port: Int) -> ClientRequest {
+  new()
+  |> method(http.Get)
+  |> scheme(Http)
+  |> host("localhost")
   |> client.port(port)
   |> client.path(path)
-  |> client.protocols(Http2Only)
+  |> protocols(Http2Only)
 }
 
 fn h2c_router() {
@@ -314,24 +223,25 @@ fn h2c_router() {
 }
 
 fn hello_controller(_request: Request, _context, _services) -> Response {
-  text_response(200, "hello from dream over h2c")
+  create_text_response(200, "hello from dream over h2c")
 }
 
 fn echo_controller(request: Request, _context, _services) -> Response {
   case request.get_param(request, "value") {
-    Ok(param) -> text_response(200, param.value)
-    Error(msg) -> text_response(400, msg)
+    Ok(param) -> create_text_response(200, param.value)
+    Error(reason) -> create_text_response(400, get_error_message(reason))
   }
 }
 
 fn json_controller(_request: Request, _context, _services) -> Response {
-  json_response(200, "{\"greeting\":\"hello from dream over h2c\"}")
+  create_json_response(200, "{\"greeting\":\"hello from dream over h2c\"}")
 }
 
 fn echo_body_controller(request: Request, _context, _services) -> Response {
   case request.get_body_as_string(request) {
-    Ok(body) -> text_response(200, body)
-    Error(Nil) -> text_response(400, "Request body is not text")
+    Ok(body) -> create_text_response(200, body)
+    Error(InvalidUtf8) | Error(ReadFailed(MalformedBody)) ->
+      create_text_response(400, "Request body is not text")
   }
 }
 
@@ -342,7 +252,7 @@ fn with_h2c_server(
   let result =
     server()
     |> router(h2c_router())
-    |> listen_with_handle(port)
+    |> start_with_handle(port)
 
   case result {
     Ok(handle) -> test_fn(handle)
@@ -350,9 +260,9 @@ fn with_h2c_server(
       assertion_failed(
         "with_h2c_server",
         "Failed to start server on port "
-          <> string.inspect(port)
+          <> inspect(port)
           <> ": "
-          <> string.inspect(start_error),
+          <> inspect(start_error),
       )
   }
 }
@@ -374,8 +284,38 @@ fn assertion_failed(
 fn free_port() -> Int
 
 // The response body is bytes. A body that is not text contains no text.
-fn body_contains(response: client.HttpResponse, text: String) -> Bool {
-  client.body_text(response)
-  |> result.map(string.contains(_, text))
+fn body_contains(response: HttpResponse, text: String) -> Bool {
+  body_text(response)
+  |> result.map(contains(_, text))
   |> result.unwrap(False)
+}
+
+fn get_reply(response: HttpResponse) -> #(Int, BitArray) {
+  #(response.status, response.body)
+}
+
+fn get_json_reply(response: HttpResponse) -> #(Int, Bool, Bool) {
+  #(
+    response.status,
+    body_contains(response, "\"greeting\""),
+    any(response.headers, is_json_header),
+  )
+}
+
+fn is_json_header(header: client.Header) -> Bool {
+  let Header(name, value) = header
+  lowercase(name) == "content-type" && contains(value, "application/json")
+}
+
+fn get_response_error_status(
+  result: Result(HttpResponse, SendError),
+) -> Result(Int, String) {
+  case result {
+    Error(ResponseError(response: HttpResponse(status:, ..))) -> Ok(status)
+    other -> Error(inspect(other))
+  }
+}
+
+fn get_concurrent_reply(item: Result(Result(HttpResponse, SendError), Nil)) {
+  result.map(item, result.map(_, get_reply))
 }
