@@ -189,6 +189,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Run the release checks on main in a separate verification job. The publishing job checks the tag and commit again and records the checksum returned by Hex.
+- For a documentation update, verify the version and tag on main before the protected job publishes the documentation.
+- Run CI for pull requests to every branch.
 - The examples, the guides and Dream's dev dependencies use the newest
   Dream packages: `dream_postgres` 3.0 (with its own driver, so
   `dream_postgres_client` is gone), `dream_test` 3.1, `dream_errors` 2.0,

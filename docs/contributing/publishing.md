@@ -31,14 +31,14 @@ To release a version, do these steps in this order:
    git push origin 3.0.1
    ```
 
-4. The "Publish to Hex" workflow (`.github/workflows/publish.yml`) publishes the version to Hex. Then it creates the GitHub release from the release notes file.
+4. The "Dream version tag" workflow checks the tag without a key. The "Publish to Hex" workflow runs from `main`. It checks the tag against the commit of the first workflow and the live `main` branch before publishing the version to Hex. Then it creates the GitHub release from the release notes file.
 
 The workflow does these steps:
 
 1. **Preflight checks** - Runs `.github/scripts/release-preflight.sh` with the tag. The script stops the release before anything is published when one of these is not true:
    - The tag is a bare version `X.Y.Z`
    - The tag is equal to the `version` in `gleam.toml`
-   - The tagged commit is on `main`
+   - For a new publication, the tagged commit is the current tip of `main`. A release already on Hex can finish from an earlier commit on `main`
    - `gleam.toml` has no path or git dependency
    - `releases/release-<version>.md` exists and has a real release date
    - `CHANGELOG.md` has the section `## [<version>]`, and its heading does not say `Unreleased`
@@ -57,7 +57,7 @@ bash .github/scripts/release-preflight.sh 3.0.1
 
 ### Manual Publishing
 
-Start the workflow from the Actions tab of the repository (`workflow_dispatch`). Give the version tag, for example `3.0.1`. The tag must exist on GitHub. The workflow does the same steps.
+Select `main` in the Actions tab of the repository and start the workflow (`workflow_dispatch`). Give the version tag, for example `3.0.1`. The tag must exist on GitHub. The workflow does the same steps.
 
 If the version is on Hex already, the workflow only creates the GitHub release when it is missing. Use this to finish a release that Hex held for approval. See [Release Waits for Approval on Hex](#release-waits-for-approval-on-hex).
 
@@ -147,12 +147,9 @@ The snippet check (`make check-snippets`) fails when a release notes file from v
 
 ### Hex API Key
 
-The workflow requires a `HEX_API_KEY` secret configured in GitHub:
+The publish job reads `HEX_PUBLISH_KEY` from the protected `hex-publish` environment. The Hex key custodian is [@dcrockwell](https://github.com/dcrockwell). Obtain explicit authorization before starting a release. Keep the publishing key out of repository and organization secrets. Use a separate read-only key for dependency checks.
 
-1. Generate API key on [Hex.pm](https://hex.pm)
-2. Add as repository secret: `Settings → Secrets → Actions → New repository secret`
-3. Name: `HEX_API_KEY`
-4. Value: Your Hex API key
+The job verifies the package, version and checksum in the Hex response. Its summary records the package, version, tag, commit, workflow run and Hex checksum. A staged release waits for approval on Hex.
 
 ### Maintainer Access
 
@@ -181,22 +178,12 @@ Can trigger publishes.
 - Did the preflight checks pass? Each failure prints an `Error:` line and a `Fix:` line. Run `bash .github/scripts/release-preflight.sh <version>` on your machine to see the same result
 - Is the version in `gleam.toml` different from the published versions?
 - Did the build, the tests and the snippet check pass?
-- Is `HEX_API_KEY` configured correctly?
+- Does the protected environment supply `HEX_PUBLISH_KEY` to this release?
 - Check GitHub Actions logs for errors
 
 ### Tag on the Wrong Commit
 
-If the preflight check says that the tagged commit is not on `main`, or the tag does not match `gleam.toml`, move the tag. Delete the tag, then push it again on the merged commit:
-
-```bash illustration
-git push origin :refs/tags/3.0.1
-git tag -d 3.0.1
-git fetch origin main
-git tag 3.0.1 origin/main
-git push origin 3.0.1
-```
-
-Do this only when the version is not on Hex yet.
+Keep version tags immutable. If a tag names the wrong commit, leave it in place and stop the release. Correct the version and release notes on a branch, merge to `main`, then use a fresh version tag for the corrected commit.
 
 ### Release Waits for Approval on Hex
 
