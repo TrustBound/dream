@@ -17,6 +17,9 @@ env:
 jobs:
   unit-tests:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       coverage_message: ${{ steps.coverage_badge.outputs.message }}
       coverage_color: ${{ steps.coverage_badge.outputs.color }}
@@ -29,6 +32,17 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Read current review metadata
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p build
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '{title, body, labels}' > build/pull_request.json
 
       # Keep downloaded packages and path dependency fingerprints between runs,
       # so gleam does not ask the Hex API to resolve versions on every run.
@@ -40,10 +54,10 @@ jobs:
           path: |
             build/packages
             examples/*/build/packages
-          key: gleam-packages-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-unit-tests-${{ hashFiles('gleam.toml', 'manifest.toml', 'examples/*/gleam.toml', 'examples/*/manifest.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: gleam-packages-locked-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-unit-tests-${{ hashFiles('gleam.toml', 'manifest.toml', 'examples/*/gleam.toml', 'examples/*/manifest.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            gleam-packages-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-unit-tests-${{ hashFiles('gleam.toml', 'manifest.toml', 'examples/*/gleam.toml', 'examples/*/manifest.toml') }}-
-            gleam-packages-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-unit-tests-
+            gleam-packages-locked-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-unit-tests-${{ hashFiles('gleam.toml', 'manifest.toml', 'examples/*/gleam.toml', 'examples/*/manifest.toml') }}-
+          # Partial downloads from another lock can shadow the requested sources.
 
       - name: Install Erlang and Gleam
         uses: erlef/setup-beam@v1
@@ -51,6 +65,9 @@ jobs:
           otp-version: ${{ env.OTP_VERSION }}
           gleam-version: ${{ env.GLEAM_VERSION }}
           rebar3-version: ${{ env.REBAR3_VERSION }}
+
+      - name: Verify Git sources against the lock
+        run: python3 .github/scripts/check-git-lock.py
 
       - name: Download dependencies
         run: gleam deps download
@@ -71,6 +88,26 @@ jobs:
         env:
           CI: "true"
         run: sh scripts/check.sh
+
+      - name: Check the complete Dream Standards package
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -- check --all --exceptions --numbers --branch="$BRANCH"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # The destination determines whether a full commit pin is allowed.
+            # Verify it still names the exact commit GitHub asked us to review.
+            test "$(git rev-parse --verify "refs/remotes/origin/$GITHUB_BASE_REF")" = "$BASE"
+            set -- "$@" --pull-request=build/pull_request.json --base="origin/$GITHUB_BASE_REF"
+          elif [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ]; then
+            set -- "$@" --base="$BASE"
+          elif [ "$BRANCH" != main ]; then
+            set -- "$@" --base=origin/main
+          fi
+          gleam run -m our_standards -- "$@" --save-result=build/standards.sarif
+          # A problem already present on the base must not pass as a clean run.
+          jq -e 'all(.runs[]; .results == [] and .properties.oldProblems == [] and .properties.recorded == [])' build/standards.sarif
 
       - name: Read coverage for the badge
         # Runs on every event, so a pull request also shows that the JSON
@@ -121,10 +158,10 @@ jobs:
             done
           done
 
-      # Save even when the job fails, so the next run keeps what this run
-      # resolved and downloaded.
+      # A failed resolution can leave sources on disk without an index.
+      # Save only packages from a successful job.
       - name: Save Gleam packages
-        if: always() && steps.gleam-packages.outputs.cache-primary-key != ''
+        if: success() && steps.gleam-packages.outputs.cache-primary-key != ''
         uses: actions/cache/save@v4
         with:
           path: |
@@ -164,10 +201,10 @@ jobs:
           path: |
             build/packages
             examples/*/build/packages
-          key: gleam-packages-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-integration-tests-${{ hashFiles('gleam.toml', 'manifest.toml', 'examples/*/gleam.toml', 'examples/*/manifest.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: gleam-packages-locked-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-integration-tests-${{ hashFiles('gleam.toml', 'manifest.toml', 'examples/*/gleam.toml', 'examples/*/manifest.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            gleam-packages-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-integration-tests-${{ hashFiles('gleam.toml', 'manifest.toml', 'examples/*/gleam.toml', 'examples/*/manifest.toml') }}-
-            gleam-packages-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-integration-tests-
+            gleam-packages-locked-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-integration-tests-${{ hashFiles('gleam.toml', 'manifest.toml', 'examples/*/gleam.toml', 'examples/*/manifest.toml') }}-
+          # Partial downloads from another lock can shadow the requested sources.
 
       - name: Install Erlang and Gleam
         uses: erlef/setup-beam@v1
@@ -212,10 +249,10 @@ jobs:
             done
           done
 
-      # Save even when the job fails, so the next run keeps what this run
-      # resolved and downloaded.
+      # A failed resolution can leave sources on disk without an index.
+      # Save only packages from a successful job.
       - name: Save Gleam packages
-        if: always() && steps.gleam-packages.outputs.cache-primary-key != ''
+        if: success() && steps.gleam-packages.outputs.cache-primary-key != ''
         uses: actions/cache/save@v4
         with:
           path: |
@@ -302,10 +339,10 @@ jobs:
           path: |
             build/packages
             examples/*/build/packages
-          key: gleam-packages-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-tasks-${{ hashFiles('gleam.toml', 'manifest.toml', 'examples/*/gleam.toml', 'examples/*/manifest.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: gleam-packages-locked-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-tasks-${{ hashFiles('gleam.toml', 'manifest.toml', 'examples/*/gleam.toml', 'examples/*/manifest.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            gleam-packages-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-tasks-${{ hashFiles('gleam.toml', 'manifest.toml', 'examples/*/gleam.toml', 'examples/*/manifest.toml') }}-
-            gleam-packages-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-tasks-
+            gleam-packages-locked-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-tasks-${{ hashFiles('gleam.toml', 'manifest.toml', 'examples/*/gleam.toml', 'examples/*/manifest.toml') }}-
+          # Partial downloads from another lock can shadow the requested sources.
 
       - name: Install Erlang and Gleam
         uses: erlef/setup-beam@v1
@@ -362,10 +399,10 @@ jobs:
             done
           done
 
-      # Save even when the job fails, so the next run keeps what this run
-      # resolved and downloaded.
+      # A failed resolution can leave sources on disk without an index.
+      # Save only packages from a successful job.
       - name: Save Gleam packages
-        if: always() && steps.gleam-packages.outputs.cache-primary-key != ''
+        if: success() && steps.gleam-packages.outputs.cache-primary-key != ''
         uses: actions/cache/save@v4
         with:
           path: |

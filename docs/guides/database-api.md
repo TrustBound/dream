@@ -78,9 +78,9 @@ In `examples/database` they are these lines of `gleam.toml`:
 #### The dependencies <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/gleam.toml#L9-L12"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "b7154bd73cfce3bdc3f489192c0be296bc2275b5" }
+dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "1ef5bf28a14b24e9a42a2734c16011d3c5dbcdf6" }
 dream_errors = ">= 2.0.0 and < 3.0.0"
-dream_migrate = { git = "https://github.com/TrustBound/dream_migrate.git", ref = "5a9461083b3ded73a6cfaafcc7019f1ad40b504c" }
+dream_migrate = { git = "https://github.com/TrustBound/dream_migrate.git", ref = "e59ba1638ebd3dc3f9a6175a12d4b6caaf7696bc" }
 envoy = ">= 1.0.0 and < 2.0.0"
 ```
 
@@ -89,7 +89,7 @@ envoy = ">= 1.0.0 and < 2.0.0"
 ```toml
 [dev-dependencies]
 dream_test = ">= 3.1.0 and < 4.0.0"
-dream_model = { git = "https://github.com/TrustBound/dream_model.git", ref = "18d2d63958632af193abf20ddbe0d4812f3c6408" }
+dream_model = { git = "https://github.com/TrustBound/dream_model.git", ref = "d2589a94e90666b09b3f8369520caf6c50febe1b" }
 ```
 
 - [`dream_postgres`](https://github.com/TrustBound/dream_postgres) - The PostgreSQL client of Dream, with its own driver and its connection pool. Every failure is a `dream_errors.Error(PostgresError)`.
@@ -322,13 +322,14 @@ in three small files.
 
 First, create `src/database.gleam`. It starts the connection pool:
 
-### Starting the connection pool <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/database.gleam#L7-L42"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Starting the connection pool <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/database/src/database.gleam#L7-L43"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_postgres/config.{
-  TlsOff, database, default_config, host, password, pool_size, port, tls, user,
+  TlsOff, database, default_config, host, password, port, set_pool_size, tls,
+  user,
 }
-import dream_postgres/error.{describe_error}
+import dream_postgres/error.{format_error}
 import dream_postgres/pool.{type Connection, start_pool}
 import gleam/result.{map, map_error}
 
@@ -354,12 +355,12 @@ pub fn init_database() -> Result(DatabaseService, String) {
   |> database("dream_example_database_db")
   |> user("postgres")
   |> password("postgres")
-  |> pool_size(10)
+  |> set_pool_size(10)
   // The local database of docker-compose.yml has no TLS
   |> tls(TlsOff)
   |> start_pool
   |> map(DatabaseService)
-  |> map_error(describe_error)
+  |> map_error(format_error)
 }
 ```
 

@@ -1,5 +1,7 @@
 # Dependency Compatibility Analysis Report
 
+This is the historical Rangefinder measurement. The release branch now pins Dream Postgres and Dream Quality to the commits in `gleam.toml`. Remeasure both against Hex before promotion to `main`.
+
 **Project**: `.`
 **Generated**: 2026-12-22
 **Duration**: 8m 50s

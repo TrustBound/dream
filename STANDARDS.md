@@ -613,7 +613,7 @@ More: <https://github.com/TrustBound/dream_standards/blob/1.0.0/DREAM_ECOSYSTEM_
 
 ### Imports.NoGitDependency
 
-A package on Hex has no dependency with a Git address.
+Only a release branch can use a Git dependency, pinned to a full commit ID.
 
 **Why?** A published package depends only on Hex packages. It has no path or Git dependency, also not for development.
 

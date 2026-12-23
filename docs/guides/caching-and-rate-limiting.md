@@ -41,7 +41,7 @@ Both apps use [`dream_ets`](https://hexdocs.pm/dream_ets/3.0.0/), a typed layer 
 ### The dependencies <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/cache/gleam.toml#L8-L11"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_ets = { git = "https://github.com/TrustBound/dream_ets.git", ref = "3dd062f0fdaab32aed2ad000862285496bcc275e" }
+dream_ets = { git = "https://github.com/TrustBound/dream_ets.git", ref = "5ece7e0f8ee6b75dd61d734dffcc15d94c45400b" }
 gleam_erlang = ">= 1.0.0 and < 2.0.0"
 gleam_stdlib = ">= 0.44.0 and < 2.0.0"
 gleam_time = ">= 1.5.0 and < 2.0.0"
@@ -200,9 +200,9 @@ pub fn new(
   time_to_live: Duration,
 ) -> Result(ProductCache, EtsError) {
   config.new(name)
-  |> key_string()
+  |> set_string_key()
   |> value(encode_entry, entry_decoder())
-  |> read_concurrency(True)
+  |> set_read_concurrency(True)
   |> create()
   |> map(fn(entries) { ProductCache(entries:, time_to_live:) })
 }
@@ -382,13 +382,13 @@ pub fn new(
   use starts <- try(
     config.new(name <> "_starts")
     |> config.counter()
-    |> config.write_concurrency(True)
+    |> config.set_write_concurrency(True)
     |> config.create(),
   )
   use counts <- result.map(
     config.new(name <> "_counts")
     |> config.counter()
-    |> config.write_concurrency(True)
+    |> config.set_write_concurrency(True)
     |> config.create(),
   )
   RateLimiter(starts:, counts:, config:)
@@ -454,7 +454,7 @@ fn find_first_start(
   client: String,
   now_milliseconds: Int,
 ) -> Result(Int, RateLimitError) {
-  case insert_new(limiter.starts, client, now_milliseconds) {
+  case add_if_absent(limiter.starts, client, now_milliseconds) {
     Ok(True) -> Ok(now_milliseconds)
     Ok(False) -> get_first_start(limiter, client, now_milliseconds)
     Error(error) -> Error(store_failed(error))

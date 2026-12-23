@@ -1,7 +1,7 @@
 //// The product catalog. It stands in for a database: each read waits a set
 //// time, as a query on a busy database can.
 
-import dream_ets/config.{create, key_string, read_concurrency, value}
+import dream_ets/config.{create, set_read_concurrency, set_string_key, value}
 import dream_ets/operations.{get, set}
 import dream_ets/table.{type EtsError, type Table}
 import gleam/dynamic.{type Dynamic, properties}
@@ -48,9 +48,9 @@ pub fn new(
 ) -> Result(Catalog, EtsError) {
   use table <- try(
     config.new(name)
-    |> key_string()
+    |> set_string_key()
     |> value(encode_product, product_decoder())
-    |> read_concurrency(True)
+    |> set_read_concurrency(True)
     |> create(),
   )
   use Nil <- map(

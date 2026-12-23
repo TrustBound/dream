@@ -4,8 +4,8 @@
 import dream_migrate/cli.{run_command_line}
 import dream_migrate/postgres.{postgres}
 import dream_migrate/settings.{command, settings}
-import dream_postgres/config.{NoTimeout, query_timeout}
-import dream_postgres/error.{describe_error}
+import dream_postgres/config.{NoTimeout, set_query_timeout}
+import dream_postgres/error.{format_error}
 import dream_postgres/url.{parse_database_url}
 import envoy.{get}
 import gleam/io.{println_error}
@@ -24,12 +24,12 @@ pub fn main() -> Nil {
   let database =
     get("DATABASE_URL")
     |> replace_error("DATABASE_URL is not set")
-    |> try(fn(url) { parse_database_url(url) |> map_error(describe_error) })
+    |> try(fn(url) { parse_database_url(url) |> map_error(format_error) })
   case database {
     Ok(config) ->
       run_command_line(
         settings() |> command("gleam run -m migrate --"),
-        config |> query_timeout(NoTimeout) |> postgres,
+        config |> set_query_timeout(NoTimeout) |> postgres,
       )
     Error(reason) -> {
       println_error("The migrations did not run: " <> reason)

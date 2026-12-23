@@ -13,7 +13,7 @@ import gleam/option.{type Option}
 
 /// The tables that the functions of this module read and write, the
 /// types that they use, and the fingerprint of their schema when dream_model
-/// generated the module. Give it to `boot_check.check_schema` when the
+/// generated the module. Give it to `boot_check.validate_schema` when the
 /// application starts, to stop with a clear message when the schema changed
 /// after the generation.
 pub const schema_fingerprint =
@@ -174,7 +174,7 @@ WHERE task_id = $1 AND tag_id = $2;",
 }
 
 /// The check of each query of this module. Give the checks of every
-/// model to `boot_check.verify_queries` when the application starts. It runs
+/// model to `boot_check.validate_queries` when the application starts. It runs
 /// no query. It stops with a message that names the query and the column
 /// when a query no longer fits the schema.
 ///

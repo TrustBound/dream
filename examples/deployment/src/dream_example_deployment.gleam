@@ -13,8 +13,8 @@ import dream/http/request.{Get}
 import dream/router.{type Router, route, router}
 import dream/servers/mist/server.{bind, listen}
 import dream_errors.{type Error}
-import dream_postgres/config.{pool_size}
-import dream_postgres/error.{type PostgresError, describe_error}
+import dream_postgres/config.{set_pool_size}
+import dream_postgres/error.{type PostgresError, format_error}
 import dream_postgres/pool.{type Connection, start_pool}
 import dream_postgres/query.{affected, named, query}
 import dream_postgres/url.{parse_database_url}
@@ -76,9 +76,9 @@ fn read_port() -> Result(Int, String) {
 fn connect(database_url: String) -> Result(Connection, String) {
   database_url
   |> parse_database_url
-  |> map(pool_size(_, 5))
+  |> map(set_pool_size(_, 5))
   |> try(start_pool)
-  |> map_error(describe_error)
+  |> map_error(format_error)
 }
 
 fn validate_database(connection: Connection) -> Result(Nil, String) {

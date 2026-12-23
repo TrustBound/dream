@@ -1,7 +1,8 @@
 //// Open the PostgreSQL connection used by the task service.
 
 import dream_postgres/config.{
-  TlsOff, database, default_config, host, password, pool_size, port, tls, user,
+  TlsOff, database, default_config, host, password, port, set_pool_size, tls,
+  user,
 }
 import dream_postgres/pool.{type Connection, start_pool}
 import gleam/io.{println}
@@ -25,7 +26,7 @@ pub fn initialize() -> Connection {
     |> database("tasks_db")
     |> user("postgres")
     |> password("postgres")
-    |> pool_size(10)
+    |> set_pool_size(10)
     // The local database of docker-compose.yml has no TLS
     |> tls(TlsOff)
     |> start_pool

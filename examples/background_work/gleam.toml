@@ -5,7 +5,7 @@ licences = ["MIT"]
 
 [dependencies]
 dream = { path = "../.." }
-dream_ets = { git = "https://github.com/TrustBound/dream_ets.git", ref = "3dd062f0fdaab32aed2ad000862285496bcc275e" }
+dream_ets = { git = "https://github.com/TrustBound/dream_ets.git", ref = "5ece7e0f8ee6b75dd61d734dffcc15d94c45400b" }
 gleam_erlang = ">= 1.0.0 and < 2.0.0"
 gleam_json = ">= 2.2.0 and < 4.0.0"
 gleam_otp = ">= 1.2.0 and < 2.0.0"

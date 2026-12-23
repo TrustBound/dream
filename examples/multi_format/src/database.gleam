@@ -1,9 +1,10 @@
 //// Database Initialization for multi-format example
 
 import dream_postgres/config.{
-  TlsOff, database, default_config, host, password, pool_size, port, tls, user,
+  TlsOff, database, default_config, host, password, port, set_pool_size, tls,
+  user,
 }
-import dream_postgres/error.{describe_error}
+import dream_postgres/error.{format_error}
 import dream_postgres/pool.{type Connection, start_pool}
 import gleam/result.{map, map_error}
 
@@ -29,10 +30,10 @@ pub fn init_database() -> Result(DatabaseService, String) {
   |> database("dream_example_multi_format_db")
   |> user("postgres")
   |> password("postgres")
-  |> pool_size(10)
+  |> set_pool_size(10)
   // The local database of docker-compose.yml has no TLS
   |> tls(TlsOff)
   |> start_pool
   |> map(DatabaseService)
-  |> map_error(describe_error)
+  |> map_error(format_error)
 }

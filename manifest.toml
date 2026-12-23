@@ -15,7 +15,7 @@ packages = [
   { name = "dream_json", version = "2.0.0", build_tools = ["gleam"], requirements = ["gleam_json", "gleam_stdlib", "gleam_time"], otp_app = "dream_json", source = "hex", outer_checksum = "7B7349B51D97BEA508DEAF84EC46B2D720C2A1F27C1238FD39B9DFE590B07F10" },
   { name = "dream_opensearch", version = "4.0.0", build_tools = ["gleam"], requirements = ["dream_http_client", "gleam_http", "gleam_json", "gleam_stdlib"], otp_app = "dream_opensearch", source = "hex", outer_checksum = "F69C6C1B1A77EA982A28CEAF9BB72E9F79CBB26E42D508EB7C1760AB6AF09901" },
   { name = "dream_postgres", version = "3.0.0", build_tools = ["gleam"], requirements = ["dream_errors", "dream_uuid", "gleam_erlang", "gleam_json", "gleam_otp", "gleam_stdlib", "gleam_time", "opentelemetry_api"], source = "git", repo = "https://github.com/TrustBound/dream_postgres.git", commit = "1ef5bf28a14b24e9a42a2734c16011d3c5dbcdf6" },
-  { name = "dream_quality", version = "1.0.0", build_tools = ["gleam"], requirements = ["dream_errors", "glance", "gleam_json", "gleam_stdlib", "glexer", "simplifile", "tom"], otp_app = "dream_quality", source = "hex", outer_checksum = "954FAD9EDE56AC10AF5FADC8826253A83717D8979CEF1F313B04C6BDF9BA2A60" },
+  { name = "dream_quality", version = "1.0.1", build_tools = ["gleam"], requirements = ["dream_errors", "glance", "gleam_json", "gleam_stdlib", "glexer", "simplifile", "tom"], source = "git", repo = "https://github.com/TrustBound/dream_quality.git", commit = "69b0f3457b337b7169fd76923c1d34a97e0654eb" },
   { name = "dream_snippets", version = "1.0.0", build_tools = ["gleam"], requirements = ["gleam_stdlib", "simplifile", "tom"], otp_app = "dream_snippets", source = "hex", outer_checksum = "77912484128E2B5791115E920FA651B78D0D7139A0BD9C222EECD1CC8372EDFC" },
   { name = "dream_socket_server", version = "1.0.1", build_tools = ["gleam"], requirements = ["gleam_erlang", "gleam_otp", "gleam_stdlib", "logging"], otp_app = "dream_socket_server", source = "hex", outer_checksum = "9043F4BAA79086C48BB6A7DC1E0BB8B5E4A555E3CE9E95805489743D2B331D91" },
   { name = "dream_standards", version = "1.0.0", build_tools = ["gleam"], requirements = ["dream_quality", "gleam_stdlib"], otp_app = "dream_standards", source = "hex", outer_checksum = "3458CBC48143B9A0F1059CB1ADA8439F1EE510856C177CC0FBFC13CC79DE6036" },
@@ -54,7 +54,7 @@ dream_http_server = { version = ">= 2.1.0 and < 3.0.0" }
 dream_json = { version = ">= 1.0.0 and < 3.0.0" }
 dream_opensearch = { version = ">= 4.0.0 and < 5.0.0" }
 dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "1ef5bf28a14b24e9a42a2734c16011d3c5dbcdf6" }
-dream_quality = { version = ">= 1.0.0 and < 2.0.0" }
+dream_quality = { git = "https://github.com/TrustBound/dream_quality.git", ref = "69b0f3457b337b7169fd76923c1d34a97e0654eb" }
 dream_snippets = { version = ">= 1.0.0 and < 2.0.0" }
 dream_socket_server = { version = ">= 1.0.1 and < 2.0.0" }
 dream_standards = { version = ">= 1.0.0 and < 2.0.0" }

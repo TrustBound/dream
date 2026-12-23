@@ -1,6 +1,6 @@
 """Run Dream Model in private scratch, then document the example's public API.
 
-The pinned generator puts connections first and emits undocumented constructors.
+Add application-specific usage examples and the names used by these controllers.
 Keep SQL, row decoding, boot checks and schema fingerprints entirely generated.
 The checked mode compares complete files before writing to the source tree.
 """
@@ -14,6 +14,10 @@ import tempfile
 
 
 def render(source, docs):
+    # Replace the generic generated examples with the application examples.
+    source = re.sub(r"(?m)^  /// One row returned by .*\n", "", source)
+    source = re.sub(r"(?ms)^///\n/// ```gleam\n.*?^/// ```\n(?=pub fn )", "", source)
+
     def row(match):
         name = match[1]
         return "  /// " + docs["rows"][name] + "\n" + match[0]

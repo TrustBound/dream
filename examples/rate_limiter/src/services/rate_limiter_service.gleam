@@ -5,7 +5,7 @@
 
 import dream_ets/config
 import dream_ets/helpers.{increment}
-import dream_ets/operations.{delete, get, insert_new, member, to_list}
+import dream_ets/operations.{add_if_absent, delete, get, get_pairs, member}
 import dream_ets/table.{type EtsError, type Table}
 import gleam/int.{parse, to_string}
 import gleam/list.{filter, length, try_each}
@@ -76,13 +76,13 @@ pub fn new(
   use starts <- try(
     config.new(name <> "_starts")
     |> config.counter()
-    |> config.write_concurrency(True)
+    |> config.set_write_concurrency(True)
     |> config.create(),
   )
   use counts <- result.map(
     config.new(name <> "_counts")
     |> config.counter()
-    |> config.write_concurrency(True)
+    |> config.set_write_concurrency(True)
     |> config.create(),
   )
   RateLimiter(starts:, counts:, config:)
@@ -142,7 +142,7 @@ fn find_first_start(
   client: String,
   now_milliseconds: Int,
 ) -> Result(Int, RateLimitError) {
-  case insert_new(limiter.starts, client, now_milliseconds) {
+  case add_if_absent(limiter.starts, client, now_milliseconds) {
     Ok(True) -> Ok(now_milliseconds)
     Ok(False) -> get_first_start(limiter, client, now_milliseconds)
     Error(error) -> Error(store_failed(error))
@@ -204,7 +204,7 @@ fn remove_expired_starts(
   limiter: RateLimiter,
   now_milliseconds: Int,
 ) -> Result(Int, RateLimitError) {
-  use starts <- try(to_list(limiter.starts) |> map_error(store_failed))
+  use starts <- try(get_pairs(limiter.starts) |> map_error(store_failed))
   let idle =
     starts
     |> filter(fn(row) { is_idle(limiter, row, now_milliseconds) })

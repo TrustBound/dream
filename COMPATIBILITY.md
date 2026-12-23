@@ -1,5 +1,7 @@
 # Compatibility
 
+These measurements predate the release pins for Postgres and Quality. See [the contributor guide](CONTRIBUTING.md#check-the-release-dependencies) for the current setup.
+
 | Package             | Minimum | Maximum | Status |
 |---------------------|---------|---------|--------|
 | dream_errors        | 2.0.0   | 2.0.0   | Tested |

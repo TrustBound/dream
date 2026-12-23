@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Pin Dream Postgres 3 and the development checker to full commits on the release branch. CI checks both sources against the lock and uses the pull request destination to enforce Hex on main.
 - Run the release checks on main in a separate verification job. The publishing job checks the tag and commit again and records the checksum returned by Hex.
 - For a documentation update, verify the version and tag on main before the protected job publishes the documentation.
 - Run CI for pull requests to every branch.
@@ -216,14 +217,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `simplifile`. Earlier versions of `marceau` also passed. The tests
   include the development packages. The Git dependency on Dream Postgres
   was held at the same commit throughout the trials.
-- The examples, the guides and Dream's dev dependencies use the newest
-  Dream packages: `dream_postgres` 3.0 (with its own driver, so
-  `dream_postgres_client` is gone), `dream_test` 3.1, `dream_errors` 2.0,
-  `dream_ets` 3.1, `dream_opensearch` 4.1 and `dream_http_client` 6.1. The
-  database examples generate their queries with `dream_model` and run their
-  migrations with `dream_migrate`, in place of `dream_sql_generator` and
-  `cigogne`. Until these versions are on Hex, each is a Git dependency at
-  the tip of its release branch; the release sets them back to Hex ranges.
+- The database examples use Dream Postgres 3, generate queries with Dream
+  Model and run migrations with Dream Migrate. The cache, background work
+  and rate limiter examples use Dream ETS 4. The examples pin the exact
+  commits until those versions are available from Hex.
 
 - Dream's Mist server adapter now uses `dream_http_server` (mist 6.0.3 plus
   our fixes) and, through it, `dream_socket_server` (glisten 9.0.1 plus a

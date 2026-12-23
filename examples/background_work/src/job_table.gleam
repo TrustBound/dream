@@ -5,7 +5,7 @@
 
 import dream_ets/config.{key, value}
 import dream_ets/encoders.{int_decoder, int_encoder}
-import dream_ets/helpers.{increment, new_counter}
+import dream_ets/helpers.{create_counter, increment}
 import dream_ets/operations.{get, set, values}
 import dream_ets/table.{type EtsError, type Table}
 import gleam/dynamic.{type Dynamic, nil, properties}
@@ -61,7 +61,7 @@ pub fn new(name: String) -> Result(JobTable, EtsError) {
     |> value(encode_job, job_decoder())
     |> config.create,
   )
-  use ids <- result.map(new_counter(name <> "_ids"))
+  use ids <- result.map(create_counter(name <> "_ids"))
   JobTable(jobs:, ids:)
 }
 

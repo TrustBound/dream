@@ -2,7 +2,7 @@
 //// that it reads from the catalog in an ETS table for a set time.
 
 import catalog.{type Catalog, type CatalogError, type Product}
-import dream_ets/config.{create, key_string, read_concurrency, value}
+import dream_ets/config.{create, set_read_concurrency, set_string_key, value}
 import dream_ets/operations.{delete, get, set}
 import dream_ets/table.{type EtsError, type Table}
 import gleam/dynamic.{type Dynamic, properties, string}
@@ -48,9 +48,9 @@ pub fn new(
   time_to_live: Duration,
 ) -> Result(ProductCache, EtsError) {
   config.new(name)
-  |> key_string()
+  |> set_string_key()
   |> value(encode_entry, entry_decoder())
-  |> read_concurrency(True)
+  |> set_read_concurrency(True)
   |> create()
   |> map(fn(entries) { ProductCache(entries:, time_to_live:) })
 }

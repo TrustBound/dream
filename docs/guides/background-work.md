@@ -46,7 +46,7 @@ The worker is an actor from `gleam_otp`. The job table uses `dream_ets`. The res
 ### The dependencies <a href="https://github.com/TrustBound/dream/blob/3.0.0/examples/background_work/gleam.toml#L8-L11"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
-dream_ets = { git = "https://github.com/TrustBound/dream_ets.git", ref = "3dd062f0fdaab32aed2ad000862285496bcc275e" }
+dream_ets = { git = "https://github.com/TrustBound/dream_ets.git", ref = "5ece7e0f8ee6b75dd61d734dffcc15d94c45400b" }
 gleam_erlang = ">= 1.0.0 and < 2.0.0"
 gleam_json = ">= 2.2.0 and < 4.0.0"
 gleam_otp = ">= 1.2.0 and < 2.0.0"
@@ -85,7 +85,7 @@ pub fn new(name: String) -> Result(JobTable, EtsError) {
     |> value(encode_job, job_decoder())
     |> config.create,
   )
-  use ids <- result.map(new_counter(name <> "_ids"))
+  use ids <- result.map(create_counter(name <> "_ids"))
   JobTable(jobs:, ids:)
 }
 
