@@ -59,7 +59,7 @@ if ! git rev-parse --verify --quiet "refs/remotes/origin/main^{commit}" >/dev/nu
 fi
 if ! git merge-base --is-ancestor "$TAG_COMMIT" origin/main; then
   fail "the commit of tag $TAG is not on main (not in origin/main)." \
-    "merge the release to main first. Then delete the tag and push it again on the merged commit."
+    "leave the tag in place. Merge the release to main and use a new version for a different commit."
 fi
 echo "✓ Tag $TAG points to a commit on main"
 
@@ -67,7 +67,7 @@ echo "✓ Tag $TAG points to a commit on main"
 # git dependency.
 if grep -nE '^[[:space:]]*[A-Za-z0-9_]+[[:space:]]*=[[:space:]]*\{[^}]*(path|git)[[:space:]]*=' gleam.toml; then
   fail "gleam.toml has a path or git dependency (listed above)." \
-    "change each one to a Hex version range on main, then tag again."
+    "use only Hex ranges on main and release a corrected version."
 fi
 echo "✓ gleam.toml has only Hex dependencies"
 
