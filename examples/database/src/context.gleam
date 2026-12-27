@@ -4,6 +4,7 @@
 
 /// Database context for tracking per-request state
 pub type DatabaseContext {
+  /// The request identifier propagated through database handlers.
   DatabaseContext(request_id: String)
 }
 

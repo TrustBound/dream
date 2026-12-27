@@ -2,23 +2,38 @@
 ////
 //// Common helpers for handling responses in controllers.
 
-import dream/http.{type Error, type Response}
-import dream/http/error
-import dream/http/response.{text_response}
-import dream/http/status
+import dream/http/api.{type Error, type Response}
+import dream/http/error.{
+  BadRequest, Conflict, Forbidden, InternalServerError, NotFound, Unauthorized,
+  UnprocessableContent,
+}
+import dream/http/response.{create_text_response}
+import dream/http/status.{
+  bad_request, conflict, forbidden, internal_server_error, not_found,
+  unauthorized, unprocessable_content,
+}
 
 /// Handle Dream errors and convert to appropriate HTTP responses
-pub fn handle_error(err: Error) -> Response {
-  case err {
-    error.BadRequest(msg) ->
-      text_response(status.bad_request, "Bad Request: " <> msg)
-    error.Unauthorized(_msg) ->
-      text_response(status.unauthorized, "Unauthorized")
-    error.Forbidden(_msg) -> text_response(status.forbidden, "Forbidden")
-    error.NotFound(msg) -> text_response(status.not_found, "Not Found: " <> msg)
-    error.UnprocessableContent(msg) ->
-      text_response(status.unprocessable_content, "Unprocessable: " <> msg)
-    error.InternalServerError(_msg) ->
-      text_response(status.internal_server_error, "Internal Server Error")
+///
+/// ```gleam
+/// import utilities/response_helpers.{handle_error}
+///
+/// pub fn preview(failure) {
+///   handle_error(failure)
+/// }
+/// ```
+pub fn handle_error(failure: Error) -> Response {
+  case failure {
+    BadRequest(message) ->
+      create_text_response(bad_request, "Bad Request: " <> message)
+    Unauthorized(_message) -> create_text_response(unauthorized, "Unauthorized")
+    Forbidden(_message) -> create_text_response(forbidden, "Forbidden")
+    NotFound(message) ->
+      create_text_response(not_found, "Not Found: " <> message)
+    Conflict(message) -> create_text_response(conflict, "Conflict: " <> message)
+    UnprocessableContent(message) ->
+      create_text_response(unprocessable_content, "Unprocessable: " <> message)
+    InternalServerError(_message) ->
+      create_text_response(internal_server_error, "Internal Server Error")
   }
 }

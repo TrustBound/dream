@@ -4,7 +4,7 @@
 
 import dream/http/header.{Header}
 import dream/http/response.{type Response, Response, Text}
-import gleam/option
+import gleam/option.{None, Some}
 
 /// Create a minimal OK response.
 pub fn create_response(status: Int, body: String) -> Response {
@@ -13,7 +13,7 @@ pub fn create_response(status: Int, body: String) -> Response {
     body: Text(body),
     headers: [],
     cookies: [],
-    content_type: option.None,
+    content_type: None,
   )
 }
 
@@ -33,6 +33,6 @@ pub fn create_json_response(status: Int, body: String) -> Response {
     body: Text(body),
     headers: [Header("Content-Type", "application/json")],
     cookies: [],
-    content_type: option.Some("application/json"),
+    content_type: Some("application/json"),
   )
 }

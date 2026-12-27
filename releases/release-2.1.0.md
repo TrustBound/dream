@@ -328,3 +328,6 @@ All packages are available with updated documentation on HexDocs:
 
 **Migration Guide:** See the "Breaking Changes" section above for detailed migration instructions.
 
+## Key Highlights
+
+Use `dream_mock_server` to exercise HTTP clients against a local server.

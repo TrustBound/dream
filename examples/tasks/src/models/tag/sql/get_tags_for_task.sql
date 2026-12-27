@@ -1,5 +1,7 @@
 -- name: get_tags_for_task
 -- Get all tags for a specific task
+-- returns: many GetTagsForTaskRow
+-- params: task_id
 SELECT
   t.id,
   t.name,

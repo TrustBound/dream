@@ -1,0 +1,213 @@
+{
+  "src/models/project/sql.gleam": {
+    "names": {
+      "list_projects": "find_projects"
+    },
+    "rows": {
+      "CreateProjectRow": "The columns returned by `create_project`.",
+      "GetProjectRow": "The columns returned by `get_project`.",
+      "ListProjectsRow": "The columns returned by `list_projects`."
+    },
+    "examples": {
+      "create_project": [
+        "import models/project/sql.{create_project}",
+        "import gleam/option.{Some}",
+        "",
+        "pub fn run_query(connection) {",
+        "  create_project(",
+        "    \"Alex\",",
+        "    Some(\"Weekly review\"),",
+        "    Some(\"#227744\"),",
+        "    connection,",
+        "  )",
+        "}"
+      ],
+      "delete_project": [
+        "import models/project/sql.{delete_project}",
+        "",
+        "pub fn run_query(connection) {",
+        "  delete_project(7, connection)",
+        "}"
+      ],
+      "get_project": [
+        "import models/project/sql.{get_project}",
+        "",
+        "pub fn run_query(connection) {",
+        "  get_project(7, connection)",
+        "}"
+      ],
+      "find_projects": [
+        "import models/project/sql.{find_projects}",
+        "",
+        "pub fn run_query(connection) {",
+        "  find_projects(connection)",
+        "}"
+      ],
+      "queries": [
+        "import models/project/sql.{queries}",
+        "",
+        "pub fn check_statements() {",
+        "  queries()",
+        "}"
+      ]
+    }
+  },
+  "src/models/task/sql.gleam": {
+    "names": {
+      "list_by_project": "find_by_project",
+      "list_tasks": "find_tasks",
+      "toggle_completed": "set_completed",
+      "update_position": "set_position",
+      "update_task": "set_task"
+    },
+    "rows": {
+      "CreateTaskRow": "The columns returned by `create_task`.",
+      "GetTaskRow": "The columns returned by `get_task`.",
+      "ListByProjectRow": "The columns returned by `list_by_project`.",
+      "ListTasksRow": "The columns returned by `list_tasks`.",
+      "ToggleCompletedRow": "The columns returned by `toggle_completed`.",
+      "UpdatePositionRow": "The columns returned by `update_position`.",
+      "UpdateTaskRow": "The columns returned by `update_task`."
+    },
+    "examples": {
+      "create_task": [
+        "import models/task/sql.{create_task}",
+        "import gleam/option.{Some}",
+        "",
+        "pub fn run_query(due_date, connection) {",
+        "  create_task(",
+        "    \"Write the guide\",",
+        "    Some(\"Weekly review\"),",
+        "    False,",
+        "    2,",
+        "    due_date,",
+        "    1,",
+        "    3,",
+        "    connection,",
+        "  )",
+        "}"
+      ],
+      "delete_task": [
+        "import models/task/sql.{delete_task}",
+        "",
+        "pub fn run_query(connection) {",
+        "  delete_task(7, connection)",
+        "}"
+      ],
+      "get_task": [
+        "import models/task/sql.{get_task}",
+        "",
+        "pub fn run_query(connection) {",
+        "  get_task(7, connection)",
+        "}"
+      ],
+      "find_by_project": [
+        "import models/task/sql.{find_by_project}",
+        "",
+        "pub fn run_query(connection) {",
+        "  find_by_project(3, connection)",
+        "}"
+      ],
+      "find_tasks": [
+        "import models/task/sql.{find_tasks}",
+        "",
+        "pub fn run_query(connection) {",
+        "  find_tasks(connection)",
+        "}"
+      ],
+      "set_completed": [
+        "import models/task/sql.{set_completed}",
+        "",
+        "pub fn run_query(connection) {",
+        "  set_completed(7, connection)",
+        "}"
+      ],
+      "set_position": [
+        "import models/task/sql.{set_position}",
+        "",
+        "pub fn run_query(connection) {",
+        "  set_position(7, 1, connection)",
+        "}"
+      ],
+      "set_task": [
+        "import models/task/sql.{set_task}",
+        "import gleam/option.{Some}",
+        "",
+        "pub fn run_query(due_date, connection) {",
+        "  set_task(",
+        "    7,",
+        "    \"Write the guide\",",
+        "    Some(\"Weekly review\"),",
+        "    False,",
+        "    2,",
+        "    due_date,",
+        "    3,",
+        "    connection,",
+        "  )",
+        "}"
+      ],
+      "queries": [
+        "import models/task/sql.{queries}",
+        "",
+        "pub fn check_statements() {",
+        "  queries()",
+        "}"
+      ]
+    }
+  },
+  "src/models/tag/sql.gleam": {
+    "names": {
+      "list_tags": "find_tags"
+    },
+    "rows": {
+      "GetOrCreateTagRow": "The columns returned by `get_or_create_tag`.",
+      "GetTagsForTaskRow": "The columns returned by `get_tags_for_task`.",
+      "ListTagsRow": "The columns returned by `list_tags`."
+    },
+    "examples": {
+      "add_tag_to_task": [
+        "import models/tag/sql.{add_tag_to_task}",
+        "",
+        "pub fn run_query(connection) {",
+        "  add_tag_to_task(7, 4, connection)",
+        "}"
+      ],
+      "get_or_create_tag": [
+        "import models/tag/sql.{get_or_create_tag}",
+        "import gleam/option.{Some}",
+        "",
+        "pub fn run_query(connection) {",
+        "  get_or_create_tag(\"Alex\", Some(\"#227744\"), connection)",
+        "}"
+      ],
+      "get_tags_for_task": [
+        "import models/tag/sql.{get_tags_for_task}",
+        "",
+        "pub fn run_query(connection) {",
+        "  get_tags_for_task(7, connection)",
+        "}"
+      ],
+      "find_tags": [
+        "import models/tag/sql.{find_tags}",
+        "",
+        "pub fn run_query(connection) {",
+        "  find_tags(connection)",
+        "}"
+      ],
+      "remove_tag_from_task": [
+        "import models/tag/sql.{remove_tag_from_task}",
+        "",
+        "pub fn run_query(connection) {",
+        "  remove_tag_from_task(7, 4, connection)",
+        "}"
+      ],
+      "queries": [
+        "import models/tag/sql.{queries}",
+        "",
+        "pub fn check_statements() {",
+        "  queries()",
+        "}"
+      ]
+    }
+  }
+}

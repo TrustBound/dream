@@ -29,7 +29,7 @@ if [ "$USE_CI_POSTGRES" = "true" ]; then
   if [ -d "priv/migrations" ]; then
     echo "Running migrations..."
     gleam deps download
-    gleam run -m cigogne all
+    gleam run -m migrate -- migrate
   fi
   
   # Run tests without docker-compose

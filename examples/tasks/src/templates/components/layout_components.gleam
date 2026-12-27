@@ -6,6 +6,15 @@ import templates/layouts/nav
 import templates/layouts/page
 import templates/layouts/scripts
 
+/// Compose the document layout with the supplied page contents.
+///
+/// ```gleam
+/// import templates/components/layout_components.{build_page}
+///
+/// pub fn render_example() {
+///   build_page("Write the guide", "Read the plan")
+/// }
+/// ```
 pub fn build_page(title: String, content: String) -> String {
   let nav_html = nav.render()
   let main_html = main_wrapper.render(main_content: content)

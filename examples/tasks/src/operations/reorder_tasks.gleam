@@ -1,46 +1,58 @@
 //// Reorder tasks operation - business logic for drag-and-drop reordering
 
 import dream/http/error.{type Error}
-import dream_postgres/client.{type Connection}
-import gleam/list
-import gleam/result
-import models/task/task_model
+import dream_postgres/pool.{type Connection}
+import gleam/list.{reverse}
+import gleam/result.{try}
+import models/task/task_model.{set_position}
 import types/task.{type Task}
 
 /// Reorder a task by moving it to a new position
 /// This operation could be extended to handle complex reordering logic,
 /// such as updating positions of other tasks in the list
+///
+/// ```gleam
+/// import operations/reorder_tasks.{execute}
+///
+/// pub fn preview(database) {
+///   execute(7, 2, database)
+/// }
+/// ```
 pub fn execute(
-  db: Connection,
   task_id: Int,
   new_position: Int,
+  database: Connection,
 ) -> Result(Task, Error) {
-  task_model.update_position(db, task_id, new_position)
+  set_position(task_id, new_position, database)
 }
 
 /// Batch reorder multiple tasks
 /// Useful for drag-and-drop operations that affect multiple items
-pub fn batch_reorder(
-  db: Connection,
+///
+/// ```gleam
+/// import operations/reorder_tasks.{apply_order}
+///
+/// pub fn preview(updates, database) {
+///   apply_order(updates, database)
+/// }
+/// ```
+pub fn apply_order(
   updates: List(#(Int, Int)),
+  database: Connection,
 ) -> Result(List(Task), Error) {
-  batch_reorder_recursive(db, updates, [])
+  apply_order_recursive(updates, [], database)
 }
 
-fn batch_reorder_recursive(
-  db: Connection,
+fn apply_order_recursive(
   updates: List(#(Int, Int)),
   results: List(Task),
+  database: Connection,
 ) -> Result(List(Task), Error) {
   case updates {
-    [] -> Ok(list.reverse(results))
+    [] -> Ok(reverse(results))
     [#(task_id, position), ..rest] -> {
-      use task_item <- result.try(task_model.update_position(
-        db,
-        task_id,
-        position,
-      ))
-      batch_reorder_recursive(db, rest, [task_item, ..results])
+      use task_item <- try(set_position(task_id, position, database))
+      apply_order_recursive(rest, [task_item, ..results], database)
     }
   }
 }

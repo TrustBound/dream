@@ -3,34 +3,50 @@
 //// Pure formatting functions: Post → String
 //// No Result types, no Response types, no error handling.
 
-import dream_json/json_encoders as encoders
-import gleam/json
-import gleam/list
-import gleam/option
+import dream_json/json_encoders.{optional_string, timestamp}
+import gleam/json.{type Json, array, int, object, string, to_string}
+import gleam/list.{map}
+import gleam/option.{Some}
 import types/post.{type Post}
 
 /// Format single post as JSON string
-pub fn to_json(post: Post) -> String {
+///
+/// ```gleam
+/// import views/post_view.{record_to_json}
+///
+/// pub fn render_example(post) {
+///   record_to_json(post)
+/// }
+/// ```
+pub fn record_to_json(post: Post) -> String {
   to_json_object(post)
-  |> json.to_string()
+  |> to_string()
 }
 
 /// Format list of posts as JSON array string
+///
+/// ```gleam
+/// import views/post_view.{list_to_json}
+///
+/// pub fn render_example(posts) {
+///   list_to_json(posts)
+/// }
+/// ```
 pub fn list_to_json(posts: List(Post)) -> String {
-  list.map(posts, to_json_object)
-  |> json.array(from: _, of: identity)
-  |> json.to_string()
+  map(posts, to_json_object)
+  |> array(from: _, of: identity)
+  |> to_string()
 }
 
 // Private helpers - all named functions
 
-fn to_json_object(post: Post) -> json.Json {
-  json.object([
-    #("id", json.int(post.id)),
-    #("user_id", json.int(post.user_id)),
-    #("title", json.string(post.title)),
-    #("content", encoders.optional_string(post.content)),
-    #("created_at", encoders.timestamp(option.Some(post.created_at))),
+fn to_json_object(post: Post) -> Json {
+  object([
+    #("id", int(post.id)),
+    #("user_id", int(post.user_id)),
+    #("title", string(post.title)),
+    #("content", optional_string(post.content)),
+    #("created_at", timestamp(Some(post.created_at))),
   ])
 }
 

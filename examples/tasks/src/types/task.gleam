@@ -2,7 +2,9 @@
 
 import gleam/option.{type Option}
 
+/// A stored task including its current completion state.
 pub type Task {
+  /// Build a task from its persisted fields.
   Task(
     id: Int,
     title: String,
@@ -17,7 +19,9 @@ pub type Task {
   )
 }
 
+/// Editable task fields supplied when creating or updating a task.
 pub type TaskData {
+  /// Build the form input for a task.
   TaskData(
     title: String,
     description: Option(String),

@@ -4,9 +4,9 @@ import dream_test/types.{
   type MatchResult, AssertionFailure, CustomMatcherFailure, MatchFailed, MatchOk,
 }
 import gleam/http/response.{type Response}
-import gleam/list
+import gleam/list.{any, map}
 import gleam/option.{Some}
-import gleam/string
+import gleam/string.{contains, join}
 import mist.{type ResponseData}
 
 /// Check if a mist response has a header containing a substring in its value.
@@ -36,11 +36,7 @@ fn check_header_contains(
   name: String,
   substring: String,
 ) -> MatchResult(Response(ResponseData)) {
-  let has_header =
-    list.any(response.headers, fn(header) {
-      let #(header_name, header_value) = header
-      header_name == name && string.contains(header_value, substring)
-    })
+  let has_header = any(response.headers, matches_header(_, name, substring))
 
   case has_header {
     True -> MatchOk(response)
@@ -65,9 +61,17 @@ fn header_not_found_failure(
 
 fn format_headers(headers: List(#(String, String))) -> String {
   headers
-  |> list.map(fn(header) {
-    let #(header_name, header_value) = header
-    header_name <> ": " <> header_value
+  |> map(fn(header) {
+    let #(get_header_name, get_header_value) = header
+    get_header_name <> ": " <> get_header_value
   })
-  |> string.join(", ")
+  |> join(", ")
+}
+
+fn matches_header(
+  header: #(String, String),
+  name: String,
+  substring: String,
+) -> Bool {
+  header.0 == name && contains(header.1, substring)
 }

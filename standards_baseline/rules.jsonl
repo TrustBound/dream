@@ -1,0 +1,106 @@
+{"rule":"Api.ArgumentOrder","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Api.EachFactOnce","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Api.MistakeDoesNotCompile","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Api.NoFunctionResult","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Api.NoHiddenType","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Api.NoInternalAttribute","severity":"error","settings":{"allow":["opaque"],"callers":["own"]},"include":[],"exclude":[]}
+{"rule":"Api.NoNilError","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Api.NoTextError","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Api.OptionalFactsInPipe","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Api.PublicHasUse","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Api.SharedError","severity":"error","settings":{"shared_type":["dream_errors.Error"],"packages":["dream_errors","dream_quality","dream_test","dream_snippets","dream_http_client","dream_socket_server","dream_ets","dream_json","dream_uuid","dream_config","dream_http_server","dream_opensearch","dream_postgres","dream_standards","dream_quality_matchers","dream","dream_mock_server","dream_model","dream_migrate"]},"include":[],"exclude":[]}
+{"rule":"Checklist.MissingBox","severity":"error","settings":{"items":["A new function does a job that no function of the package does yet.","A closure in src is one of the three exceptions of 3.2.","The section Why This Change Was Made gives the reason, not the diff again.","The title of a commit names its main subject.","Humor is only in the note, and never about a person, a project or a tool.","No Error(_) in src drops a reason.","Errors stay typed, and become text only at a boundary.","Names are full words.","Each function starts with the correct verb.","The noun of a function is plural when it gives more than one item.","A function named as the value that it gives only makes the value.","Each new prefix has a pull request to Dream.","Zero warnings.","The code is formatted.","The subject is first, then what does the work, then labels.","Optional facts are pipe steps.","No two arguments of one call can disagree.","The compiler stops each mistake that it can.","Each public name has a user who needs it, and none is public for a test.","Each case is its own it, with one assertion on the value that Act named.","Each test name states the behavior, and stays true if the code or the test is rewritten.","Each assertion is a matcher.","The tests attack the code.","For a bug fix, the test fails on the old code.","Coverage is 100%.","Each code block has a tested file and a badge.","The changelog has an entry.","Nothing speaks badly of another project.","Each pull request has the correct labels."]},"include":[],"exclude":[]}
+{"rule":"Checklist.OpenBox","severity":"error","settings":{"items":["A new function does a job that no function of the package does yet.","A closure in src is one of the three exceptions of 3.2.","The section Why This Change Was Made gives the reason, not the diff again.","The title of a commit names its main subject.","Humor is only in the note, and never about a person, a project or a tool.","No Error(_) in src drops a reason.","Errors stay typed, and become text only at a boundary.","Names are full words.","Each function starts with the correct verb.","The noun of a function is plural when it gives more than one item.","A function named as the value that it gives only makes the value.","Each new prefix has a pull request to Dream.","Zero warnings.","The code is formatted.","The subject is first, then what does the work, then labels.","Optional facts are pipe steps.","No two arguments of one call can disagree.","The compiler stops each mistake that it can.","Each public name has a user who needs it, and none is public for a test.","Each case is its own it, with one assertion on the value that Act named.","Each test name states the behavior, and stays true if the code or the test is rewritten.","Each assertion is a matcher.","The tests attack the code.","For a bug fix, the test fails on the old code.","Coverage is 100%.","Each code block has a tested file and a badge.","The changelog has an entry.","Nothing speaks badly of another project.","Each pull request has the correct labels."]},"include":[],"exclude":[]}
+{"rule":"Code.Formatted","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Code.NoWarnings","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Docs.ChangelogEntry","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Docs.ConstantDoc","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Docs.ConstructorDoc","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Docs.FenceLanguage","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Docs.FunctionDoc","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Docs.FunctionExample","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Docs.GuideContents","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Docs.ModuleDoc","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Docs.ReadmeExtraSection","severity":"error","settings":{"sections":["What is *?","Features","A Quick Example","Installation","Guides","Requirements","About Dream","Contributing","License"]},"include":[],"exclude":[]}
+{"rule":"Docs.ReadmeMissingSection","severity":"error","settings":{"sections":["What is *?","Features","A Quick Example","Installation","Guides","Requirements","About Dream","Contributing","License"]},"include":[],"exclude":[]}
+{"rule":"Docs.ReadmeSectionOrder","severity":"error","settings":{"sections":["What is *?","Features","A Quick Example","Installation","Guides","Requirements","About Dream","Contributing","License"]},"include":[],"exclude":[]}
+{"rule":"Docs.ReleaseNoteMissingSection","severity":"error","settings":{"sections":["Key Highlights","What's New","Testing","Upgrading","Documentation","Community"]},"include":[],"exclude":[]}
+{"rule":"Docs.SpeakWellOfOthers","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Docs.TestedBlock","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Docs.TypeDoc","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Erlang.NoAnonymousFun","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Errors.NoDroppedReason","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Errors.TextAtBoundary","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Exceptions.NoReason","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Exceptions.Repeated","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Exceptions.UnknownRule","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Exceptions.Unused","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Files.NecessaryFiles","severity":"error","settings":{"paths":["README.md","LICENSE","CHANGELOG.md","CONTRIBUTING.md","CODE_OF_CONDUCT.md","SECURITY.md","docs/guides/","releases/release-*.md","Makefile",".github/workflows/",".gitignore"]},"include":[],"exclude":[]}
+{"rule":"Functions.BoolPrefix","severity":"error","settings":{"prefixes":["is_","has_"]},"include":[],"exclude":[]}
+{"rule":"Functions.ClientPlace","severity":"error","settings":{"types":["Connection","Client","Server"],"place":["last"]},"include":[],"exclude":[]}
+{"rule":"Functions.ClosureException","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Functions.FewPaths","severity":"error","settings":{"max_paths":2},"include":[],"exclude":[]}
+{"rule":"Functions.LookForExisting","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Functions.NoFixedOption","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Functions.NoFixedText","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Git.BlankLineAfterTitle","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Git.BranchPrefix","severity":"error","settings":{"prefixes":["feature/","fix/","release/"],"base":["main"]},"include":[],"exclude":[]}
+{"rule":"Git.CommitSectionOrder","severity":"error","settings":{"headings":["## Why This Change Was Made","## What Was Changed","## Note to Future Engineer"],"free_types":[],"free_type_case":["exact"]},"include":[],"exclude":[]}
+{"rule":"Git.CommitSections","severity":"error","settings":{"headings":["## Why This Change Was Made","## What Was Changed","## Note to Future Engineer"],"free_types":[],"free_type_case":["exact"]},"include":[],"exclude":[]}
+{"rule":"Git.CommitTitle","severity":"error","settings":{"types":["feat","fix","docs","refactor","test","perf","build","ci","chore"],"type_case":["exact"],"scope":["needed"],"scopes":[],"scope_patterns":[],"breaking_mark":["allowed"],"first_letter":["any"]},"include":[],"exclude":[]}
+{"rule":"Git.CorrectLabels","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Git.EmptyCommitSection","severity":"error","settings":{"headings":["## Why This Change Was Made","## What Was Changed","## Note to Future Engineer"],"free_types":[],"free_type_case":["exact"]},"include":[],"exclude":[]}
+{"rule":"Git.ForbiddenFiles","severity":"error","settings":{"patterns":["**/.env","**/.env.*","**/*.pem","**/*.key","**/*.p12"],"allowed":["**/.env.example","test/**/*.pem","test/**/*.key","test/**/*.p12"],"path_case":["any"]},"include":[],"exclude":[]}
+{"rule":"Git.ForbiddenFilesIgnored","severity":"error","settings":{"patterns":["**/.env","**/.env.*","**/*.pem","**/*.key","**/*.p12"],"allowed":["**/.env.example","test/**/*.pem","test/**/*.key","test/**/*.p12"],"path_case":["any"]},"include":[],"exclude":[]}
+{"rule":"Git.HumorInNote","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Git.PullRequestLabel","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Git.ReasonInWhy","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Git.TextBeforeSections","severity":"error","settings":{"headings":["## Why This Change Was Made","## What Was Changed","## Note to Future Engineer"],"free_types":[],"free_type_case":["exact"]},"include":[],"exclude":[]}
+{"rule":"Git.TitleNamesSubject","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Imports.DependencyLevels","severity":"error","settings":{"levels":["dream_errors","dream_quality, dream_test, dream_snippets, dream_http_client, dream_socket_server, dream_ets, dream_json, dream_uuid, dream_config","dream_http_server, dream_opensearch, dream_postgres, dream_standards, dream_quality_matchers","dream, dream_mock_server, dream_model, dream_migrate"]},"include":[],"exclude":[]}
+{"rule":"Imports.ForbiddenDevelopmentDependencies","severity":"error","settings":{"forbidden":["dream_errors: dream_test, dream_quality, dream_standards, dream_snippets","dream_test: dream_quality, dream_standards, dream_snippets","dream_snippets: dream_quality, dream_standards","dream_quality: dream_standards","dream_quality_matchers: dream_standards"]},"include":[],"exclude":[]}
+{"rule":"Imports.ForbiddenImports","severity":"error","settings":{"modules":["*/internal","*/internal/**"]},"include":["test/**"],"exclude":[]}
+{"rule":"Imports.NoGitDependency","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Imports.NoNeedlessQualification","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Imports.NoPathDependency","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Lint.BannedCalls","severity":"error","settings":{"calls":["persistent_term:put","erlang:put","application:set_env"]},"include":["src/**"],"exclude":[]}
+{"rule":"Lint.NoAnonymousLogic","severity":"error","settings":{},"include":["src/**"],"exclude":[]}
+{"rule":"Lint.NoAssert","severity":"error","settings":{},"include":["src/**"],"exclude":[]}
+{"rule":"Lint.NoDroppedError","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Lint.NoEcho","severity":"error","settings":{},"include":["src/**"],"exclude":[]}
+{"rule":"Lint.NoErrorDiscard","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Lint.NoHiddenUnusedParameter","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Lint.NoInspectedError","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Lint.NoKeptCapture","severity":"error","settings":{},"include":["src/**"],"exclude":[]}
+{"rule":"Lint.NoLetAssert","severity":"error","settings":{},"include":["src/**"],"exclude":[]}
+{"rule":"Lint.NoNestedCase","severity":"error","settings":{"max_depth":1},"include":[],"exclude":[]}
+{"rule":"Lint.NoPanic","severity":"error","settings":{},"include":["src/**"],"exclude":[]}
+{"rule":"Lint.NoTodo","severity":"error","settings":{},"include":["src/**"],"exclude":[]}
+{"rule":"Modules.HiddenOutsideInternal","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Modules.InternalFolders","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Modules.NoModuleAndFolder","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Modules.PartOrder","severity":"error","settings":{"order":["imports","types","public_functions","private_functions"]},"include":[],"exclude":[]}
+{"rule":"Naming.BannedFirstWords","severity":"error","settings":{"words":["do","manage"]},"include":[],"exclude":[]}
+{"rule":"Naming.BannedWords","severity":"error","settings":{"words":["ctx","req","res","cfg","msg","val","db","conn","args","err","idx","acc"]},"include":[],"exclude":[]}
+{"rule":"Naming.CorrectVerb","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Naming.FullWords","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Naming.ListedVerb","severity":"error","settings":{"verbs":["create_*","build_*","get_*","walk_*","find_*","count_*","compare_*","set_*","add_*","remove_*","omit_*","trim_*","sort_*","apply_*","split_*","join_*","parse_*","format_*","serialize_*","deserialize_*","is_*","has_*","validate_*","require_*","match_*","route_*","handle_*","recover_from_*","authenticate_*","authorize_*","start_*","run_*","stop_*","shutdown_*","init_*","load_*","save_*","print_*","store_*","restore_*","delete_*","copy_*","*_to_*"],"named_types":["Rule"]},"include":[],"exclude":[]}
+{"rule":"Naming.NoGetFromStorage","severity":"error","settings":{"storage":["simplifile"]},"include":[],"exclude":[]}
+{"rule":"Naming.NoModulePrefix","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Naming.NoPropertyWithoutGet","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Naming.PluralNoun","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Naming.PrefixProposal","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Naming.ValueNameOnlyMakes","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Tests.ArrangeActAssert","severity":"error","settings":{"functions":["dream_test/unit.it","dream_test/unit.skip","dream_test/unit_context.it","dream_test/unit_context.skip"],"sections":["Arrange","Act","Assert"],"optional_sections":["Arrange"]},"include":[],"exclude":[]}
+{"rule":"Tests.AssertionIsMatcher","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Tests.AttackTheCode","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Tests.FailsOnOldCode","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Tests.FullCoverage","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Tests.NameStatesBehavior","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Tests.NoComparedBool","severity":"error","settings":{"matchers":["dream_test/matchers.be_true","dream_test/matchers.be_false"],"steps":["dream_test/matchers.should"]},"include":[],"exclude":[]}
+{"rule":"Tests.NoHiddenCode","severity":"error","settings":{},"include":["test/**"],"exclude":[]}
+{"rule":"Tests.NoLostAssertion","severity":"error","settings":{"assertions":["dream_test/matchers.or_fail_with"]},"include":[],"exclude":[]}
+{"rule":"Tests.OneMatcherPerFile","severity":"error","settings":{"type_name":["dream_test/types.MatchResult"]},"include":["test/**"],"exclude":[]}
+{"rule":"Tests.TestFileForModule","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Tests.WrittenOut","severity":"error","settings":{},"include":[],"exclude":[]}
+{"rule":"Types.NoPairedOptions","severity":"error","settings":{},"include":[],"exclude":[]}

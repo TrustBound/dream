@@ -1,5 +1,7 @@
 -- name: get_task
 -- Get a single task by ID
+-- returns: one GetTaskRow
+-- params: id
 SELECT
   id,
   title,

@@ -1,0 +1,349 @@
+name: Publish to Hex
+
+# The version tag job has no credentials. This workflow runs from main.
+# A maintainer can finish a staged release by selecting main and its tag.
+on:
+  workflow_run:
+    workflows: ["Dream version tag"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The version tag to publish or to finish, for example 3.0.0"
+        required: true
+        type: string
+
+env:
+  # A read-only Hex key. With it, dependency lookups do not hit the limit for requests with no key.
+  HEXPM_READ_API_KEY: ${{ secrets.HEX_READ_API_KEY }}
+  OTP_VERSION: "28"
+  GLEAM_VERSION: "1.19.2"
+  REBAR3_VERSION: "3"
+
+jobs:
+  verify:
+    name: Verify the release without publishing credentials
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.path == '.github/workflows/version-tag.yml'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      release_commit: ${{ steps.version_check.outputs.release_commit }}
+      should_publish: ${{ steps.version_check.outputs.should_publish }}
+      details: ${{ steps.version_check.outputs.details }}
+    env:
+      PACKAGE: dream
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.workflow_run.display_title }}
+      SOURCE_COMMIT: ${{ github.event.workflow_run.head_sha }}
+
+    steps:
+      - name: Validate the release reference
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          [[ "$GITHUB_REPOSITORY" == "TrustBound/$PACKAGE" ]] || exit 1
+
+      - name: Check out the trusted workflow commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the handoff
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          commit=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          git merge-base --is-ancestor "$commit" FETCH_HEAD
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            test "$commit" = "$SOURCE_COMMIT"
+          else
+            test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          fi
+          echo "RELEASE_COMMIT=$commit" >> "$GITHUB_ENV"
+
+      - name: Preflight checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          git checkout --detach "$RELEASE_COMMIT"
+          # A staged tag may be older. Run only the checks from trusted main.
+          git restore --source="$GITHUB_SHA" -- .github/scripts/release-preflight.sh
+          test "$(sed -n 's/^name = "\(.*\)"/\1/p' gleam.toml)" = "$PACKAGE"
+          bash .github/scripts/release-preflight.sh "$TAG"
+
+      - name: Check if version exists on Hex
+        id: version_check
+        run: |
+          set -euo pipefail
+          echo "release_commit=$RELEASE_COMMIT" >> "$GITHUB_OUTPUT"
+          metadata="$RUNNER_TEMP/hex-release.json"
+          # Check if this version already exists on Hex. One request, no
+          # retries: a failed request fails the job.
+          if ! HTTP_RESPONSE=$(curl -sS -o "$metadata" -w "%{http_code}" \
+            --max-time 10 \
+            "https://hex.pm/api/packages/$PACKAGE/releases/$TAG"); then
+            echo "Error: Failed to check Hex API"
+            exit 1
+          fi
+
+          # Handle HTTP status codes
+          case "$HTTP_RESPONSE" in
+            200)
+              echo "✓ Version $TAG already exists on Hex, skipping publish"
+              # Forward only the public fields needed for the release record.
+              details=$(jq -ce '{package_url,version,checksum}' "$metadata")
+              printf 'details=%s\n' "$details" >> "$GITHUB_OUTPUT"
+              echo "should_publish=false" >> "$GITHUB_OUTPUT"
+              ;;
+            404)
+              test "$GITHUB_SHA" = "$RELEASE_COMMIT"
+              test "$(git rev-parse FETCH_HEAD)" = "$RELEASE_COMMIT" || {
+                echo "The unpublished version must point to the current main commit." >&2
+                exit 1
+              }
+              echo "✓ Version $TAG not found on Hex, will publish"
+              echo "should_publish=true" >> "$GITHUB_OUTPUT"
+              ;;
+            429)
+              echo "Error: Hex API rate limit exceeded (HTTP 429)"
+              exit 1
+              ;;
+            5*)
+              echo "Error: Hex API server error (HTTP $HTTP_RESPONSE)"
+              exit 1
+              ;;
+            *)
+              echo "Error: Unexpected HTTP status from Hex API: $HTTP_RESPONSE"
+              exit 1
+              ;;
+          esac
+
+      - name: Install Erlang and Gleam
+        if: steps.version_check.outputs.should_publish == 'true'
+        uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          gleam-version: ${{ env.GLEAM_VERSION }}
+          rebar3-version: ${{ env.REBAR3_VERSION }}
+
+      - name: Download dependencies
+        if: steps.version_check.outputs.should_publish == 'true'
+        run: gleam deps download
+
+      - name: Build project
+        if: steps.version_check.outputs.should_publish == 'true'
+        run: gleam build
+
+      - name: Run tests
+        if: steps.version_check.outputs.should_publish == 'true'
+        run: make test-unit
+
+      # A release must not ship a doc code block that does not match its
+      # tested snippet. See docs/contributing/contributing.md.
+      - name: Check docs code blocks against tested snippets
+        if: steps.version_check.outputs.should_publish == 'true'
+        run: make check-snippets
+
+  publish:
+    name: Publish Package to Hex
+    needs: verify
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (needs.verify.outputs.should_publish == 'true' ||
+       needs.verify.outputs.should_publish == 'false')
+    environment: hex-publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      PACKAGE: dream
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.workflow_run.display_title }}
+      SOURCE_COMMIT: ${{ github.event.workflow_run.head_sha }}
+      SHOULD_PUBLISH: ${{ needs.verify.outputs.should_publish }}
+      VERIFIED_COMMIT: ${{ needs.verify.outputs.release_commit }}
+
+    steps:
+      - name: Validate the release reference
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          [[ "$GITHUB_REPOSITORY" == "TrustBound/$PACKAGE" ]] || exit 1
+
+      - name: Check out the trusted workflow commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the handoff
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          commit=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          git merge-base --is-ancestor "$commit" FETCH_HEAD
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            test "$commit" = "$SOURCE_COMMIT"
+          else
+            test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          fi
+          test "$commit" = "$VERIFIED_COMMIT"
+          echo "RELEASE_COMMIT=$commit" >> "$GITHUB_ENV"
+
+      - name: Preflight checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$SHOULD_PUBLISH" == true ]]; then
+            test "$GITHUB_SHA" = "$RELEASE_COMMIT"
+            test "$(git rev-parse FETCH_HEAD)" = "$RELEASE_COMMIT"
+          fi
+          git checkout --detach "$RELEASE_COMMIT"
+          # A staged tag may be older. Run only the checks from trusted main.
+          git restore --source="$GITHUB_SHA" -- .github/scripts/release-preflight.sh
+          test "$(sed -n 's/^name = "\(.*\)"/\1/p' gleam.toml)" = "$PACKAGE"
+          bash .github/scripts/release-preflight.sh "$TAG"
+
+      - name: Install Erlang and Gleam
+        if: needs.verify.outputs.should_publish == 'true'
+        uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          gleam-version: ${{ env.GLEAM_VERSION }}
+          rebar3-version: ${{ env.REBAR3_VERSION }}
+
+      - name: Download dependencies
+        if: needs.verify.outputs.should_publish == 'true'
+        run: gleam deps download
+
+      - name: Publish to Hex
+        if: needs.verify.outputs.should_publish == 'true'
+        env:
+          HEXPM_API_KEY: ${{ secrets.HEX_PUBLISH_KEY }}
+        run: |
+          if [ -z "$HEXPM_API_KEY" ]; then
+            echo "Error: Set HEX_PUBLISH_KEY in the hex-publish environment"
+            exit 1
+          fi
+          set -euo pipefail
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse FETCH_HEAD)" = "$RELEASE_COMMIT"
+          test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
+          test -z "$(git status --porcelain --untracked-files=all -- gleam.toml src)"
+          gleam publish --yes
+
+      - name: Check that the version is public on Hex
+        # Hex can hold a release for approval ("staged"), for example the
+        # first release of a new package. Then gleam publish prints success,
+        # but the API answers 404 until an owner approves the release.
+        id: hex_public
+        env:
+          DETAILS: ${{ needs.verify.outputs.details }}
+        run: |
+          if [ "$SHOULD_PUBLISH" != "true" ]; then
+            printf '%s\n' "$DETAILS" > "$RUNNER_TEMP/hex-release.json"
+            echo "✓ Version $TAG was on Hex before this run"
+            echo "public=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          metadata="$RUNNER_TEMP/hex-release.json"
+          # One request, no retries.
+          if ! HTTP_RESPONSE=$(curl -sS -o "$metadata" -w "%{http_code}" \
+            --max-time 10 \
+            "https://hex.pm/api/packages/$PACKAGE/releases/$TAG"); then
+            echo "Error: Failed to check Hex API after the publish"
+            echo "Fix: when Hex shows $PACKAGE $TAG, start this workflow by hand with the tag $TAG."
+            exit 1
+          fi
+
+          case "$HTTP_RESPONSE" in
+            200)
+              echo "✓ Version $TAG is public on Hex"
+              echo "public=true" >> "$GITHUB_OUTPUT"
+              ;;
+            404)
+              MESSAGE="Hex holds $PACKAGE $TAG for approval (staged release). The GitHub release is not created yet. After an owner approves the release on Hex, start this workflow by hand with the tag $TAG."
+              echo "::notice title=Release waits for approval on Hex::$MESSAGE"
+              echo "## ⏳ $PACKAGE $TAG waits for approval on Hex" >> "$GITHUB_STEP_SUMMARY"
+              echo "" >> "$GITHUB_STEP_SUMMARY"
+              echo "$MESSAGE" >> "$GITHUB_STEP_SUMMARY"
+              echo "" >> "$GITHUB_STEP_SUMMARY"
+              echo "**Hex:** https://hex.pm/packages/$PACKAGE" >> "$GITHUB_STEP_SUMMARY"
+              echo "public=false" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "Error: Unexpected HTTP status from Hex API after the publish: $HTTP_RESPONSE"
+              echo "Fix: when Hex shows $PACKAGE $TAG, start this workflow by hand with the tag $TAG."
+              exit 1
+              ;;
+          esac
+
+      - name: Verify Hex metadata and record the release
+        if: steps.hex_public.outputs.public == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git restore --source="$GITHUB_SHA" -- .github/scripts/record-release.sh
+          bash .github/scripts/record-release.sh "$RUNNER_TEMP/hex-release.json"
+
+      - name: Build documentation
+        if: needs.verify.outputs.should_publish == 'true' && steps.hex_public.outputs.public == 'true'
+        run: gleam docs build
+
+      - name: Publish documentation
+        if: needs.verify.outputs.should_publish == 'true' && steps.hex_public.outputs.public == 'true'
+        env:
+          HEXPM_API_KEY: ${{ secrets.HEX_PUBLISH_KEY }}
+        run: |
+          if [ -z "$HEXPM_API_KEY" ]; then
+            echo "Error: Set HEX_PUBLISH_KEY in the hex-publish environment"
+            exit 1
+          fi
+          echo "Waiting for Hex to process the package..."
+          sleep 10
+          gleam docs publish
+
+      - name: Create the GitHub release
+        if: steps.hex_public.outputs.public == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "✓ The GitHub release $TAG exists already, nothing to do"
+            exit 0
+          fi
+          git show "$RELEASE_COMMIT:releases/release-$TAG.md" > "$RUNNER_TEMP/release-notes.md"
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
+          echo "✓ Created the GitHub release $TAG"
+
+      - name: Summary
+        if: steps.hex_public.outputs.public == 'true'
+        run: |
+          {
+            echo "## 📦 $PACKAGE $TAG is released"
+            echo ""
+            echo "**Version:** $TAG"
+            echo "**Package:** $PACKAGE"
+            echo ""
+            echo "**Hex:** https://hex.pm/packages/$PACKAGE/$TAG"
+            echo "**Docs:** https://hexdocs.pm/$PACKAGE/$TAG"
+            echo "**GitHub release:** $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          } >> "$GITHUB_STEP_SUMMARY"

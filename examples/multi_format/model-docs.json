@@ -1,0 +1,34 @@
+{
+  "src/sql.gleam": {
+    "names": {
+      "list_products": "find_products"
+    },
+    "rows": {
+      "GetProductRow": "The columns returned by `get_product`.",
+      "ListProductsRow": "The columns returned by `list_products`."
+    },
+    "examples": {
+      "get_product": [
+        "import sql.{get_product}",
+        "",
+        "pub fn run_query(connection) {",
+        "  get_product(7, connection)",
+        "}"
+      ],
+      "find_products": [
+        "import sql.{find_products}",
+        "",
+        "pub fn run_query(connection) {",
+        "  find_products(connection)",
+        "}"
+      ],
+      "queries": [
+        "import sql.{queries}",
+        "",
+        "pub fn check_statements() {",
+        "  queries()",
+        "}"
+      ]
+    }
+  }
+}

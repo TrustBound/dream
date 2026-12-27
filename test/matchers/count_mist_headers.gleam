@@ -2,7 +2,7 @@
 
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
 import gleam/http/response.{type Response}
-import gleam/list
+import gleam/list.{filter, length}
 import mist.{type ResponseData}
 
 /// Count headers with the given name, returning the count for further assertions.
@@ -26,8 +26,8 @@ pub fn count_mist_headers(
     MatchOk(response) -> {
       let count =
         response.headers
-        |> list.filter(fn(header) { header.0 == name })
-        |> list.length()
+        |> filter(fn(header) { header.0 == name })
+        |> length()
       MatchOk(count)
     }
   }

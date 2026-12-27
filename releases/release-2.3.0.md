@@ -135,7 +135,7 @@ Routes like `/products.{json,xml}` now work as expected. No code changes needed 
 
 All 239 tests pass with the new framework:
 
-```
+```text
 Summary: 239 run, 0 failed, 239 passed
 ```
 
@@ -162,3 +162,7 @@ Test categories:
 ---
 
 **Full Changelog:** [CHANGELOG.md](https://github.com/TrustBound/dream/blob/main/CHANGELOG.md)
+
+## What's New
+
+Dream uses `dream_test` to run its tests.

@@ -65,3 +65,18 @@ All packages are available with updated documentation on HexDocs:
 
 **Full Changelog:** [CHANGELOG.md](https://github.com/TrustBound/dream/blob/main/CHANGELOG.md)
 
+## Key Highlights
+
+The Dream logo renders correctly in the packaged documentation.
+
+## What's New
+
+The corrected image reference changes only the documentation.
+
+## Testing
+
+Check that the logo loads on the rendered HexDocs page.
+
+## Community
+
+When [reporting a problem](https://github.com/TrustBound/dream/issues), include the Dream 1.0.1 version and a minimal reproduction.

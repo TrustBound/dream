@@ -1,5 +1,7 @@
 -- name: update_task
 -- Update a task
+-- returns: one UpdateTaskRow
+-- params: id, title, description, completed, priority, due_date, project_id
 UPDATE tasks
 SET
   title = $2,

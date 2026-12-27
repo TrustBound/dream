@@ -1,13 +1,13 @@
 # Docker Compose database connection URL
-DATABASE_URL = postgres://postgres:postgres@localhost:5435/dream_example_multi_format_db
+DATABASE_URL = postgres://postgres:postgres@localhost:5435/dream_example_multi_format_db?sslmode=disable
 
-.PHONY: run test test-integration clean db-up db-down db-logs db-shell db-reset squirrel migrate migrate-up migrate-down migrate-new
+.PHONY: run test test-integration clean db-up db-down db-logs db-shell db-reset models migrate migrate-down migrate-new matcha
 
 run:
 	@gleam run -m main
 
 test:
-	@gleam test
+	@make test-integration
 
 test-integration:
 	@echo "=== Running integration tests ==="
@@ -17,11 +17,8 @@ test-integration:
 			echo "ERROR: Docker is not running. Please start Docker Desktop and try again."; \
 			exit 1; \
 		fi; \
-		echo "Killing any existing servers..."; \
-		pkill -9 -f "gleam run.*main" 2>/dev/null || true; \
-		pkill -9 -f "dream_example_multi_format" 2>/dev/null || true; \
-		lsof -ti:3000 | xargs kill -9 2>/dev/null || true; \
-		sleep 2; \
+		echo "Stopping the server of an earlier run..."; \
+		../../integration/example-server.sh stop build/server.pid; \
 		echo "Setting up database..."; \
 		docker-compose down -v > /dev/null 2>&1 || true; \
 		sleep 1; \
@@ -45,46 +42,24 @@ test-integration:
 		echo "Running migrations..."; \
 		docker-compose exec -T postgres psql -U postgres -c "DROP DATABASE IF EXISTS dream_example_multi_format_db;" > /dev/null 2>&1; \
 		docker-compose exec -T postgres psql -U postgres -c "CREATE DATABASE dream_example_multi_format_db;" > /dev/null 2>&1; \
-		export DATABASE_URL="$(DATABASE_URL)" && gleam run -m cigogne all || { echo "Migration failed"; docker-compose down; exit 1; }; \
+		export DATABASE_URL="$(DATABASE_URL)" && gleam run -m migrate -- migrate || { echo "Migration failed"; docker-compose down; exit 1; }; \
 	else \
 		echo "Using CI PostgreSQL service..."; \
 	fi
 	echo "Building Gleam application..."; \
-	make clean > /dev/null 2>&1 || true; \
-	gleam build > /dev/null 2>&1; \
+	rm -rf build/dev build/prod; \
+	output=$$(gleam build 2>&1) || { echo "$$output"; exit 1; }; \
+	echo "Checking that src/sql.gleam is the code that Dream Model generates..."; \
+	sh test/integration/sql.sh || exit 1; \
 	echo "Starting server in background..."; \
-	gleam run -m main > /tmp/multi_format_test.log 2>&1 & \
-	SERVER_PID=$$!; \
-	echo "Server PID: $$SERVER_PID"; \
-	echo "Waiting for server to be ready..."; \
-	for i in $$(seq 1 30); do \
-		if curl -s http://localhost:3000/products > /dev/null 2>&1; then \
-			echo "Server is ready!"; \
-			break; \
-		fi; \
-		if [ $$i -eq 30 ]; then \
-			echo "Server failed to start"; \
-			tail -20 /tmp/multi_format_test.log; \
-			kill $$SERVER_PID 2>/dev/null || true; \
-			docker-compose down; \
-			exit 1; \
-		fi; \
-		sleep 1; \
-	done; \
-	echo "Running Cucumber tests..."; \
-	mix deps.get > /dev/null 2>&1 && MIX_ENV=test mix test; \
-	TEST_EXIT=$$?; \
-	echo "Stopping server..."; \
-	kill $$SERVER_PID 2>/dev/null || true; \
-	sleep 2; \
-	kill -9 $$SERVER_PID 2>/dev/null || true; \
-	lsof -ti:3000 2>/dev/null | xargs -r kill -9 2>/dev/null || true; \
+	../../integration/run-scenarios.sh multi_format 3000 main http1; \
+	FIRST_EXIT=$$?; \
+	../../integration/run-scenarios.sh multi_format 3000 tls_main http2; \
+	SECOND_EXIT=$$?; \
 	if [ -z "$$CI" ]; then \
-		pkill -9 -f "dream_example_multi_format" 2>/dev/null || true; \
-		sleep 1; \
 		docker-compose down > /dev/null 2>&1 || true; \
 	fi; \
-	exit $$TEST_EXIT
+	[ $$FIRST_EXIT -eq 0 ] && [ $$SECOND_EXIT -eq 0 ]
 
 clean:
 	@gleam clean
@@ -93,10 +68,15 @@ clean:
 	@find build -name "*.beam" -type f -delete 2>/dev/null || true
 
 # Docker Compose commands for PostgreSQL
+# In CI, PostgreSQL is a service of the job, on the same port.
 db-up:
-	@docker-compose up -d postgres
-	@echo "Waiting for PostgreSQL to be ready..."
-	@timeout 30 bash -c 'until docker-compose exec -T postgres pg_isready -U postgres; do sleep 1; done' || true
+	@if [ -n "$$CI" ]; then \
+		echo "PostgreSQL runs as a service of the CI job"; \
+	else \
+		docker-compose up -d postgres; \
+		echo "Waiting for PostgreSQL to be ready..."; \
+		timeout 30 bash -c 'until docker-compose exec -T postgres pg_isready -U postgres; do sleep 1; done' || true; \
+	fi
 
 db-down:
 	@docker-compose down
@@ -113,20 +93,21 @@ db-reset:
 	@echo "Waiting for PostgreSQL to be ready..."
 	@timeout 30 bash -c 'until docker-compose exec -T postgres pg_isready -U postgres; do sleep 1; done' || true
 
-# Generate type-safe SQL code with Squirrel
-squirrel:
-	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m squirrel
+# Generate the model modules from the .sql files with Dream Model
+models:
+	@export DATABASE_URL="$(DATABASE_URL)" && python3 ../../scripts/generate_models.py
 
-# Migration commands using cigogne
+# Migration commands of Dream Migrate (src/migrate.gleam)
 migrate:
-	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m cigogne all
+	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m migrate -- migrate
 
-migrate-up:
-	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m cigogne up
 
 migrate-down:
-	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m cigogne down
+	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m migrate -- down
 
 migrate-new:
-	@gleam run -m cigogne new --name $(name)
+	@export DATABASE_URL="$(DATABASE_URL)" && gleam run -m migrate -- create $(name)
 
+# Compile the Matcha templates and format the generated modules
+matcha:
+	@python3 ../../scripts/format_templates.py src && gleam format src

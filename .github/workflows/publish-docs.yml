@@ -4,62 +4,68 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to publish docs for (leave empty to use gleam.toml version)"
+        description: "Confirm the version on main or leave empty to use gleam.toml"
         required: false
         type: string
 
 env:
+  # A read-only Hex key. With it, dependency lookups do not hit the limit for requests with no key.
+  HEXPM_READ_API_KEY: ${{ secrets.HEX_READ_API_KEY }}
   OTP_VERSION: "28"
   GLEAM_VERSION: "1.19.2"
   REBAR3_VERSION: "3"
 
-jobs:
-  publish-docs:
-    name: Publish Documentation to Hex
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write # Allow creating git tags
+  PACKAGE: dream
+  REQUESTED_VERSION: ${{ inputs.version }}
 
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify documentation on main
+    if: github.ref == 'refs/heads/main' && github.repository == 'TrustBound/dream'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Checkout code
+      - name: Check out the trusted workflow commit
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Determine version
+      - name: Match the main version and its release tag
         id: version
+        shell: bash
         run: |
-          if [ -n "${{ inputs.version }}" ]; then
-            VERSION="${{ inputs.version }}"
-          else
-            VERSION=$(grep '^version = ' gleam.toml | sed 's/version = "\(.*\)"/\1/')
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          test "$(sed -n 's/^name = "\(.*\)"/\1/p' gleam.toml)" = "$PACKAGE"
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' gleam.toml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ -n "$REQUESTED_VERSION" ]]; then
+            test "$REQUESTED_VERSION" = "$version"
           fi
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "Publishing docs for version: $VERSION"
-
-      - name: Create git tag if needed
-        run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          TAG="${VERSION}"
-
-          # Check if tag already exists
-          if git rev-parse "${TAG}" >/dev/null 2>&1; then
-            echo "✓ Tag ${TAG} already exists"
-          else
-            echo "Creating git tag: ${TAG}"
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git tag -a "${TAG}" -m "Release Dream ${VERSION}"
-            git push origin "${TAG}"
-            echo "✓ Successfully created and pushed tag: ${TAG}"
-          fi
+          commit=$(git rev-parse --verify "refs/tags/$version^{commit}")
+          git merge-base --is-ancestor "$commit" "$GITHUB_SHA"
+          test "$(git show "$commit:gleam.toml" | sed -n 's/^name = "\(.*\)"/\1/p')" = "$PACKAGE"
+          test "$(git show "$commit:gleam.toml" | sed -n 's/^version = "\(.*\)"/\1/p')" = "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "TAG=$version" >> "$GITHUB_ENV"
+          echo "RELEASE_COMMIT=$commit" >> "$GITHUB_ENV"
 
       - name: Verify package exists on Hex
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
+          set -euo pipefail
+          VERSION="$TAG"
           echo "Checking if dream@${VERSION} exists on Hex..."
 
-          HTTP_RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" \
+          HTTP_RESPONSE=$(curl -s -o "$RUNNER_TEMP/hex-release.json" -w "%{http_code}" \
             --max-time 10 \
             --retry 3 \
             --retry-delay 2 \
@@ -73,6 +79,9 @@ jobs:
             exit 1
           fi
 
+      - name: Verify the package, tag and Hex checksum
+        run: bash .github/scripts/record-release.sh "$RUNNER_TEMP/hex-release.json"
+
       - name: Install Erlang and Gleam
         uses: erlef/setup-beam@v1
         with:
@@ -83,29 +92,73 @@ jobs:
       - name: Download dependencies
         run: gleam deps download
 
+      # The docs must not show a code block that does not match its tested
+      # snippet. See docs/contributing/contributing.md.
+      - name: Check docs code blocks against tested snippets
+        run: make check-snippets
+
       - name: Build documentation
         run: gleam docs build
 
+  publish-docs:
+    name: Publish verified documentation
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    environment: hex-publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the trusted workflow commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Match the main version and its release tag
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          test "$(sed -n 's/^name = "\(.*\)"/\1/p' gleam.toml)" = "$PACKAGE"
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' gleam.toml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ -n "$REQUESTED_VERSION" ]]; then
+            test "$REQUESTED_VERSION" = "$version"
+          fi
+          commit=$(git rev-parse --verify "refs/tags/$version^{commit}")
+          git merge-base --is-ancestor "$commit" "$GITHUB_SHA"
+          test "$(git show "$commit:gleam.toml" | sed -n 's/^name = "\(.*\)"/\1/p')" = "$PACKAGE"
+          test "$(git show "$commit:gleam.toml" | sed -n 's/^version = "\(.*\)"/\1/p')" = "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "TAG=$version" >> "$GITHUB_ENV"
+          echo "RELEASE_COMMIT=$commit" >> "$GITHUB_ENV"
+
+      - name: Install Erlang and Gleam
+        uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          gleam-version: ${{ env.GLEAM_VERSION }}
+          rebar3-version: ${{ env.REBAR3_VERSION }}
+
+      - name: Download dependencies
+        run: gleam deps download
+
       - name: Publish documentation to Hex
         env:
-          HEXPM_API_KEY: ${{ secrets.HEX_API_KEY }}
+          HEXPM_API_KEY: ${{ secrets.HEX_PUBLISH_KEY }}
+          VERIFIED_VERSION: ${{ needs.verify.outputs.version }}
         run: |
-          if [ -z "$HEXPM_API_KEY" ]; then
-            echo "Error: HEX_API_KEY secret is not set"
-            exit 1
-          fi
-
-          VERSION="${{ steps.version.outputs.version }}"
-          echo "Publishing documentation for dream@${VERSION}..."
+          set -euo pipefail
+          test -n "$HEXPM_API_KEY"
+          test "$VERIFIED_VERSION" = "$TAG"
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=all -- gleam.toml src docs README.md)"
           gleam docs publish
-          echo "✓ Successfully published documentation!"
-
-      - name: Summary
-        run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          echo "## 📚 Documentation Published Successfully!" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Version:** ${VERSION}" >> $GITHUB_STEP_SUMMARY
-          echo "**Package:** dream" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**View docs:** https://hexdocs.pm/dream/${VERSION}" >> $GITHUB_STEP_SUMMARY
+          printf 'Published [%s %s](https://hexdocs.pm/%s/%s) from %s.\n' \
+            "$PACKAGE" "$TAG" "$PACKAGE" "$TAG" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

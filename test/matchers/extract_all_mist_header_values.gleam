@@ -4,9 +4,9 @@ import dream_test/types.{
   type MatchResult, AssertionFailure, CustomMatcherFailure, MatchFailed, MatchOk,
 }
 import gleam/http/response.{type Response}
-import gleam/list
+import gleam/list.{filter_map, map}
 import gleam/option.{Some}
-import gleam/string
+import gleam/string.{join}
 import mist.{type ResponseData}
 
 /// Extract all values for a header name, returning a list for further assertions.
@@ -30,16 +30,8 @@ pub fn extract_all_mist_header_values(
     MatchOk(response) -> {
       let values =
         response.headers
-        |> list.filter_map(fn(header) {
-          case header.0 == name {
-            True -> Ok(header.1)
-            False -> Error(Nil)
-          }
-        })
-      case values {
-        [] -> header_not_found_failure(name, response.headers)
-        _ -> MatchOk(values)
-      }
+        |> filter_map(get_header_value(_, name))
+      check_header_values(values, name, response)
     }
   }
 }
@@ -60,6 +52,27 @@ fn header_not_found_failure(
 
 fn format_headers(headers: List(#(String, String))) -> String {
   headers
-  |> list.map(fn(header) { header.0 <> ": " <> header.1 })
-  |> string.join(", ")
+  |> map(fn(header) { header.0 <> ": " <> header.1 })
+  |> join(", ")
+}
+
+fn check_header_values(
+  values: List(String),
+  name: String,
+  response: Response(ResponseData),
+) -> MatchResult(List(String)) {
+  case values {
+    [] -> header_not_found_failure(name, response.headers)
+    _ -> MatchOk(values)
+  }
+}
+
+fn get_header_value(
+  header: #(String, String),
+  name: String,
+) -> Result(String, Nil) {
+  case header.0 == name {
+    True -> Ok(header.1)
+    False -> Error(Nil)
+  }
 }

@@ -89,3 +89,18 @@ All packages are available with updated documentation on HexDocs:
 
 **Full Changelog:** [CHANGELOG.md](https://github.com/TrustBound/dream/blob/main/CHANGELOG.md)
 
+## Key Highlights
+
+A shorter README makes the first server example easier to find.
+
+## What's New
+
+The README now separates the introductory example from detailed reference material.
+
+## Testing
+
+Follow the installation instructions in a fresh project and run the sample server.
+
+## Community
+
+When [reporting a problem](https://github.com/TrustBound/dream/issues), include the Dream 1.0.2 version and a minimal reproduction.

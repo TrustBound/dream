@@ -79,3 +79,15 @@ gleam deps download
 ---
 
 **Full Changelog:** [CHANGELOG.md](https://github.com/TrustBound/dream/blob/main/CHANGELOG.md)
+
+## What's New
+
+The `teapot` status names HTTP 418.
+
+## Testing
+
+Check that a response built with `teapot` has status 418.
+
+## Community
+
+When [reporting a problem](https://github.com/TrustBound/dream/issues), include the Dream 2.3.1 version and a minimal reproduction.

@@ -1,45 +1,48 @@
-import controllers/stream_controller
+//// Routes for the streaming capabilities application.
+
+import controllers/stream_controller.{apply_echo, download, proxy, upload}
 import dream/context.{type EmptyContext}
 import dream/http/request.{Get, Post}
-import dream/router.{type Router, router, stream_route}
-import middleware/transform_middleware
+import dream/router.{type Router, route, route_stream, router}
+import middleware/transform_middleware.{
+  apply_space_replacement, apply_uppercase_incoming,
+}
 import services.{type Services}
 
+/// Register the streaming capabilities routes and their middleware in dispatch order.
+///
+/// ```gleam
+/// import router.{create}
+///
+/// pub fn application_routes() {
+///   create()
+/// }
+/// ```
 pub fn create() -> Router(EmptyContext, Services) {
   router()
   // 1. Ingress Streaming (Uploads)
   // POST /upload - Streams data directly to "disk" (simulated)
-  |> stream_route(
+  |> route_stream(
     method: Post,
     path: "/upload",
-    controller: stream_controller.upload,
+    controller: upload,
     middleware: [],
   )
   // 2. Egress Streaming (Downloads)
   // GET /download - Streams generated data back to client
-  |> router.route(
-    method: Get,
-    path: "/download",
-    controller: stream_controller.download,
-    middleware: [],
-  )
+  |> route(method: Get, path: "/download", controller: download, middleware: [])
   // 3. Bi-Directional Streaming Middleware
   // POST /echo_transform - Uppercase IN -> Underscore OUT
-  |> stream_route(
+  |> route_stream(
     method: Post,
     path: "/echo_transform",
-    controller: stream_controller.echo_transform,
+    controller: apply_echo,
     middleware: [
-      transform_middleware.uppercase_incoming,
-      transform_middleware.replace_space_outgoing,
+      apply_uppercase_incoming,
+      apply_space_replacement,
     ],
   )
   // 4. Proxy Streaming
   // GET /proxy - Streams from external API to client
-  |> router.route(
-    method: Get,
-    path: "/proxy",
-    controller: stream_controller.proxy,
-    middleware: [],
-  )
+  |> route(method: Get, path: "/proxy", controller: proxy, middleware: [])
 }

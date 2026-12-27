@@ -5,12 +5,21 @@
 
 import context.{type AuthContext, User}
 import dream/http/request.{type Request}
-import dream/http/response.{type Response, text_response}
-import dream/http/status
-import gleam/option
+import dream/http/response.{type Response, create_text_response}
+import dream/http/status.{forbidden, unauthorized}
+import gleam/option.{None, Some}
 import services.{type Services}
 
-pub fn admin_middleware(
+/// Allow the request to proceed only for an administrator.
+///
+/// ```gleam
+/// import middleware/admin_middleware.{apply_admin_middleware}
+///
+/// pub fn process_request(request, context, services, next) {
+///   apply_admin_middleware(request, context, services, next)
+/// }
+/// ```
+pub fn apply_admin_middleware(
   request: Request,
   context: AuthContext,
   services: Services,
@@ -18,14 +27,14 @@ pub fn admin_middleware(
 ) -> Response {
   // Check user role from context (auth_middleware should have populated this)
   case context.user {
-    option.None ->
-      text_response(status.unauthorized, "Unauthorized: Not authenticated")
-    option.Some(User(_id, _email, role)) ->
-      check_role(role, request, context, services, next)
+    None ->
+      create_text_response(unauthorized, "Unauthorized: Not authenticated")
+    Some(User(_id, _email, role)) ->
+      authorize_role(role, request, context, services, next)
   }
 }
 
-fn check_role(
+fn authorize_role(
   role: String,
   request: Request,
   context: AuthContext,
@@ -35,8 +44,8 @@ fn check_role(
   case role {
     "admin" -> next(request, context, services)
     _ ->
-      text_response(
-        status.forbidden,
+      create_text_response(
+        forbidden,
         "Forbidden: Admin access required. Your role: " <> role,
       )
   }

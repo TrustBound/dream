@@ -4,9 +4,9 @@ import dream_test/types.{
   type MatchResult, AssertionFailure, CustomMatcherFailure, MatchFailed, MatchOk,
 }
 import gleam/http/response.{type Response}
-import gleam/list
+import gleam/list.{any, map}
 import gleam/option.{Some}
-import gleam/string
+import gleam/string.{join}
 import mist.{type ResponseData}
 
 /// Check if a mist response has a header with the given name and exact value.
@@ -36,11 +36,7 @@ fn check_header(
   name: String,
   value: String,
 ) -> MatchResult(Response(ResponseData)) {
-  let has_header =
-    list.any(response.headers, fn(header) {
-      let #(header_name, header_value) = header
-      header_name == name && header_value == value
-    })
+  let has_header = any(response.headers, matches_header(_, name, value))
 
   case has_header {
     True -> MatchOk(response)
@@ -65,9 +61,17 @@ fn header_not_found_failure(
 
 fn format_headers(headers: List(#(String, String))) -> String {
   headers
-  |> list.map(fn(header) {
+  |> map(fn(header) {
     let #(header_name, header_value) = header
     header_name <> ": " <> header_value
   })
-  |> string.join(", ")
+  |> join(", ")
+}
+
+fn matches_header(
+  header: #(String, String),
+  name: String,
+  value: String,
+) -> Bool {
+  header.0 == name && header.1 == value
 }

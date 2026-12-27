@@ -169,3 +169,18 @@ Thank you to everyone who has provided feedback, reported issues, and contribute
 
 **Full Changelog:** [CHANGELOG.md](https://github.com/TrustBound/dream/blob/main/CHANGELOG.md)
 
+## Key Highlights
+
+Applications can install Dream from Hex for the first time.
+
+## Testing
+
+Run the application tests against the dependency selected by Hex and start a local server.
+
+## Upgrading
+
+Follow the [migration guide](#migration-guide) below to move to the Hex package.
+
+## Community
+
+When [reporting a problem](https://github.com/TrustBound/dream/issues), include the Dream 1.0.0 version and a minimal reproduction.
